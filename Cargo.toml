@@ -1,0 +1,186 @@
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100.1"
+license = "MIT"
+repository = "https://github.com/victor-software-house/bok"
+readme = "README.md"
+
+[workspace.lints.rust]
+# deny instead of forbid, because forbid refuses the item-level
+# #[expect(unsafe_code, reason = "...")] that a justified exception carries.
+unsafe_code = "deny"
+# Each unsafe operation inside an unsafe fn sits in its own unsafe block.
+unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+ambiguous_negative_literals = "deny"
+explicit_outlives_requirements = "deny"
+macro_use_extern_crate = "deny"
+meta_variable_misuse = "deny"
+redundant_imports = "deny"
+redundant_lifetimes = "deny"
+trivial_casts = "deny"
+trivial_numeric_casts = "deny"
+unused_extern_crates = "deny"
+unused_import_braces = "deny"
+unused_lifetimes = "deny"
+unused_macro_rules = "deny"
+unused_qualifications = "deny"
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "deny"
+invalid_html_tags = "deny"
+invalid_codeblock_attributes = "deny"
+# Allowed by default, so a -D warnings rustdoc build never fires it.
+# An unbalanced backtick renders the rest of the paragraph as code.
+unescaped_backticks = "deny"
+# New in Rust 1.100 and warn by default: an unescaped `|` in a table row drops
+# cells.
+invalid_markdown_table = "deny"
+
+[workspace.lints.cargo]
+# Cargo's own lints are new in Rust 1.100, and Clippy's -D warnings does not
+# reach them. Each group is denied here. Correctness is deny already.
+# unused_dependencies (style) checks [dependencies] and [build-dependencies]
+# from what the compiler used. cargo-machete in `deps` still covers
+# [dev-dependencies].
+style = { level = "deny", priority = -1 }
+suspicious = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# `cargo package` writes `readme` into the manifest it packs.
+# The verify build reads that manifest, so the lint fails every published crate
+# with a README.md on its own tarball.
+manual_readme = "allow"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+cargo = { level = "deny", priority = -1 }
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+
+panic = "deny"
+unreachable = "deny"
+exit = "deny"
+mem_forget = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+disallowed_macros = "deny"
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+rest_pattern_accessible_field = "deny"
+unnecessary_rest_pattern = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+panic_in_result_fn = "deny"
+missing_assert_message = "deny"
+assertions_on_result_states = "deny"
+unused_result_ok = "deny"
+empty_drop = "deny"
+renamed_function_params = "deny"
+if_then_some_else_none = "deny"
+option_if_let_else = "deny"
+branches_sharing_code = "deny"
+use_self = "deny"
+fallible_impl_from = "deny"
+redundant_clone = "deny"
+needless_collect = "deny"
+map_err_ignore = "deny"
+string_add = "deny"
+str_to_string = "deny"
+as_conversions = "deny"
+rc_buffer = "deny"
+rc_mutex = "deny"
+clone_on_ref_ptr = "deny"
+undocumented_unsafe_blocks = "deny"
+multiple_unsafe_ops_per_block = "deny"
+unnecessary_safety_comment = "deny"
+unnecessary_safety_doc = "deny"
+mod_module_files = "deny"
+absolute_paths = "deny"
+iter_over_hash_type = "deny"
+non_zero_suggestions = "deny"
+redundant_test_prefix = "deny"
+suspicious_xor_used_as_pow = "deny"
+mixed_read_write_in_expression = "deny"
+mutex_atomic = "deny"
+mutex_integer = "deny"
+verbose_file_reads = "deny"
+pathbuf_init_then_push = "deny"
+deref_by_slicing = "deny"
+unnecessary_self_imports = "deny"
+infinite_loop = "deny"
+precedence_bits = "deny"
+try_err = "deny"
+lossy_float_literal = "deny"
+float_cmp_const = "deny"
+fn_to_numeric_cast_any = "deny"
+or_fun_call = "deny"
+unused_peekable = "deny"
+iter_on_single_items = "deny"
+collection_is_never_read = "deny"
+debug_assert_with_mut_call = "deny"
+clear_with_drain = "deny"
+iter_on_empty_collections = "deny"
+iter_with_drain = "deny"
+path_buf_push_overwrite = "deny"
+read_zero_byte_vec = "deny"
+set_contains_or_insert = "deny"
+significant_drop_in_scrutinee = "deny"
+significant_drop_tightening = "deny"
+derive_partial_eq_without_eq = "deny"
+equatable_if_let = "deny"
+future_not_send = "deny"
+non_send_fields_in_send_ty = "deny"
+large_stack_frames = "deny"
+literal_string_with_formatting_args = "deny"
+needless_pass_by_ref_mut = "deny"
+search_is_some = "deny"
+string_lit_as_bytes = "deny"
+trait_duplication_in_bounds = "deny"
+type_repetition_in_bounds = "deny"
+transmute_undefined_repr = "deny"
+uninhabited_references = "deny"
+unused_rounding = "deny"
+while_float = "deny"
+as_ptr_cast_mut = "deny"
+coerce_container_to_any = "deny"
+tuple_array_conversions = "deny"
+imprecise_flops = "deny"
+suboptimal_flops = "deny"
+# Duplicate versions come from transitive dependencies the crate does not
+# control; cargo-deny fails on them (`bans.multiple-versions`).
+multiple_crate_versions = "allow"
+
+# Compile insta and its diff engine with optimizations in debug tests so
+# snapshot diffs stay fast. Cargo ignores dependency profiles for consumers.
+[profile.dev.package.insta]
+opt-level = 3
+
+[profile.dev.package.similar]
+opt-level = 3
+
+# The smallest binary that keeps its speed. Against opt-level 3 with thin
+# link-time optimization (LTO), a ctl CLI came out 35% smaller and 4% slower.
+#
+# opt-level "z" takes another 25% off but runs a ledger parse 51% slower. A
+# repository whose run time does not matter sets it here. Cargo ignores the
+# profiles of a dependency, so a library's consumers see none of this.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+overflow-checks = true

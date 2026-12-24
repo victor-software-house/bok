@@ -1,0 +1,29 @@
+[package]
+name = "bok-macros"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Procedural macros for the bok Rust struct and enum ergonomics crate"
+keywords = ["builder", "macros", "derive", "lombok", "struct"]
+categories = ["development-tools::procedural-macro-helpers", "rust-patterns"]
+autotests = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cap-lints", "warn"]
+
+[lib]
+proc-macro = true
+
+[features]
+default = []
+builder = []
+with = []
+getters = []
+enum-str = []
+
+[lints]
+workspace = true

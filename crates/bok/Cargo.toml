@@ -1,0 +1,28 @@
+[package]
+name = "bok"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Rust struct and enum ergonomics between bon and Lombok"
+keywords = ["builder", "macros", "derive", "lombok", "struct"]
+categories = ["development-tools::procedural-macro-helpers", "rust-patterns"]
+autotests = false
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cap-lints", "warn"]
+
+[features]
+default = ["builder", "with", "getters", "enum-str", "std"]
+builder = []
+with = []
+getters = []
+enum-str = []
+alloc = []
+std = ["alloc"]
+
+[lints]
+workspace = true
