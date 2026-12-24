@@ -201,25 +201,25 @@ fn resolve_conversion(policy: IntoPolicy, ty: &Type) -> Conversion {
 fn emit_strategy(ctx: &FieldContext<'_>, strategy: &FieldStrategy<'_>) -> Result<TokenStream> {
     match strategy {
         FieldStrategy::Skip => Ok(TokenStream::new()),
-        FieldStrategy::Flag => Ok(emit_flag(ctx)),
-        FieldStrategy::Nested(ty) => Ok(emit_nested(ctx, ty)),
-        FieldStrategy::NestedOption(inner) => Ok(emit_nested_option(ctx, inner)),
-        FieldStrategy::Iter { mode, shape } => Ok(emit_iter(ctx, *mode, shape)),
+        FieldStrategy::Flag => emit_flag(ctx),
+        FieldStrategy::Nested(ty) => emit_nested(ctx, ty),
+        FieldStrategy::NestedOption(inner) => emit_nested_option(ctx, inner),
+        FieldStrategy::Iter { mode, shape } => emit_iter(ctx, *mode, shape),
         FieldStrategy::CustomWith(closure) => emit_custom_with(ctx, closure),
-        FieldStrategy::Optional { inner, conversion } => Ok(emit_option(ctx, inner, *conversion)),
-        FieldStrategy::Direct { ty, conversion } => Ok(emit_direct(ctx, ty, *conversion)),
+        FieldStrategy::Optional { inner, conversion } => emit_option(ctx, inner, *conversion),
+        FieldStrategy::Direct { ty, conversion } => emit_direct(ctx, ty, *conversion),
     }
 }
 
-fn emit_flag(ctx: &FieldContext<'_>) -> TokenStream {
+fn emit_flag(ctx: &FieldContext<'_>) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let enable_name = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let enable_name = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let disable_name = format_ident!("without_{}", ctx.stem, span = field.span());
     let enable_docs = field_docs(ctx, "Sets", "to `true`");
     let disable_docs = field_docs(ctx, "Sets", "to `false`");
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #enable_docs])*
         #[must_use]
         #vis fn #enable_name(mut self) -> Self {
@@ -233,29 +233,29 @@ fn emit_flag(ctx: &FieldContext<'_>) -> TokenStream {
             self.#field = false;
             self
         }
-    }
+    })
 }
 
-fn emit_nested(ctx: &FieldContext<'_>, ty: &Type) -> TokenStream {
+fn emit_nested(ctx: &FieldContext<'_>, ty: &Type) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = field_docs(ctx, "Transforms", "in place via a closure");
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
         #vis fn #method(mut self, update: impl ::core::ops::FnOnce(#ty) -> #ty) -> Self {
             self.#field = update(self.#field);
             self
         }
-    }
+    })
 }
 
-fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> TokenStream {
+fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
     let docs = field_docs(
         ctx,
@@ -264,7 +264,7 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> TokenStream {
     );
     let clear_docs = field_docs(ctx, "Clears", "to `None`");
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
         #vis fn #method(mut self, update: impl ::core::ops::FnOnce(#inner) -> #inner) -> Self
@@ -282,13 +282,17 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> TokenStream {
             self.#field = ::core::option::Option::None;
             self
         }
-    }
+    })
 }
 
-fn emit_iter(ctx: &FieldContext<'_>, mode: IterMode, shape: &CollectionShape<'_>) -> TokenStream {
+fn emit_iter(
+    ctx: &FieldContext<'_>,
+    mode: IterMode,
+    shape: &CollectionShape<'_>,
+) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = field_docs(ctx, "Replaces", "from an iterator");
 
     let (param_ty, collect_expr) = match (mode, shape) {
@@ -328,24 +332,25 @@ fn emit_iter(ctx: &FieldContext<'_>, mode: IterMode, shape: &CollectionShape<'_>
         ),
     };
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
         #vis fn #method(mut self, items: #param_ty) -> Self {
             self.#field = #collect_expr;
             self
         }
-    }
+    })
 }
 
 fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = field_docs(ctx, "Updates", "using its custom conversion");
 
     let mut params = Vec::with_capacity(closure.inputs.len());
-    for input in &closure.inputs {
+    let mut arg_names = Vec::with_capacity(closure.inputs.len());
+    for (index, input) in closure.inputs.iter().enumerate() {
         let Pat::Type(PatType {
             pat,
             ty,
@@ -358,9 +363,16 @@ fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<Tok
                 "`#[bok(with = |param: Type| ...)]` requires explicit parameter types",
             ));
         };
-        params.push(quote! { #pat: #ty });
+        let arg_ident = if let Pat::Ident(pat_ident) = pat.as_ref()
+            && pat_ident.ident != "self"
+        {
+            pat_ident.ident.clone()
+        } else {
+            format_ident!("__bok_arg{index}", span = pat.span())
+        };
+        params.push(quote! { #arg_ident: #ty });
+        arg_names.push(arg_ident);
     }
-    let body = &closure.body;
     let signature = if params.is_empty() {
         quote! { mut self }
     } else {
@@ -371,16 +383,20 @@ fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<Tok
         #(#[doc = #docs])*
         #[must_use]
         #vis fn #method(#signature) -> Self {
-            self.#field = #body;
+            self.#field = ::core::convert::identity(#closure)(#(#arg_names),*);
             self
         }
     })
 }
 
-fn emit_option(ctx: &FieldContext<'_>, inner: &Type, conversion: Conversion) -> TokenStream {
+fn emit_option(
+    ctx: &FieldContext<'_>,
+    inner: &Type,
+    conversion: Conversion,
+) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
     let maybe_method = format_ident!("maybe_{}", ctx.stem, span = field.span());
     let set_docs = field_docs(ctx, "Sets", "to `Some(...)`");
@@ -403,7 +419,7 @@ fn emit_option(ctx: &FieldContext<'_>, inner: &Type, conversion: Conversion) -> 
         Conversion::Exact => (quote! { ::core::option::Option<#inner> }, quote! { value }),
     };
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #set_docs])*
         #[must_use]
         #vis fn #set_method(mut self, value: #param_ty) -> Self {
@@ -424,13 +440,13 @@ fn emit_option(ctx: &FieldContext<'_>, inner: &Type, conversion: Conversion) -> 
             self.#field = #maybe_expr;
             self
         }
-    }
+    })
 }
 
-fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> TokenStream {
+fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span());
+    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = field_docs(ctx, "Returns `self` with", "updated");
 
     let (param_ty, value_expr) = match conversion {
@@ -441,25 +457,33 @@ fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Tok
         Conversion::Exact => (quote! { #ty }, quote! { value }),
     };
 
-    quote! {
+    Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
         #vis fn #method(mut self, value: #param_ty) -> Self {
             self.#field = #value_expr;
             self
         }
-    }
+    })
 }
 
-fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Ident {
+fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ident> {
     if prefix.is_empty() {
+        if matches!(stem, "self" | "Self" | "super" | "crate" | "_") {
+            return Err(Error::new(
+                span,
+                format!(
+                    r#"cannot generate method `{stem}` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+                ),
+            ));
+        }
         if syn::parse_str::<Ident>(stem).is_ok() {
-            Ident::new(stem, span)
+            Ok(Ident::new(stem, span))
         } else {
-            Ident::new_raw(stem, span)
+            Ok(Ident::new_raw(stem, span))
         }
     } else {
-        format_ident!("{prefix}{stem}", span = span)
+        Ok(format_ident!("{prefix}{stem}", span = span))
     }
 }
 

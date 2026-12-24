@@ -138,6 +138,18 @@ fn expands_nested_custom_prefix_and_generics() {
     "pub struct Bad { #[bok(with = |x| x)] pub count: u32 }",
     "`#[bok(with = |param: Type| ...)]` requires explicit parameter types"
 )]
+#[case::no_prefix_reserved_self(
+    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#,
+    r#"cannot generate method `self` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+)]
+#[case::no_prefix_reserved_crate(
+    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "crate")] pub count: u32 }"#,
+    r#"cannot generate method `crate` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+)]
+#[case::no_prefix_reserved_underscore(
+    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "_")] pub count: u32 }"#,
+    r#"cannot generate method `_` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+)]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
     assert_eq!(expand_error(source), expected);
 }

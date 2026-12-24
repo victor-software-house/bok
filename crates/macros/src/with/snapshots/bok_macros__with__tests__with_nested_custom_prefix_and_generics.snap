@@ -37,7 +37,9 @@ where
     /// Updates `timeout` using its custom conversion.
     #[must_use]
     pub(crate) fn set_timeout(mut self, secs: u64) -> Self {
-        self.timeout = Duration::from_secs(secs);
+        self.timeout = ::core::convert::identity(|secs: u64| Duration::from_secs(
+            secs,
+        ))(secs);
         self
     }
     /// Returns `self` with `tag` updated.

@@ -35,9 +35,14 @@ struct AppConfig {
     http: HttpConfig,
     #[bok(nested)]
     tls: Option<TlsConfig>,
-    #[bok(with = |secs: u64| Duration::from_secs(secs))]
+    #[bok(with = |secs: u64| -> Duration {
+        if secs == 0 {
+            return Duration::from_secs(1);
+        }
+        Duration::from_secs(secs)
+    })]
     shutdown_grace: Duration,
-    #[bok(with = |host: &str, port: u16| format!("{host}:{port}"))]
+    #[bok(with = |(host, port): (&str, u16)| format!("{host}:{port}"))]
     endpoint: String,
     r#type: String,
     #[bok(rename = "env_name")]
@@ -117,9 +122,14 @@ fn updates_flat_nested_option_flag_and_collection_fields() {
                 .with_allow_insecure()
         })
         .with_shutdown_grace(30)
-        .with_endpoint("localhost", 8080)
+        .with_endpoint(("localhost", 8080))
         .with_type("service")
         .with_env_name("staging");
+
+    assert_eq!(
+        AppConfig::default().with_shutdown_grace(0).shutdown_grace,
+        Duration::from_secs(1)
+    );
 
     assert!(base.http.allow_private_hosts);
     assert!(!updated.http.allow_private_hosts);
