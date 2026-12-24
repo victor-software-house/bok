@@ -3,6 +3,39 @@
 //! `bok` pairs typestate builders with functional `with_*` updates, getters,
 //! and enum string codecs under one `#[bok(...)]` attribute.
 //!
+//! # Quick example
+//!
+//! ```
+//! # #[cfg(all(feature = "with", feature = "std"))]
+//! # fn main() {
+//! use core::time::Duration;
+//!
+//! #[derive(Clone, Debug, Default, PartialEq, Eq, bok::With)]
+//! pub struct HttpConfig {
+//!     pub timeout: Duration,
+//!     pub allow_private_hosts: bool,
+//!     pub user_agent: Option<String>,
+//! }
+//!
+//! #[derive(Clone, Debug, Default, PartialEq, Eq, bok::With)]
+//! pub struct Config {
+//!     #[bok(nested)]
+//!     pub http: HttpConfig,
+//! }
+//!
+//! let cfg = Config::default().with_http(|http| {
+//!     http.with_timeout(Duration::from_secs(5))
+//!         .with_allow_private_hosts()
+//!         .with_user_agent("bok/0.1")
+//! });
+//!
+//! assert!(cfg.http.allow_private_hosts);
+//! assert_eq!(cfg.http.user_agent.as_deref(), Some("bok/0.1"));
+//! # }
+//! # #[cfg(not(all(feature = "with", feature = "std")))]
+//! # fn main() {}
+//! ```
+//!
 //! # Features
 //!
 //! - `builder`: typestate struct and function builders with `to_builder`.
@@ -17,3 +50,6 @@
 
 #[cfg(feature = "builder")]
 pub mod state;
+
+#[cfg(feature = "with")]
+pub use bok_macros::With;

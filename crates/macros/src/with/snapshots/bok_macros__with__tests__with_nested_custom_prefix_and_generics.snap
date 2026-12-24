@@ -1,0 +1,57 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: output
+---
+impl<'a, T: Clone> Config<'a, T>
+where
+    T: Send,
+{
+    /// Transforms `http` in place via a closure.
+    #[must_use]
+    pub(crate) fn set_http(
+        mut self,
+        update: impl ::core::ops::FnOnce(HttpConfig) -> HttpConfig,
+    ) -> Self {
+        self.http = update(self.http);
+        self
+    }
+    /// Transforms `tls` via a closure, initializing from `Default` when absent.
+    #[must_use]
+    pub(crate) fn set_tls(
+        mut self,
+        update: impl ::core::ops::FnOnce(TlsConfig) -> TlsConfig,
+    ) -> Self
+    where
+        TlsConfig: ::core::default::Default,
+    {
+        let current = ::core::option::Option::unwrap_or_default(self.tls);
+        self.tls = ::core::option::Option::Some(update(current));
+        self
+    }
+    /// Clears `tls` to `None`.
+    #[must_use]
+    pub(crate) fn without_tls(mut self) -> Self {
+        self.tls = ::core::option::Option::None;
+        self
+    }
+    /// Updates `timeout` using its custom conversion.
+    #[must_use]
+    pub(crate) fn set_timeout(mut self, secs: u64) -> Self {
+        self.timeout = ::core::convert::identity(|secs: u64| Duration::from_secs(
+            secs,
+        ))(secs);
+        self
+    }
+    /// Returns `self` with `tag` updated.
+    #[must_use]
+    pub(crate) fn set_tag(mut self, value: &'a str) -> Self {
+        self.r#type = value;
+        self
+    }
+    /// Returns `self` with `payload` updated.
+    #[must_use]
+    pub(crate) fn set_payload(mut self, value: T) -> Self {
+        self.payload = value;
+        self
+    }
+}
