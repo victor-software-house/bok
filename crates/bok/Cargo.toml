@@ -15,14 +15,24 @@ autotests = false
 all-features = true
 rustdoc-args = ["--cap-lints", "warn"]
 
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
 [features]
 default = ["builder", "with", "getters", "enum-str", "std"]
 builder = []
-with = []
+with = ["dep:bok-macros", "bok-macros?/with"]
 getters = []
 enum-str = []
 alloc = []
 std = ["alloc"]
+
+[dependencies]
+bok-macros = { workspace = true, optional = true }
+
+[dev-dependencies]
+rstest.workspace = true
 
 [lints]
 workspace = true

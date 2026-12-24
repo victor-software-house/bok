@@ -10,6 +10,23 @@ license = "MIT"
 repository = "https://github.com/victor-software-house/bok"
 readme = "README.md"
 
+[workspace.dependencies]
+bok-macros = { path = "crates/macros", version = "=0.0.0", default-features = false }
+indoc = "2.0.8"
+insta = { version = "1.49.0", default-features = false }
+prettyplease = "0.3.0"
+proc-macro2 = { version = "1.0.107", default-features = false, features = ["proc-macro"] }
+quote = { version = "1.0.47", default-features = false, features = ["proc-macro"] }
+rstest = { version = "0.29.1", default-features = false }
+syn = { version = "3.0.10", default-features = false, features = [
+  "clone-impls",
+  "derive",
+  "full",
+  "parsing",
+  "printing",
+  "proc-macro",
+] }
+
 [workspace.lints.rust]
 # deny instead of forbid, because forbid refuses the item-level
 # #[expect(unsafe_code, reason = "...")] that a justified exception carries.

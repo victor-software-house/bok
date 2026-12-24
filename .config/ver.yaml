@@ -8,6 +8,18 @@ packages:
     path: Cargo.toml
     prerelease: rc
 
+# Keep the workspace dependency on bok-macros pinned to the exact release version.
+patterns:
+  bok-macros-requirement:
+    match: 'bok-macros = { path = "crates/macros", version = "={version}", default-features = false }'
+    occurrences: once
+    whole_line: true
+
+pins:
+  - file: Cargo.toml
+    package: bok
+    patterns: [bok-macros-requirement]
+
 # Maintainers and Apps a changelog never credits.
 changelog:
   internal_authors:

@@ -1,0 +1,86 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: output
+---
+impl HttpConfig {
+    /// Returns `self` with `timeout` updated.
+    ///
+    /// Request timeout.
+    #[must_use]
+    pub fn with_timeout(mut self, value: Duration) -> Self {
+        self.timeout = value;
+        self
+    }
+    /// Sets `allow_private_hosts` to `true`.
+    #[must_use]
+    pub fn with_allow_private_hosts(mut self) -> Self {
+        self.allow_private_hosts = true;
+        self
+    }
+    /// Sets `allow_private_hosts` to `false`.
+    #[must_use]
+    pub fn without_allow_private_hosts(mut self) -> Self {
+        self.allow_private_hosts = false;
+        self
+    }
+    /// Returns `self` with `verify_tls` updated.
+    #[must_use]
+    pub fn with_verify_tls(mut self, value: bool) -> Self {
+        self.verify_tls = value;
+        self
+    }
+    /// Sets `user_agent` to `Some(...)`.
+    #[must_use]
+    pub fn with_user_agent(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.user_agent = ::core::option::Option::Some(
+            ::core::convert::Into::into(value),
+        );
+        self
+    }
+    /// Clears `user_agent` to `None`.
+    #[must_use]
+    pub fn without_user_agent(mut self) -> Self {
+        self.user_agent = ::core::option::Option::None;
+        self
+    }
+    /// Sets `user_agent` from an `Option`.
+    #[must_use]
+    pub fn maybe_user_agent(
+        mut self,
+        value: ::core::option::Option<impl ::core::convert::Into<String>>,
+    ) -> Self {
+        self.user_agent = ::core::option::Option::map(
+            value,
+            ::core::convert::Into::into,
+        );
+        self
+    }
+    /// Returns `self` with `host` updated.
+    #[must_use]
+    pub fn with_host(mut self, value: String) -> Self {
+        self.host = value;
+        self
+    }
+    /// Replaces `headers` from an iterator.
+    #[must_use]
+    pub fn with_headers(
+        mut self,
+        items: impl ::core::iter::IntoIterator<
+            Item = (
+                impl ::core::convert::Into<String>,
+                impl ::core::convert::Into<String>,
+            ),
+        >,
+    ) -> Self {
+        self.headers = ::core::iter::Iterator::collect(
+            ::core::iter::Iterator::map(
+                ::core::iter::IntoIterator::into_iter(items),
+                |(key, val)| (
+                    ::core::convert::Into::into(key),
+                    ::core::convert::Into::into(val),
+                ),
+            ),
+        );
+        self
+    }
+}
