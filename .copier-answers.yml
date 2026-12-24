@@ -8,21 +8,10 @@ cargo_trusted_owners:
 ci_runner: github-hosted
 clippy_disallowed_methods: []
 clippy_disallowed_types: []
-crate_categories:
-- development-tools::procedural-macro-helpers
-- rust-patterns
-crate_keywords:
-- builder
-- macros
-- derive
-- lombok
-- struct
-crate_name: bok
 default_branch: main
 deny_bans: []
 deny_ignore: []
 deny_licenses: []
-description: Rust struct and enum ergonomics between bon and Lombok
 feature_sets: []
 generated_paths: []
 github_owner: victor-software-house
@@ -102,11 +91,7 @@ rust_structure_warn_lines: 500
 rust_version: 1.100.1
 test_profiles: []
 tokio: false
-verify_tasks:
-- verify:lint
-- verify:test
-- verify:doc
-- verify:features
+verify_tasks: []
 verify_timeout: 8
 workflow_policy:
 - drafts

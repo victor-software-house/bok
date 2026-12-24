@@ -60,6 +60,9 @@ mod private {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(feature = "alloc")]
+    extern crate alloc;
+
     use super::{IsSet, IsSlot, IsUnset, Set, Unset};
 
     const fn assert_unset<S: IsUnset + IsSlot>() {}
