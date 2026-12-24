@@ -13,6 +13,7 @@
 //! - `std`: standard library support (on by default).
 
 #![no_std]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "builder")]
 pub mod state;
