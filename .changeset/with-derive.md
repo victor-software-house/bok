@@ -1,5 +1,5 @@
 ---
-"bok": minor
+"bok": patch
 ---
 
 Add `#[derive(bok::With)]` and shared `#[bok(...)]` options for fluent struct updates.
