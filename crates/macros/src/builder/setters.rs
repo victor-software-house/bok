@@ -99,6 +99,10 @@ fn build_struct_transition(
     let receiver_init = spec
         .receiver()
         .map(|_| quote! { __bok_receiver: self.__bok_receiver, });
+    let direct_inits = spec.direct_fields.iter().map(|field| {
+        let ident = &field.ident;
+        quote! { #ident: self.#ident }
+    });
     let inits = spec.fields.iter().map(|other| {
         let storage = &other.storage_ident;
         if storage == target_storage {
@@ -110,6 +114,7 @@ fn build_struct_transition(
     quote! {
         #builder_name {
             #receiver_init
+            #(#direct_inits,)*
             #(#inits,)*
             __bok_state: ::core::marker::PhantomData,
         }

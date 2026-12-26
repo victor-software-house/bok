@@ -133,6 +133,7 @@ field = [
   "no_mut",
   "overwritable",
   "default",
+  "field",
   "getters",
   "builder",
   "defaults",

@@ -144,6 +144,7 @@ fn expand_free_fn(item_fn: &ItemFn, opts: &StructOptions) -> Result<TokenStream>
         cfg_attrs: attrs.cfg_attrs,
         generics,
         crate_path,
+        direct_fields: Vec::new(),
         fields,
     };
 
@@ -348,6 +349,7 @@ fn expand_impl_method(
         cfg_attrs: all_cfg_attrs,
         generics: merged_generics,
         crate_path: names.crate_path,
+        direct_fields: Vec::new(),
         fields,
     };
 

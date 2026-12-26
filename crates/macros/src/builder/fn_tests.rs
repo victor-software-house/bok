@@ -192,6 +192,11 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
     "impl Foo { #[builder] pub fn a(&self) {} }",
     "`start_fn` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
 )]
+#[case::direct_field_rejected_on_fn(
+    "",
+    "fn bad(#[bok(field)] envs: Vec<String>) { let _ = envs; }",
+    "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs"
+)]
 fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
     #[case] attr: &str,
     #[case] item: &str,
