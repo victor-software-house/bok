@@ -232,6 +232,11 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
         _state: u8,
     }
 
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    struct S {
+        count: u8,
+    }
+
     let cache = Cache::builder().set_store("mem").set_state(7).build();
     let Cache {
         store,
@@ -252,4 +257,25 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
         _state: next_state,
     } = updated;
     assert_eq!(next_state, 9);
+
+    let concrete_s = S::builder().count(11).build();
+    assert_eq!(concrete_s.count, 11);
+}
+
+#[cfg(feature = "with")]
+#[test]
+fn unscoped_prefix_applies_to_with_without_renaming_builder_setters() {
+    use bok::With;
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With, Builder)]
+    #[bok(prefix = "set_")]
+    struct Dual {
+        host: String,
+        port: u16,
+    }
+
+    let built = Dual::builder().host("api.example.com").port(443).build();
+    let updated = built.set_port(8443);
+    assert_eq!(updated.host, "api.example.com");
+    assert_eq!(updated.port, 8443);
 }

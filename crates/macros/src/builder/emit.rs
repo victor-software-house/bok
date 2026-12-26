@@ -70,8 +70,35 @@ pub(crate) struct SplitGenerics {
     pub(crate) where_clause: Option<WhereClause>,
 }
 
+#[derive(Clone, Copy)]
+enum StateIdentPolicy {
+    PreferShort,
+    AlwaysReserved,
+}
+
 impl SplitGenerics {
+    pub(crate) fn for_spec(spec: &BuilderSpec) -> Self {
+        let (policy, extra_used) = match &spec.target {
+            BuilderTarget::Struct(target) => (
+                StateIdentPolicy::PreferShort,
+                Some(target.target_name.to_string()),
+            ),
+            BuilderTarget::FreeFn(_) | BuilderTarget::ImplMethod(_) => {
+                (StateIdentPolicy::AlwaysReserved, None)
+            }
+        };
+        Self::from_generics_with_policy(&spec.generics, policy, extra_used.as_deref())
+    }
+
     pub(crate) fn from_generics(generics: &Generics) -> Self {
+        Self::from_generics_with_policy(generics, StateIdentPolicy::PreferShort, None)
+    }
+
+    fn from_generics_with_policy(
+        generics: &Generics,
+        policy: StateIdentPolicy,
+        extra_used: Option<&str>,
+    ) -> Self {
         let mut lifetimes = Vec::new();
         let mut type_params_with_bounds = Vec::new();
         let mut const_params = Vec::new();
@@ -79,6 +106,9 @@ impl SplitGenerics {
         let mut type_args = Vec::new();
         let mut const_args = Vec::new();
         let mut used_names = BTreeSet::new();
+        if let Some(name) = extra_used {
+            used_names.insert(name.to_owned());
+        }
 
         for param in &generics.params {
             match param {
@@ -110,7 +140,7 @@ impl SplitGenerics {
             }
         }
 
-        let state_ident = pick_state_ident(&used_names);
+        let state_ident = pick_state_ident(&used_names, policy);
 
         Self {
             lifetimes,
@@ -187,8 +217,8 @@ impl SplitGenerics {
     }
 }
 
-fn pick_state_ident(used: &BTreeSet<String>) -> Ident {
-    if !used.contains("S") {
+fn pick_state_ident(used: &BTreeSet<String>, policy: StateIdentPolicy) -> Ident {
+    if matches!(policy, StateIdentPolicy::PreferShort) && !used.contains("S") {
         return Ident::new("S", Span::call_site());
     }
     if !used.contains("__BokState") {
@@ -205,11 +235,12 @@ fn pick_state_ident(used: &BTreeSet<String>) -> Ident {
 }
 
 fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
-    let split = SplitGenerics::from_generics(&spec.generics);
+    let split = SplitGenerics::for_spec(spec);
     let header = split.struct_header(&spec.state_mod);
     let where_clause = &split.where_clause;
     let builder_name = &spec.builder_name;
     let vis = &spec.vis;
+    let cfg_attrs = &spec.cfg_attrs;
     let crate_path = &spec.crate_path;
     let st = split.state_ident();
     let doc = format!(" Typestate builder for {}.", spec.target_label());
@@ -234,6 +265,7 @@ fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
     });
 
     quote! {
+        #(#cfg_attrs)*
         #[doc = #doc]
         #[must_use]
         #vis struct #builder_name #header #where_clause {
@@ -245,7 +277,7 @@ fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
 }
 
 fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
-    let split = SplitGenerics::from_generics(&spec.generics);
+    let split = SplitGenerics::for_spec(spec);
     let state_mod = &spec.state_mod;
     let state_bound = quote! { #state_mod::State };
     let impl_header = split.impl_header(&state_bound);
@@ -255,6 +287,7 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
     let where_clause = &split.where_clause;
     let builder_name = &spec.builder_name;
     let crate_path = &spec.crate_path;
+    let cfg_attrs = &spec.cfg_attrs;
 
     let receiver_debug = spec
         .receiver()
@@ -273,6 +306,7 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
     });
 
     quote! {
+        #(#cfg_attrs)*
         impl #impl_header ::core::fmt::Debug for #builder_name #builder_args #where_clause {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 f.debug_struct(::core::stringify!(#builder_name))
@@ -285,10 +319,11 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
 }
 
 fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
-    let split = SplitGenerics::from_generics(&spec.generics);
+    let split = SplitGenerics::for_spec(spec);
     let builder_name = &spec.builder_name;
     let state_mod = &spec.state_mod;
     let vis = &spec.vis;
+    let cfg_attrs = &spec.cfg_attrs;
     let start_fn = &spec.start_fn;
     let empty_state = quote! { #state_mod::Empty };
     let empty_args = split.builder_args(&empty_state);
@@ -345,6 +380,7 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
             let fn_header = split.fn_header();
             let where_clause = &split.where_clause;
             let fn_docs = &target.fn_docs;
+            let start_attrs = &target.start_attrs;
             let docs = if fn_docs.is_empty() {
                 let fallback = format!(" Starts a new [`{builder_name}`].");
                 quote! { #[doc = #fallback] }
@@ -352,6 +388,8 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
                 quote! { #(#fn_docs)* }
             };
             quote! {
+                #(#cfg_attrs)*
+                #(#start_attrs)*
                 #docs
                 #[must_use]
                 #vis fn #start_fn #fn_header() -> #builder_name #empty_args #where_clause {
@@ -370,13 +408,15 @@ fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
     let BuilderTarget::ImplMethod(method) = &spec.target else {
         return TokenStream::new();
     };
-    let builder_split = SplitGenerics::from_generics(&spec.generics);
+    let builder_split = SplitGenerics::for_spec(spec);
     let method_split = SplitGenerics::from_generics(&method.method_generics);
     let fn_header = method_split.fn_header();
     let method_where = &method_split.where_clause;
     let builder_name = &spec.builder_name;
     let state_mod = &spec.state_mod;
     let vis = &spec.vis;
+    let cfg_attrs = &spec.cfg_attrs;
+    let start_attrs = &method.start_attrs;
     let start_fn = &spec.start_fn;
     let empty_state = quote! { #state_mod::Empty };
     let empty_args = builder_split.builder_args(&empty_state);
@@ -399,6 +439,8 @@ fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
     };
 
     quote! {
+        #(#cfg_attrs)*
+        #(#start_attrs)*
         #docs
         #[must_use]
         #vis fn #start_fn #fn_header(#recv_param) -> #builder_name #empty_args #method_where {
@@ -436,7 +478,7 @@ fn extract_field_expr(spec: &BuilderSpec, field: &BuilderFieldSpec, st: &Ident) 
 }
 
 fn emit_finish_block(spec: &BuilderSpec) -> TokenStream {
-    let split = SplitGenerics::from_generics(&spec.generics);
+    let split = SplitGenerics::for_spec(spec);
     let state_mod = &spec.state_mod;
     let complete_bound = quote! { #state_mod::IsComplete };
     let impl_header = split.impl_header(&complete_bound);
@@ -445,6 +487,7 @@ fn emit_finish_block(spec: &BuilderSpec) -> TokenStream {
     let builder_args = split.builder_args(&cur_state);
     let where_clause = &split.where_clause;
     let builder_name = &spec.builder_name;
+    let cfg_attrs = &spec.cfg_attrs;
 
     let method_body = match &spec.target {
         BuilderTarget::Struct(target) => emit_struct_finish(spec, target, st),
@@ -453,6 +496,7 @@ fn emit_finish_block(spec: &BuilderSpec) -> TokenStream {
     };
 
     quote! {
+        #(#cfg_attrs)*
         impl #impl_header #builder_name #builder_args #where_clause {
             #method_body
         }
@@ -507,11 +551,13 @@ fn emit_free_fn_finish(spec: &BuilderSpec, target: &FreeFnTarget, st: &Ident) ->
     let safety = &target.safety;
     let return_ty = &target.return_ty;
     let must_use = &target.must_use;
+    let body_attrs = &target.body_attrs;
     let body_stmts = &target.body_stmts;
     if target.asyncness.is_some() {
         let output_ty = return_output_tokens(return_ty);
         quote! {
             #[doc = #doc]
+            #(#body_attrs)*
             #must_use
             #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> {
                 #(#bindings)*
@@ -523,6 +569,7 @@ fn emit_free_fn_finish(spec: &BuilderSpec, target: &FreeFnTarget, st: &Ident) ->
     } else {
         quote! {
             #[doc = #doc]
+            #(#body_attrs)*
             #must_use
             #vis #safety fn #finish_fn(self) #return_ty {
                 #(#bindings)*

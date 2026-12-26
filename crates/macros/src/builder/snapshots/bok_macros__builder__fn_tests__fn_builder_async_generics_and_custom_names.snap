@@ -99,18 +99,20 @@ pub mod fetch_state {
 }
 /// Typestate builder for `fetch`.
 #[must_use]
-pub struct FetchOp<'a, T: Clone, S: fetch_state::State, const N: usize>
+pub struct FetchOp<'a, T: Clone, __BokState: fetch_state::State, const N: usize>
 where
     T: Send,
 {
-    label: <S::Label as my_bok::state::FieldSlot>::Storage<&'a str>,
-    headers: <S::Headers as my_bok::state::FieldSlot>::Storage<BTreeMap<String, String>>,
-    range: <S::Range as my_bok::state::FieldSlot>::Storage<(u16, u16)>,
-    fixed: <S::Fixed as my_bok::state::FieldSlot>::Storage<[T; N]>,
-    __bok_state: ::core::marker::PhantomData<fn() -> (&'a (), *const T, S)>,
+    label: <__BokState::Label as my_bok::state::FieldSlot>::Storage<&'a str>,
+    headers: <__BokState::Headers as my_bok::state::FieldSlot>::Storage<
+        BTreeMap<String, String>,
+    >,
+    range: <__BokState::Range as my_bok::state::FieldSlot>::Storage<(u16, u16)>,
+    fixed: <__BokState::Fixed as my_bok::state::FieldSlot>::Storage<[T; N]>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (&'a (), *const T, __BokState)>,
 }
-impl<'a, T: Clone, S: fetch_state::State, const N: usize> ::core::fmt::Debug
-for FetchOp<'a, T, S, N>
+impl<'a, T: Clone, __BokState: fetch_state::State, const N: usize> ::core::fmt::Debug
+for FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
@@ -118,33 +120,44 @@ where
         f.debug_struct(::core::stringify!(FetchOp))
             .field(
                 ::core::stringify!(label),
-                &my_bok::state::SlotDebug::<S::Label, &'a str>::new(&self.label),
+                &my_bok::state::SlotDebug::<__BokState::Label, &'a str>::new(&self.label),
             )
             .field(
                 ::core::stringify!(headers),
                 &my_bok::state::SlotDebug::<
-                    S::Headers,
+                    __BokState::Headers,
                     BTreeMap<String, String>,
                 >::new(&self.headers),
             )
             .field(
                 ::core::stringify!(range),
-                &my_bok::state::SlotDebug::<S::Range, (u16, u16)>::new(&self.range),
+                &my_bok::state::SlotDebug::<
+                    __BokState::Range,
+                    (u16, u16),
+                >::new(&self.range),
             )
             .field(
                 ::core::stringify!(fixed),
-                &my_bok::state::SlotDebug::<S::Fixed, [T; N]>::new(&self.fixed),
+                &my_bok::state::SlotDebug::<__BokState::Fixed, [T; N]>::new(&self.fixed),
             )
             .finish()
     }
 }
-impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+impl<
+    'a,
+    T: Clone,
+    __BokState: fetch_state::State,
+    const N: usize,
+> FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
     /// Sets `label`.
     #[must_use]
-    pub fn label(self, value: &'a str) -> FetchOp<'a, T, fetch_state::SetLabel<S>, N> {
+    pub fn label(
+        self,
+        value: &'a str,
+    ) -> FetchOp<'a, T, fetch_state::SetLabel<__BokState>, N> {
         FetchOp {
             label: value,
             headers: self.headers,
@@ -154,7 +167,12 @@ where
         }
     }
 }
-impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+impl<
+    'a,
+    T: Clone,
+    __BokState: fetch_state::State,
+    const N: usize,
+> FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
@@ -168,7 +186,7 @@ where
                 impl ::core::convert::Into<String>,
             ),
         >,
-    ) -> FetchOp<'a, T, fetch_state::SetHeaders<S>, N> {
+    ) -> FetchOp<'a, T, fetch_state::SetHeaders<__BokState>, N> {
         FetchOp {
             label: self.label,
             headers: ::core::iter::Iterator::collect(
@@ -186,13 +204,22 @@ where
         }
     }
 }
-impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+impl<
+    'a,
+    T: Clone,
+    __BokState: fetch_state::State,
+    const N: usize,
+> FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
     /// Sets `range` using its custom conversion.
     #[must_use]
-    pub fn range(self, a: u16, b: u16) -> FetchOp<'a, T, fetch_state::SetRange<S>, N> {
+    pub fn range(
+        self,
+        a: u16,
+        b: u16,
+    ) -> FetchOp<'a, T, fetch_state::SetRange<__BokState>, N> {
         FetchOp {
             label: self.label,
             headers: self.headers,
@@ -202,13 +229,21 @@ where
         }
     }
 }
-impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+impl<
+    'a,
+    T: Clone,
+    __BokState: fetch_state::State,
+    const N: usize,
+> FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
     /// Sets `fixed`.
     #[must_use]
-    pub fn fixed(self, value: [T; N]) -> FetchOp<'a, T, fetch_state::SetFixed<S>, N> {
+    pub fn fixed(
+        self,
+        value: [T; N],
+    ) -> FetchOp<'a, T, fetch_state::SetFixed<__BokState>, N> {
         FetchOp {
             label: self.label,
             headers: self.headers,
@@ -218,22 +253,27 @@ where
         }
     }
 }
-impl<'a, T: Clone, S: fetch_state::IsComplete, const N: usize> FetchOp<'a, T, S, N>
+impl<
+    'a,
+    T: Clone,
+    __BokState: fetch_state::IsComplete,
+    const N: usize,
+> FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
     /// Calls `fetch` with the configured arguments.
     pub fn send(self) -> impl ::core::future::Future<Output = usize> {
-        let label: &'a str = <S::Label as my_bok::state::AssignedSlot>::into_value(
+        let label: &'a str = <__BokState::Label as my_bok::state::AssignedSlot>::into_value(
             self.label,
         );
-        let headers: BTreeMap<String, String> = <S::Headers as my_bok::state::AssignedSlot>::into_value(
+        let headers: BTreeMap<String, String> = <__BokState::Headers as my_bok::state::AssignedSlot>::into_value(
             self.headers,
         );
-        let range: (u16, u16) = <S::Range as my_bok::state::AssignedSlot>::into_value(
+        let range: (u16, u16) = <__BokState::Range as my_bok::state::AssignedSlot>::into_value(
             self.range,
         );
-        let fixed: [T; N] = <S::Fixed as my_bok::state::FieldSlot>::into_option(
+        let fixed: [T; N] = <__BokState::Fixed as my_bok::state::FieldSlot>::into_option(
                 self.fixed,
             )
             .unwrap_or_default();

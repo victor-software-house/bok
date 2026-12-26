@@ -77,6 +77,8 @@ pub(crate) struct FreeFnTarget {
     pub(crate) safety: Safety,
     pub(crate) return_ty: ReturnType,
     pub(crate) must_use: Option<Attribute>,
+    pub(crate) start_attrs: Vec<Attribute>,
+    pub(crate) body_attrs: Vec<Attribute>,
     pub(crate) body_stmts: Vec<Stmt>,
     pub(crate) param_muts: Vec<bool>,
     pub(crate) fn_docs: Vec<Attribute>,
@@ -93,6 +95,7 @@ pub(crate) struct ImplMethodTarget {
     pub(crate) safety: Safety,
     pub(crate) return_ty: ReturnType,
     pub(crate) must_use: Option<Attribute>,
+    pub(crate) start_attrs: Vec<Attribute>,
     pub(crate) fn_docs: Vec<Attribute>,
 }
 
@@ -136,6 +139,7 @@ pub(crate) struct BuilderSpec {
     pub(crate) finish_fn: Ident,
     pub(crate) prefix: String,
     pub(crate) vis: Visibility,
+    pub(crate) cfg_attrs: Vec<Attribute>,
     pub(crate) generics: Generics,
     pub(crate) crate_path: Path,
     pub(crate) fields: Vec<BuilderFieldSpec>,
@@ -197,6 +201,7 @@ impl BuilderSpec {
             finish_fn,
             prefix,
             vis,
+            cfg_attrs: Vec::new(),
             generics: parsed.generics.clone(),
             crate_path,
             fields,

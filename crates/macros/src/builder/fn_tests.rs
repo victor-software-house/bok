@@ -168,6 +168,21 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
     r#"impl Foo { #[builder = "bad"] pub fn bad(&self) {} }"#,
     "expected `#[builder]` or `#[builder(...)]`"
 )]
+#[case::impl_level_builder_name_rejected(
+    r#"builder_name = "Shared""#,
+    "impl Foo { #[builder] pub fn a(&self) {} }",
+    "`builder_name` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+)]
+#[case::impl_level_state_mod_rejected(
+    r#"state_mod = "shared""#,
+    "impl Foo { #[builder] pub fn a(&self) {} }",
+    "`state_mod` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+)]
+#[case::impl_level_start_fn_rejected(
+    r#"start_fn = "shared""#,
+    "impl Foo { #[builder] pub fn a(&self) {} }",
+    "`start_fn` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+)]
 fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
     #[case] attr: &str,
     #[case] item: &str,

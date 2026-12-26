@@ -416,7 +416,7 @@ assert_eq!(staged.generation, 1);
 | `to_builder_fn = "name"` | Override the `to_builder()` method name |
 | `no_to_builder` | Omit `.to_builder()` and `AllSet` |
 | `overwritable` | Allow calling setters more than once on the same builder |
-| `prefix = "set_"` / `no_prefix` | Add a custom setter prefix or keep bare field names (default) |
+| `prefix = "set_"` / `no_prefix` | Add a custom setter prefix inside `#[bok(builder(...))]` (unscoped `prefix` leaves builder setters bare) |
 | `into` / `exact` | Override default `impl Into<T>` behavior across fields |
 | `flag` / `bool_param` | Override `bool` setter mode across fields |
 | `vis = pub(crate)` | Override generated builder, state module, and method visibility |

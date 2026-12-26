@@ -199,3 +199,47 @@ fn supports_inherent_impl_methods_receivers_async_and_debug() {
 
     assert_eq!(client.into_payload().call(), 42);
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct S {
+    count: u8,
+}
+
+trait AssocOutput {
+    type Output;
+}
+
+impl AssocOutput for S {
+    type Output = u16;
+}
+
+#[bok::builder]
+impl S {
+    #[builder]
+    #[inline]
+    fn with_added(&self, delta: u8) -> Self {
+        Self {
+            count: self.count + delta,
+        }
+    }
+
+    #[builder]
+    fn convert<U: Into<Self>>(&self, other: U) -> <Self as AssocOutput>::Output {
+        let converted = other.into();
+        u16::from(self.count) + u16::from(converted.count)
+    }
+
+    #[cfg(any())]
+    #[builder]
+    fn disabled_method(&self, missing: NonExistentType) -> NonExistentType {
+        missing
+    }
+}
+
+#[test]
+fn handles_concrete_type_named_s_self_assoc_where_bounds_and_cfg_attrs() {
+    let base = S { count: 10 };
+    let next = base.with_added().delta(5).call();
+    assert_eq!(next, S { count: 15 });
+    assert_eq!(base.convert().other(next).call(), 25);
+}

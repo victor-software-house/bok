@@ -1,10 +1,12 @@
 //! Type and lifetime rewrites for `#[bok::builder]`.
 
 use proc_macro2::Span;
+use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{
-    Error, GenericArgument, GenericParam, Generics, Ident, Lifetime, LifetimeParam, PathArguments,
-    Result, ReturnType, Type, WhereClause, WherePredicate,
+    Error, GenericArgument, GenericParam, Generics, Ident, Lifetime, LifetimeParam, Path,
+    PathArguments, QSelf, Result, ReturnType, Token, Type, TypeParamBound, WhereClause,
+    WherePredicate,
 };
 
 /// Rejects `impl Trait` in builder param types.
@@ -62,37 +64,38 @@ pub(crate) fn reject_impl_trait(ty: &Type) -> Result<()> {
     }
 }
 
-/// Replaces bare `Self` in a type with `replacement`.
+/// Replaces `Self` and `Self::...` paths in a type with `replacement`.
 pub(crate) fn replace_self_in_ty(ty: &mut Type, replacement: &Type) {
     match ty {
         Type::Path(node) => {
-            if node.qself.is_none() && node.path.is_ident("Self") {
-                *ty = replacement.clone();
-                return;
+            if node.qself.is_none()
+                && node.path.leading_colon.is_none()
+                && node
+                    .path
+                    .segments
+                    .first()
+                    .is_some_and(|seg| seg.ident == "Self")
+            {
+                if node.path.segments.len() == 1 {
+                    *ty = replacement.clone();
+                    return;
+                }
+                let rest: Punctuated<_, Token![::]> =
+                    node.path.segments.iter().skip(1).cloned().collect();
+                node.qself = Some(QSelf {
+                    lt_token: Token![<](Span::call_site()),
+                    ty: Box::new(replacement.clone()),
+                    position: 0,
+                    as_token: None,
+                    gt_token: Token![>](Span::call_site()),
+                });
+                node.path.leading_colon = Some(Token![::](Span::call_site()));
+                node.path.segments = rest;
             }
             if let Some(qself) = &mut node.qself {
                 replace_self_in_ty(&mut qself.ty, replacement);
             }
-            for seg in &mut node.path.segments {
-                match &mut seg.arguments {
-                    PathArguments::None => {}
-                    PathArguments::AngleBracketed(args) => {
-                        for arg in &mut args.args {
-                            if let GenericArgument::Type(inner) = arg {
-                                replace_self_in_ty(inner, replacement);
-                            }
-                        }
-                    }
-                    PathArguments::Parenthesized(args) => {
-                        for input in &mut args.inputs {
-                            replace_self_in_ty(&mut input.ty, replacement);
-                        }
-                        if let ReturnType::Type(_, out) = &mut args.output {
-                            replace_self_in_ty(out, replacement);
-                        }
-                    }
-                }
-            }
+            replace_self_in_path_args(&mut node.path, replacement);
         }
         Type::Reference(node) => replace_self_in_ty(&mut node.elem, replacement),
         Type::Slice(node) => replace_self_in_ty(&mut node.elem, replacement),
@@ -116,11 +119,63 @@ pub(crate) fn replace_self_in_ty(ty: &mut Type, replacement: &Type) {
     }
 }
 
-/// Replaces bare `Self` in a `where` clause with `replacement`.
+fn replace_self_in_path_args(path: &mut Path, replacement: &Type) {
+    for seg in &mut path.segments {
+        match &mut seg.arguments {
+            PathArguments::None => {}
+            PathArguments::AngleBracketed(args) => {
+                for arg in &mut args.args {
+                    match arg {
+                        GenericArgument::Type(inner) => replace_self_in_ty(inner, replacement),
+                        GenericArgument::AssocType(assoc) => {
+                            replace_self_in_ty(&mut assoc.ty, replacement);
+                        }
+                        GenericArgument::Lifetime(_)
+                        | GenericArgument::Const(_)
+                        | GenericArgument::AssocConst(_)
+                        | GenericArgument::Constraint(_)
+                        | _ => {}
+                    }
+                }
+            }
+            PathArguments::Parenthesized(args) => {
+                for input in &mut args.inputs {
+                    replace_self_in_ty(&mut input.ty, replacement);
+                }
+                if let ReturnType::Type(_, out) = &mut args.output {
+                    replace_self_in_ty(out, replacement);
+                }
+            }
+        }
+    }
+}
+
+fn replace_self_in_bounds(bounds: &mut Punctuated<TypeParamBound, Token![+]>, replacement: &Type) {
+    for bound in bounds {
+        if let TypeParamBound::Trait(trait_bound) = bound {
+            replace_self_in_path_args(&mut trait_bound.path, replacement);
+        }
+    }
+}
+
+/// Replaces `Self` in generic type bounds and `where` predicates.
+pub(crate) fn replace_self_in_generics(generics: &mut Generics, replacement: &Type) {
+    for param in &mut generics.params {
+        if let GenericParam::Type(ty_param) = param {
+            replace_self_in_bounds(&mut ty_param.bounds, replacement);
+        }
+    }
+    if let Some(where_clause) = &mut generics.where_clause {
+        replace_self_in_where(where_clause, replacement);
+    }
+}
+
+/// Replaces `Self` in a `where` clause (bounded types and trait bounds).
 pub(crate) fn replace_self_in_where(where_clause: &mut WhereClause, replacement: &Type) {
     for pred in &mut where_clause.predicates {
         if let WherePredicate::Type(pred_ty) = pred {
             replace_self_in_ty(&mut pred_ty.bounded_ty, replacement);
+            replace_self_in_bounds(&mut pred_ty.bounds, replacement);
         }
     }
 }

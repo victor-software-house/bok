@@ -19,7 +19,7 @@ pub(crate) fn emit_field_setter_block(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
 ) -> Result<TokenStream> {
-    let split = SplitGenerics::from_generics(&spec.generics);
+    let split = SplitGenerics::for_spec(spec);
     let state_mod = &spec.state_mod;
     let state_bound = quote! { #state_mod::State };
     let impl_header = split.impl_header(&state_bound);
@@ -71,7 +71,9 @@ pub(crate) fn emit_field_setter_block(
         }
     };
 
+    let cfg_attrs = &spec.cfg_attrs;
     Ok(quote! {
+        #(#cfg_attrs)*
         impl #impl_header #builder_name #builder_args #where_tokens {
             #methods
         }

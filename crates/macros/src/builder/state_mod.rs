@@ -63,7 +63,9 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
         }
     });
 
+    let cfg_attrs = &spec.cfg_attrs;
     quote! {
+        #(#cfg_attrs)*
         #[doc = #mod_doc]
         #mod_vis mod #mod_ident {
             /// Sealed marker trait describing the assignment state of each field.

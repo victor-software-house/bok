@@ -49,6 +49,12 @@ pub(crate) struct StructOptions {
     pub(crate) vis: Option<Visibility>,
 }
 
+#[derive(Clone, Copy)]
+enum AttrScope {
+    TopLevel,
+    Scoped,
+}
+
 #[derive(Default)]
 struct StructSpans {
     into: Option<Span>,
@@ -72,7 +78,9 @@ impl StructOptions {
         let mut spans = StructSpans::default();
 
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| options.apply_meta(&meta, &mut spans, target))?;
+            attr.parse_nested_meta(|meta| {
+                options.apply_meta(&meta, &mut spans, target, AttrScope::TopLevel)
+            })?;
         }
         Ok(options)
     }
@@ -82,6 +90,7 @@ impl StructOptions {
         meta: &ParseNestedMeta<'_>,
         spans: &mut StructSpans,
         target: DeriveTarget,
+        scope: AttrScope,
     ) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
@@ -107,10 +116,13 @@ impl StructOptions {
                 self.apply_builder_option(key.as_str(), meta, span, spans)
             }
             "prefix" => {
-                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
                 validate_prefix(&text, lit.span())?;
+                if matches_builder(target) && matches!(scope, AttrScope::TopLevel) {
+                    return Ok(());
+                }
+                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
                     self.prefix = if text.is_empty() {
@@ -122,6 +134,9 @@ impl StructOptions {
                 Ok(())
             }
             "no_prefix" => {
+                if matches_builder(target) && matches!(scope, AttrScope::TopLevel) {
+                    return Ok(());
+                }
                 set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
@@ -159,7 +174,7 @@ impl StructOptions {
         };
         meta.parse_nested_meta(|nested| {
             if active {
-                self.apply_meta(&nested, spans, target)
+                self.apply_meta(&nested, spans, target, AttrScope::Scoped)
             } else {
                 skip_meta(&nested)
             }
