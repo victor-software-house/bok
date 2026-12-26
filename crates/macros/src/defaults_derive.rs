@@ -499,7 +499,7 @@ fn emit_impls(
         .default_impl
         .map_or(DefaultImplPolicy::Emit, |(policy, _)| policy);
 
-    let const_block = if mode == ConstMode::Const {
+    let ctor_block = if mode == ConstMode::Const {
         let const_doc = format!(" Compile-time defaults loaded from `{file_rel}`.");
         let fn_doc = format!(" Returns compile-time defaults loaded from `{file_rel}`.");
         quote! {
@@ -516,7 +516,7 @@ fn emit_impls(
                 }
             }
         }
-    } else if default_impl_policy == DefaultImplPolicy::Skip {
+    } else {
         let fn_doc = format!(" Returns defaults loaded from `{file_rel}`.");
         quote! {
             impl #impl_generics #name #ty_generics #where_clause {
@@ -529,8 +529,6 @@ fn emit_impls(
                 }
             }
         }
-    } else {
-        TokenStream::new()
     };
 
     let default_impl = match (default_impl_policy, mode) {
@@ -544,9 +542,7 @@ fn emit_impls(
         (DefaultImplPolicy::Emit, ConstMode::Runtime) => quote! {
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
-                    Self {
-                        #(#field_inits,)*
-                    }
+                    Self::#fn_name()
                 }
             }
         },
@@ -557,7 +553,7 @@ fn emit_impls(
         const _: () = {
             #dep_track
         };
-        #const_block
+        #ctor_block
         #default_impl
     }
 }

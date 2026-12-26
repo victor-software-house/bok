@@ -312,6 +312,12 @@ fn emit_float(
                 ),
             )
         })?;
+        if !parsed.is_finite() {
+            return Err(Error::new(
+                span,
+                format!("float `{value}` for field `{field_name}` is out of range for `f32`"),
+            ));
+        }
         Literal::f32_suffixed(parsed)
     } else {
         Literal::f64_suffixed(value)

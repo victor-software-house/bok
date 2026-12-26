@@ -5,20 +5,23 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "getters"))]
 mod assets;
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "getters"))]
 mod attr;
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "getters"))]
 mod classify;
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "getters"))]
 mod defaults;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 mod defaults_derive;
 #[cfg(feature = "enum-str")]
 mod enum_str;
+#[cfg(feature = "getters")]
+mod getters;
 #[cfg(any(
     feature = "with",
+    feature = "getters",
     feature = "enum-str",
     feature = "defaults-toml",
     feature = "defaults-yaml"
@@ -29,6 +32,7 @@ mod with;
 
 #[cfg(any(
     feature = "with",
+    feature = "getters",
     feature = "enum-str",
     feature = "defaults-toml",
     feature = "defaults-yaml"
@@ -42,6 +46,17 @@ use syn::Error;
 #[proc_macro_derive(With, attributes(bok))]
 pub fn derive_with(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     with::expand(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// Derives field readers (`foo()`, optional `foo_mut()`) with no `get_` prefix.
+///
+/// Configure defaults at the struct or field level with `#[bok(...)]`.
+#[cfg(feature = "getters")]
+#[proc_macro_derive(Getters, attributes(bok))]
+pub fn derive_getters(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    getters::expand(input.into())
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

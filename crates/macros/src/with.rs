@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::spanned::Spanned;
 use syn::{
@@ -12,21 +12,22 @@ use syn::{
 };
 
 use crate::attr::{
-    BoolPolicy, FieldMode, FieldOptions, IntoPolicy, IterMode, StructOptions, first_doc_line,
-    raw_stem,
+    BoolPolicy, DeriveTarget, FieldMode, FieldOptions, IntoPolicy, IterMode, StructOptions,
+    field_docs, first_doc_line, prefixed_ident, raw_stem,
 };
-use crate::classify::{CollectionShape, collection_shape, is_bool, is_default_into, option_inner};
-use crate::defaults::MacroDefaults;
+use crate::classify::{
+    CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
+};
 
 /// Expands `#[derive(With)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let parsed: DeriveInput = parse2(input)?;
-    let struct_opts = StructOptions::parse(&parsed.attrs)?;
+    let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::With)?;
     let fields = named_fields(&parsed)?;
 
     let mut methods = Vec::with_capacity(fields.len());
     for field in fields {
-        let field_opts = FieldOptions::parse(&field.attrs)?;
+        let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::With)?;
         methods.push(expand_field(field, &struct_opts, &field_opts, &parsed.vis)?);
     }
 
@@ -121,7 +122,7 @@ fn expand_field(
         ident,
         stem,
         vis,
-        prefix: struct_opts.prefix.as_str(),
+        prefix: struct_opts.prefix.resolve("with_"),
         doc_hint: first_doc_line(&field.attrs),
     };
     let strategy = resolve_strategy(field, struct_opts, field_opts)?;
@@ -158,7 +159,7 @@ fn resolve_default_strategy<'a>(
     struct_opts: &StructOptions,
     field_opts: &'a FieldOptions,
 ) -> Result<FieldStrategy<'a>> {
-    if is_bool(&field.ty) {
+    if matches!(classify(&field.ty), FieldShape::Bool) {
         let policy = field_opts
             .bool_policy
             .map_or(struct_opts.bool_policy, |(policy, _)| policy);
@@ -217,8 +218,8 @@ fn emit_flag(ctx: &FieldContext<'_>) -> Result<TokenStream> {
     let vis = ctx.vis;
     let enable_name = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let disable_name = format_ident!("without_{}", ctx.stem, span = field.span());
-    let enable_docs = field_docs(ctx, "Sets", "to `true`");
-    let disable_docs = field_docs(ctx, "Sets", "to `false`");
+    let enable_docs = docs_for(ctx, "Sets", "to `true`");
+    let disable_docs = docs_for(ctx, "Sets", "to `false`");
 
     Ok(quote! {
         #(#[doc = #enable_docs])*
@@ -241,7 +242,7 @@ fn emit_nested(ctx: &FieldContext<'_>, ty: &Type) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let docs = field_docs(ctx, "Transforms", "in place via a closure");
+    let docs = docs_for(ctx, "Transforms", "in place via a closure");
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -258,12 +259,12 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStrea
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
-    let docs = field_docs(
+    let docs = docs_for(
         ctx,
         "Transforms",
         "via a closure, initializing from `Default` when absent",
     );
-    let clear_docs = field_docs(ctx, "Clears", "to `None`");
+    let clear_docs = docs_for(ctx, "Clears", "to `None`");
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -294,7 +295,7 @@ fn emit_iter(
     let field = ctx.ident;
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let docs = field_docs(ctx, "Replaces", "from an iterator");
+    let docs = docs_for(ctx, "Replaces", "from an iterator");
 
     let (param_ty, collect_expr) = match (mode, shape) {
         (IterMode::Exact, CollectionShape::Sequence(elem)) => (
@@ -347,7 +348,7 @@ fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<Tok
     let field = ctx.ident;
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let docs = field_docs(ctx, "Updates", "using its custom conversion");
+    let docs = docs_for(ctx, "Updates", "using its custom conversion");
 
     let mut params = Vec::with_capacity(closure.inputs.len());
     let mut arg_names = Vec::with_capacity(closure.inputs.len());
@@ -400,9 +401,9 @@ fn emit_option(
     let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
     let maybe_method = format_ident!("maybe_{}", ctx.stem, span = field.span());
-    let set_docs = field_docs(ctx, "Sets", "to `Some(...)`");
-    let clear_docs = field_docs(ctx, "Clears", "to `None`");
-    let maybe_docs = field_docs(ctx, "Sets", "from an `Option`");
+    let set_docs = docs_for(ctx, "Sets", "to `Some(...)`");
+    let clear_docs = docs_for(ctx, "Clears", "to `None`");
+    let maybe_docs = docs_for(ctx, "Sets", "from an `Option`");
 
     let (param_ty, value_expr) = match conversion {
         Conversion::Into => (
@@ -448,7 +449,7 @@ fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Res
     let field = ctx.ident;
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let docs = field_docs(ctx, "Returns `self` with", "updated");
+    let docs = docs_for(ctx, "Returns `self` with", "updated");
 
     let (param_ty, value_expr) = match conversion {
         Conversion::Into => (
@@ -468,31 +469,6 @@ fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Res
     })
 }
 
-fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ident> {
-    if prefix.is_empty() {
-        if MacroDefaults::get().is_reserved_bare(stem) {
-            return Err(Error::new(
-                span,
-                format!(
-                    r#"cannot generate method `{stem}` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
-                ),
-            ));
-        }
-        if syn::parse_str::<Ident>(stem).is_ok() {
-            Ok(Ident::new(stem, span))
-        } else {
-            Ok(Ident::new_raw(stem, span))
-        }
-    } else {
-        Ok(format_ident!("{prefix}{stem}", span = span))
-    }
-}
-
-fn field_docs(ctx: &FieldContext<'_>, verb: &str, tail: &str) -> Vec<String> {
-    let stem = &ctx.stem;
-    let summary = format!(" {verb} `{stem}` {tail}.");
-    match &ctx.doc_hint {
-        Some(hint) => vec![summary, String::new(), format!(" {hint}")],
-        None => vec![summary],
-    }
+fn docs_for(ctx: &FieldContext<'_>, verb: &str, tail: &str) -> Vec<String> {
+    field_docs(&ctx.stem, ctx.doc_hint.as_deref(), verb, tail)
 }

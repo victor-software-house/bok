@@ -158,7 +158,7 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 - `expected()`: static slice of canonical names.
 - `case_sensitivity()`: `CaseSensitivity::Sensitive` or `CaseSensitivity::Insensitive`.
 - `suggestion()`: closest canonical variant name for short typos, computed with zero heap allocation.
-- `sanitized_input()`: quotes the preview and escapes control characters for safe terminal and log output.
+- `sanitized_input()`: quotes the preview and escapes control, bidi, format, and combining characters via `char::escape_debug()` for safe terminal and log output.
 - `display_with(&formatter)`: deferred rendering with any `ParseEnumFormatter` (`DefaultEnumFormatter`, `UserEnumFormatter`, or a custom locale formatter).
 
 ```rust
@@ -269,8 +269,74 @@ pub struct HttpDefaults {
 | `default` / `default = expr` | Fallback when the key is omitted from the file |
 | `skip` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
 
+## `#[derive(Getters)]`
+
+Generates field readers on named-field structs without a `get_` prefix.
+
+### Example
+
+```rust
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use bok::{Getters, With};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+#[bok(with(prefix = "set_"))]
+pub struct ClientConfig {
+    timeout: Duration,
+    host: String,
+    ca_bundle: PathBuf,
+    ports: Vec<u16>,
+    user_agent: Option<String>,
+    #[bok(deref)]
+    boxed_name: Box<str>,
+    #[bok(mut, iter_into)]
+    headers: BTreeMap<String, String>,
+    #[bok(getters(skip))]
+    write_only: usize,
+}
+
+let mut cfg = ClientConfig::default()
+    .set_timeout(Duration::from_secs(10))
+    .set_host("api.example.com")
+    .set_ca_bundle("/etc/ssl/cert.pem")
+    .set_ports(vec![80, 443])
+    .set_user_agent("bok/0.1")
+    .set_boxed_name(Box::from("client"));
+
+assert_eq!(cfg.timeout(), Duration::from_secs(10));
+assert_eq!(cfg.host(), "api.example.com");
+assert_eq!(cfg.ca_bundle(), Path::new("/etc/ssl/cert.pem"));
+assert_eq!(cfg.ports(), &[80, 443]);
+assert_eq!(cfg.user_agent(), Some("bok/0.1"));
+assert_eq!(cfg.boxed_name(), "client");
+cfg.headers_mut().insert(String::from("accept"), String::from("application/json"));
+```
+
+### Smart defaults
+
+- Well-known `Copy` value types (`bool`, numbers, `char`, `NonZero*`, `Duration`, `IpAddr`, `SocketAddr`) return by value (`const fn`).
+- References (`&'a T`) return `&'a T` directly (`const fn`).
+- `String` returns `&str`, `PathBuf` returns `&Path`, and `Vec<T>` returns `&[T]`.
+- `Option<T>` returns `Option<T>` for `Copy` or `&'a T`, `Option<&str>` / `Option<&Path>` / `Option<&[U]>` for strings, paths, and vecs, and `Option<&T>` otherwise.
+- All other fields return `&T` (`const fn`).
+- Combine derives cleanly with scoped blocks: `#[bok(with(...))]`, `#[bok(getters(...))]`, and `#[bok(defaults(...))]`.
+
+### Struct and field options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `copy` | Return `T` by value (for custom `Copy` types) |
+| `ref` / `exact` | Return exact `&T` instead of a deref or copy view |
+| `deref` | Return `&<T as Deref>::Target` |
+| `mut` / `no_mut` | Emit or suppress `<field>_mut(&mut self) -> &mut T` |
+| `prefix = "get_"` | Add a custom prefix (default is no prefix) |
+| `rename = "stem"` | Change the getter and `<stem>_mut` method name |
+| `vis = pub(crate)` | Override generated method visibility |
+| `skip` | Omit getters for this field (use `getters(skip)` to skip only getters) |
+
 ## Planned in This Stack
 
-- `#[derive(Getters)]` (`getters` feature)
 - `#[derive(Builder)]` + `.to_builder()` (`builder` feature)
 - `#[bok::builder]` for functions and methods (`builder` feature)

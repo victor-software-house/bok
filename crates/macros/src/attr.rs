@@ -1,13 +1,18 @@
-//! Shared `#[bok(...)]` struct and field attribute parsing.
+//! Shared `#[bok(...)]` struct and field attribute parsing across derives.
+
+mod field;
 
 use proc_macro2::Span;
+use quote::format_ident;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::token::Paren;
-use syn::{
-    Attribute, Error, Expr, ExprClosure, Ident, Lit, LitStr, Meta, Result, Token, Visibility,
-};
+use syn::{Attribute, Error, Expr, Ident, Lit, LitStr, Meta, Result, Token, Visibility, parse_str};
 
+pub(crate) use self::field::FieldOptions;
+#[cfg(feature = "with")]
+pub(crate) use self::field::{FieldMode, IterMode};
+use crate::defaults::MacroDefaults;
 use crate::suggest;
 
 const STRUCT_OPTIONS: &[&str] = &[
@@ -18,7 +23,14 @@ const STRUCT_OPTIONS: &[&str] = &[
     "prefix",
     "no_prefix",
     "vis",
+    "copy",
+    "ref",
+    "deref",
+    "mut",
+    "no_mut",
     "with",
+    "getters",
+    "builder",
     "defaults",
     "file",
     "format",
@@ -30,25 +42,18 @@ const STRUCT_OPTIONS: &[&str] = &[
     "allow_unknown",
 ];
 
-const FIELD_OPTIONS: &[&str] = &[
-    "skip",
-    "into",
-    "exact",
-    "flag",
-    "bool_param",
-    "nested",
-    "iter",
-    "iter_into",
-    "with",
-    "rename",
-    "vis",
-    "defaults",
-    "key",
-    "default",
-];
+/// Identifies which derive macro is reading shared `#[bok(...)]` options.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DeriveTarget {
+    #[cfg(feature = "with")]
+    With,
+    #[cfg(feature = "getters")]
+    Getters,
+}
 
 /// Controls whether fields default to `impl Into<T>` or take exact types.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg(feature = "with")]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum IntoPolicy {
     /// Use smart defaults (`String` and `PathBuf` accept `impl Into<T>`).
     #[default]
@@ -60,7 +65,8 @@ pub(crate) enum IntoPolicy {
 }
 
 /// Controls whether `bool` fields emit zero-arg toggles or take a `bool`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg(feature = "with")]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum BoolPolicy {
     /// Emit zero-arg `with_<flag>()` and `without_<flag>()` toggles.
     #[default]
@@ -69,202 +75,247 @@ pub(crate) enum BoolPolicy {
     Param,
 }
 
-/// Controls the method name prefix for `#[derive(With)]`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Controls how `#[derive(Getters)]` returns a field.
+#[cfg(feature = "getters")]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum GetterReturn {
+    /// Smart borrowed views and `Copy` primitives by value.
+    #[default]
+    Smart,
+    /// Return the field by value (`Copy`).
+    Copy,
+    /// Return an exact shared reference (`&T`).
+    Ref,
+    /// Return `&<T as Deref>::Target`.
+    Deref,
+}
+
+/// Controls whether `#[derive(Getters)]` also emits `<field>_mut(&mut self)`.
+#[cfg(feature = "getters")]
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum MutPolicy {
+    #[default]
+    ReadOnly,
+    WithMut,
+}
+
+/// Controls the method name prefix.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum PrefixPolicy {
-    /// Use the default `with_` prefix.
+    /// Use the derive's built-in default prefix (`"with_"` for `With`, `""` for
+    /// `Getters`).
     #[default]
     Default,
-    /// Use an explicit custom prefix such as `set_`.
+    /// Use an explicit custom prefix such as `set_` or `get_`.
     Custom(String),
     /// Emit bare method names with no prefix.
     None,
 }
 
 impl PrefixPolicy {
-    pub(crate) fn as_str(&self) -> &str {
+    pub(crate) fn resolve<'a>(&'a self, default_prefix: &'a str) -> &'a str {
         match self {
-            Self::Default => "with_",
+            Self::Default => default_prefix,
             Self::Custom(prefix) => prefix.as_str(),
             Self::None => "",
         }
     }
 }
 
-/// Controls collection conversion for `#[bok(iter)]` and `#[bok(iter_into)]`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum IterMode {
-    /// Accept `impl IntoIterator<Item = Elem>`.
-    Exact,
-    /// Accept `impl IntoIterator<Item = impl Into<Elem>>` (or pair of `Into`).
-    Into,
-}
-
-/// Mutually exclusive setter override modes on a single field.
-#[derive(Clone)]
-pub(crate) enum FieldMode {
-    /// Transform a nested struct (or `Option<Nested>`) via `FnOnce(T) -> T`.
-    Nested,
-    /// Replace a collection from `IntoIterator`.
-    Iter(IterMode),
-    /// Transform explicit parameters into the field value via a user closure.
-    CustomWith(ExprClosure),
-}
-
-/// Struct-level `#[bok(...)]` configuration.
+/// Struct-level `#[bok(...)]` configuration for a specific derive target.
 #[derive(Clone, Default)]
 pub(crate) struct StructOptions {
+    #[cfg(feature = "with")]
     pub(crate) into: IntoPolicy,
+    #[cfg(feature = "with")]
     pub(crate) bool_policy: BoolPolicy,
+    #[cfg(feature = "getters")]
+    pub(crate) getter_return: GetterReturn,
+    #[cfg(feature = "getters")]
+    pub(crate) mut_policy: MutPolicy,
     pub(crate) prefix: PrefixPolicy,
     pub(crate) vis: Option<Visibility>,
 }
 
-/// Field-level `#[bok(...)]` configuration.
-#[derive(Clone, Default)]
-pub(crate) struct FieldOptions {
-    pub(crate) skip: Option<Span>,
-    pub(crate) into: Option<(IntoPolicy, Span)>,
-    pub(crate) bool_policy: Option<(BoolPolicy, Span)>,
-    pub(crate) mode: Option<(FieldMode, Span)>,
-    pub(crate) rename: Option<(String, Span)>,
-    pub(crate) vis: Option<(Visibility, Span)>,
+#[derive(Default)]
+struct StructSpans {
+    into: Option<Span>,
+    bool_policy: Option<Span>,
+    getter_return: Option<Span>,
+    mut_policy: Option<Span>,
+    prefix: Option<Span>,
+    vis: Option<Span>,
 }
 
 impl StructOptions {
-    pub(crate) fn parse(attrs: &[Attribute]) -> Result<Self> {
+    pub(crate) fn parse(attrs: &[Attribute], target: DeriveTarget) -> Result<Self> {
         let mut options = Self::default();
-        let mut into_span: Option<Span> = None;
-        let mut bool_span: Option<Span> = None;
-        let mut prefix_span: Option<Span> = None;
-        let mut vis_span: Option<Span> = None;
+        let mut spans = StructSpans::default();
 
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| {
-                let span = meta.path.span();
-                let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "struct", STRUCT_OPTIONS));
-                };
-                match ident.to_string().as_str() {
-                    "into" => {
-                        set_once(&mut into_span, span, "into/exact")?;
-                        options.into = IntoPolicy::Into;
-                    }
-                    "exact" => {
-                        set_once(&mut into_span, span, "into/exact")?;
-                        options.into = IntoPolicy::Exact;
-                    }
-                    "flag" => {
-                        set_once(&mut bool_span, span, "flag/bool_param")?;
-                        options.bool_policy = BoolPolicy::Flag;
-                    }
-                    "bool_param" => {
-                        set_once(&mut bool_span, span, "flag/bool_param")?;
-                        options.bool_policy = BoolPolicy::Param;
-                    }
-                    "prefix" => {
-                        set_once(&mut prefix_span, span, "prefix/no_prefix")?;
-                        let lit: LitStr = meta.value()?.parse()?;
-                        let value = lit.value();
-                        validate_prefix(&value, lit.span())?;
-                        options.prefix = if value.is_empty() {
-                            PrefixPolicy::None
-                        } else {
-                            PrefixPolicy::Custom(value)
-                        };
-                    }
-                    "no_prefix" => {
-                        set_once(&mut prefix_span, span, "prefix/no_prefix")?;
-                        options.prefix = PrefixPolicy::None;
-                    }
-                    "vis" => {
-                        set_once(&mut vis_span, span, "vis")?;
-                        options.vis = Some(meta.value()?.parse()?);
-                    }
-                    "defaults" | "file" | "format" | "section" | "const_defaults"
-                    | "const_name" | "fn_name" | "no_default_impl" | "allow_unknown" => {
-                        skip_meta(&meta)?;
-                    }
-                    _ => return Err(unknown_option(&meta, "struct", STRUCT_OPTIONS)),
-                }
-                Ok(())
-            })?;
+            attr.parse_nested_meta(|meta| options.apply_meta(&meta, &mut spans, target))?;
         }
         Ok(options)
     }
-}
 
-impl FieldOptions {
-    pub(crate) fn parse(attrs: &[Attribute]) -> Result<Self> {
-        let mut options = Self::default();
-
-        for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| options.apply_meta(&meta))?;
-        }
-        options.validate()?;
-        Ok(options)
-    }
-
-    fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
+    fn apply_meta(
+        &mut self,
+        meta: &ParseNestedMeta<'_>,
+        spans: &mut StructSpans,
+        target: DeriveTarget,
+    ) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(meta, "field", FIELD_OPTIONS));
+            return Err(unknown_option(meta, "struct", STRUCT_OPTIONS));
         };
-        match ident.to_string().as_str() {
-            "skip" => set_once(&mut self.skip, span, "skip")?,
-            "into" => set_pair_once(&mut self.into, (IntoPolicy::Into, span), "into/exact")?,
-            "exact" => set_pair_once(&mut self.into, (IntoPolicy::Exact, span), "into/exact")?,
-            "flag" => set_pair_once(
-                &mut self.bool_policy,
-                (BoolPolicy::Flag, span),
-                "flag/bool_param",
-            )?,
-            "bool_param" => set_pair_once(
-                &mut self.bool_policy,
-                (BoolPolicy::Param, span),
-                "flag/bool_param",
-            )?,
-            "nested" => set_mode_once(&mut self.mode, FieldMode::Nested, span)?,
-            "iter" => set_mode_once(&mut self.mode, FieldMode::Iter(IterMode::Exact), span)?,
-            "iter_into" => set_mode_once(&mut self.mode, FieldMode::Iter(IterMode::Into), span)?,
-            "with" => {
-                let closure: ExprClosure = meta.value()?.parse()?;
-                set_mode_once(&mut self.mode, FieldMode::CustomWith(closure), span)?;
+        let key = ident.to_string();
+        match key.as_str() {
+            "with" | "getters" | "builder" | "defaults" => {
+                self.apply_scope(key.as_str(), meta, spans, target)
             }
-            "rename" => {
+            "into" | "exact" | "flag" | "bool_param" => {
+                self.apply_setter_policy(key.as_str(), span, spans, target)
+            }
+            "copy" | "ref" | "deref" | "mut" | "no_mut" => {
+                self.apply_getter_policy(key.as_str(), span, spans)
+            }
+            "prefix" => {
+                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 let lit: LitStr = meta.value()?.parse()?;
-                let value = lit.value();
-                validate_stem(&value, lit.span())?;
-                set_pair_once(&mut self.rename, (value, span), "rename")?;
+                let text = lit.value();
+                validate_prefix(&text, lit.span())?;
+                self.prefix =
+                    if text.is_empty() { PrefixPolicy::None } else { PrefixPolicy::Custom(text) };
+                Ok(())
+            }
+            "no_prefix" => {
+                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
+                self.prefix = PrefixPolicy::None;
+                Ok(())
             }
             "vis" => {
-                let vis: Visibility = meta.value()?.parse()?;
-                set_pair_once(&mut self.vis, (vis, span), "vis")?;
+                set_once(&mut spans.vis, span, "vis")?;
+                self.vis = Some(meta.value()?.parse()?);
+                Ok(())
             }
-            "defaults" | "key" | "default" => skip_meta(meta)?,
-            _ => return Err(unknown_option(meta, "field", FIELD_OPTIONS)),
+            "file" | "format" | "section" | "const_defaults" | "const_name" | "fn_name"
+            | "no_default_impl" | "allow_unknown" => skip_meta(meta),
+            _ => Err(unknown_option(meta, "struct", STRUCT_OPTIONS)),
+        }
+    }
+
+    fn apply_scope(
+        &mut self,
+        scope: &str,
+        meta: &ParseNestedMeta<'_>,
+        spans: &mut StructSpans,
+        target: DeriveTarget,
+    ) -> Result<()> {
+        let active = match scope {
+            "with" => matches_with(target),
+            "getters" => matches_getters(target),
+            _ => false,
+        };
+        meta.parse_nested_meta(|nested| {
+            if active {
+                self.apply_meta(&nested, spans, target)
+            } else {
+                skip_meta(&nested)
+            }
+        })
+    }
+
+    fn apply_setter_policy(
+        &mut self,
+        key: &str,
+        span: Span,
+        spans: &mut StructSpans,
+        target: DeriveTarget,
+    ) -> Result<()> {
+        match key {
+            "into" => {
+                set_once(&mut spans.into, span, "into/exact")?;
+                #[cfg(feature = "with")]
+                {
+                    self.into = IntoPolicy::Into;
+                }
+            }
+            "exact" => {
+                set_once(&mut spans.into, span, "into/exact")?;
+                #[cfg(feature = "with")]
+                {
+                    self.into = IntoPolicy::Exact;
+                }
+                #[cfg(feature = "getters")]
+                if matches_getters(target) {
+                    set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
+                    self.getter_return = GetterReturn::Ref;
+                }
+                #[cfg(not(feature = "getters"))]
+                let _ = target;
+            }
+            "flag" => {
+                set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
+                #[cfg(feature = "with")]
+                {
+                    self.bool_policy = BoolPolicy::Flag;
+                }
+            }
+            "bool_param" => {
+                set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
+                #[cfg(feature = "with")]
+                {
+                    self.bool_policy = BoolPolicy::Param;
+                }
+            }
+            _ => {}
         }
         Ok(())
     }
 
-    fn validate(&self) -> Result<()> {
-        if let (Some((mode, span)), Some(_)) = (&self.mode, self.into) {
-            let message = match mode {
-                FieldMode::Nested => "`nested` cannot be combined with `into` or `exact`",
-                FieldMode::Iter(_) => {
-                    "use `iter_into` instead of combining `iter` with `into` or `exact`"
+    fn apply_getter_policy(
+        &mut self,
+        key: &str,
+        span: Span,
+        spans: &mut StructSpans,
+    ) -> Result<()> {
+        match key {
+            "copy" => {
+                set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
+                #[cfg(feature = "getters")]
+                {
+                    self.getter_return = GetterReturn::Copy;
                 }
-                FieldMode::CustomWith(_) => {
-                    "`with = ...` cannot be combined with `into` or `exact`"
+            }
+            "ref" => {
+                set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
+                #[cfg(feature = "getters")]
+                {
+                    self.getter_return = GetterReturn::Ref;
                 }
-            };
-            return Err(Error::new(*span, message));
-        }
-        if let (Some(_), Some((_, bool_span))) = (&self.mode, self.bool_policy) {
-            return Err(Error::new(
-                bool_span,
-                "`flag` and `bool_param` cannot be combined with `nested`, `iter`/`iter_into`, or `with = ...`",
-            ));
+            }
+            "deref" => {
+                set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
+                #[cfg(feature = "getters")]
+                {
+                    self.getter_return = GetterReturn::Deref;
+                }
+            }
+            "mut" => {
+                set_once(&mut spans.mut_policy, span, "mut/no_mut")?;
+                #[cfg(feature = "getters")]
+                {
+                    self.mut_policy = MutPolicy::WithMut;
+                }
+            }
+            "no_mut" => {
+                set_once(&mut spans.mut_policy, span, "mut/no_mut")?;
+                #[cfg(feature = "getters")]
+                {
+                    self.mut_policy = MutPolicy::ReadOnly;
+                }
+            }
+            _ => {}
         }
         Ok(())
     }
@@ -291,18 +342,90 @@ pub(crate) fn first_doc_line(attrs: &[Attribute]) -> Option<String> {
     })
 }
 
-/// Strips a leading `r#` raw-identifier prefix so `r#type` formats as
-/// `with_type`.
+/// Strips a leading `r#` raw-identifier prefix so `r#type` formats cleanly.
 pub(crate) fn raw_stem(ident: &Ident) -> String {
     let text = ident.to_string();
     text.strip_prefix("r#").unwrap_or(&text).to_owned()
 }
 
-fn validate_stem(value: &str, span: Span) -> Result<()> {
-    if value.is_empty() {
+/// Builds a safe method ident from `prefix` and `stem`, rejecting reserved
+/// non-raw identifiers when `prefix` is empty.
+pub(crate) fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ident> {
+    if prefix.is_empty() {
+        if MacroDefaults::get().is_reserved_bare(stem) {
+            return Err(Error::new(
+                span,
+                format!(
+                    r#"cannot generate method `{stem}` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+                ),
+            ));
+        }
+        if parse_str::<Ident>(stem).is_ok() {
+            Ok(Ident::new(stem, span))
+        } else {
+            Ok(Ident::new_raw(stem, span))
+        }
+    } else {
+        Ok(format_ident!("{prefix}{stem}", span = span))
+    }
+}
+
+/// Builds `///` rustdoc lines combining a summary with an optional field doc.
+pub(crate) fn field_docs(
+    stem: &str,
+    doc_hint: Option<&str>,
+    verb: &str,
+    tail: &str,
+) -> Vec<String> {
+    let summary = if tail.is_empty() {
+        format!(" {verb} `{stem}`.")
+    } else {
+        format!(" {verb} `{stem}` {tail}.")
+    };
+    match doc_hint {
+        Some(hint) => vec![summary, String::new(), format!(" {hint}")],
+        None => vec![summary],
+    }
+}
+
+pub(super) fn matches_with(target: DeriveTarget) -> bool {
+    #[cfg(feature = "with")]
+    {
+        target == DeriveTarget::With
+    }
+    #[cfg(not(feature = "with"))]
+    {
+        let _ = target;
+        false
+    }
+}
+
+pub(super) fn matches_getters(target: DeriveTarget) -> bool {
+    #[cfg(feature = "getters")]
+    {
+        target == DeriveTarget::Getters
+    }
+    #[cfg(not(feature = "getters"))]
+    {
+        let _ = target;
+        false
+    }
+}
+
+pub(super) fn skip_meta(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    if meta.input.peek(Token![=]) {
+        let _: Expr = meta.value()?.parse()?;
+    } else if meta.input.peek(Paren) {
+        meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+    }
+    Ok(())
+}
+
+pub(super) fn validate_stem(text: &str, span: Span) -> Result<()> {
+    if text.is_empty() {
         return Err(Error::new(span, "`rename` must not be empty"));
     }
-    if !is_ident_fragment(value) {
+    if !is_ident_fragment(text) {
         return Err(Error::new(
             span,
             "`rename` must be a valid Rust identifier stem",
@@ -311,8 +434,8 @@ fn validate_stem(value: &str, span: Span) -> Result<()> {
     Ok(())
 }
 
-fn validate_prefix(value: &str, span: Span) -> Result<()> {
-    if !value.is_empty() && !is_ident_fragment(value) {
+fn validate_prefix(text: &str, span: Span) -> Result<()> {
+    if !text.is_empty() && !is_ident_fragment(text) {
         return Err(Error::new(
             span,
             "`prefix` must be empty or a valid Rust identifier prefix",
@@ -321,8 +444,8 @@ fn validate_prefix(value: &str, span: Span) -> Result<()> {
     Ok(())
 }
 
-fn is_ident_fragment(value: &str) -> bool {
-    let mut chars = value.chars();
+fn is_ident_fragment(text: &str) -> bool {
+    let mut chars = text.chars();
     let Some(first) = chars.next() else {
         return false;
     };
@@ -331,7 +454,7 @@ fn is_ident_fragment(value: &str) -> bool {
     valid_start && valid_rest
 }
 
-fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {
+pub(super) fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {
     if slot.is_some() {
         return Err(Error::new(
             span,
@@ -342,7 +465,11 @@ fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {
     Ok(())
 }
 
-fn set_pair_once<T>(slot: &mut Option<(T, Span)>, next: (T, Span), group: &str) -> Result<()> {
+pub(super) fn set_pair_once<T>(
+    slot: &mut Option<(T, Span)>,
+    next: (T, Span),
+    group: &str,
+) -> Result<()> {
     if slot.is_some() {
         return Err(Error::new(
             next.1,
@@ -353,27 +480,7 @@ fn set_pair_once<T>(slot: &mut Option<(T, Span)>, next: (T, Span), group: &str) 
     Ok(())
 }
 
-fn set_mode_once(slot: &mut Option<(FieldMode, Span)>, mode: FieldMode, span: Span) -> Result<()> {
-    if slot.is_some() {
-        return Err(Error::new(
-            span,
-            "cannot combine `nested`, `iter`/`iter_into`, and `with = ...` on the same field",
-        ));
-    }
-    *slot = Some((mode, span));
-    Ok(())
-}
-
-fn skip_meta(meta: &ParseNestedMeta<'_>) -> Result<()> {
-    if meta.input.peek(Token![=]) {
-        let _: Expr = meta.value()?.parse()?;
-    } else if meta.input.peek(Paren) {
-        meta.parse_nested_meta(|nested| skip_meta(&nested))?;
-    }
-    Ok(())
-}
-
-fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str, allowed: &[&str]) -> Error {
+pub(super) fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str, allowed: &[&str]) -> Error {
     let name = meta
         .path
         .get_ident()

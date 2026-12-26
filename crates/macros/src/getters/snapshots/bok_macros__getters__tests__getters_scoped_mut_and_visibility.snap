@@ -1,0 +1,31 @@
+---
+source: crates/macros/src/getters/tests.rs
+expression: output
+---
+impl<T> Record<T> {
+    /// Returns `id`.
+    #[must_use]
+    pub(crate) const fn id(&self) -> u64 {
+        self.id
+    }
+    /// Returns `tag`.
+    #[must_use]
+    pub(crate) fn tag(&self) -> &str {
+        self.r#type.as_str()
+    }
+    /// Returns a mutable reference to `tag`.
+    #[must_use]
+    pub(crate) fn tag_mut(&mut self) -> &mut String {
+        &mut self.r#type
+    }
+    /// Returns `payload`.
+    #[must_use]
+    pub(crate) const fn payload(&self) -> &T {
+        &self.payload
+    }
+    /// Returns a mutable reference to `payload`.
+    #[must_use]
+    pub(crate) fn payload_mut(&mut self) -> &mut T {
+        &mut self.payload
+    }
+}

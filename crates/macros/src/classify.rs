@@ -14,6 +14,8 @@ pub(crate) enum FieldShape<'a> {
     OwnedString,
     OwnedPath,
     Reference,
+    #[cfg(feature = "getters")]
+    Vec(&'a Type),
     Option(&'a Type),
     Other,
 }
@@ -38,6 +40,10 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
     if let Some(inner) = single_type_arg(ty, "Option") {
         return FieldShape::Option(inner);
     }
+    #[cfg(feature = "getters")]
+    if let Some(elem) = single_type_arg(ty, "Vec") {
+        return FieldShape::Vec(elem);
+    }
     match last_segment_name(ty).and_then(lookup_leaf) {
         Some(LeafClass::Bool) => FieldShape::Bool,
         Some(LeafClass::CopyPrim) => FieldShape::CopyPrim,
@@ -47,16 +53,13 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
     }
 }
 
-/// Returns `true` when `ty` is syntactically `bool`.
-#[cfg(feature = "with")]
-pub(crate) fn is_bool(ty: &Type) -> bool {
-    matches!(classify(ty), FieldShape::Bool)
-}
-
 /// Unwraps `Option<T>` into its inner `T`.
+#[cfg(feature = "with")]
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
+        #[cfg(feature = "getters")]
+        FieldShape::Vec(_) => None,
         FieldShape::Bool
         | FieldShape::CopyPrim
         | FieldShape::OwnedString

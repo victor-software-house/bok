@@ -4,5 +4,7 @@
 mod defaults;
 #[cfg(feature = "enum-str")]
 mod enum_str;
+#[cfg(feature = "getters")]
+mod getters;
 #[cfg(feature = "with")]
 mod with;

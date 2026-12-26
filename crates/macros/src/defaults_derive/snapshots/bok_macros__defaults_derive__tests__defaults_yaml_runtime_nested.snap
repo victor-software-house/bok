@@ -7,8 +7,10 @@ const _: () = {
         ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "defaults.yaml")
     );
 };
-impl ::core::default::Default for HttpDefaults {
-    fn default() -> Self {
+impl HttpDefaults {
+    /// Returns defaults loaded from `defaults.yaml`.
+    #[must_use]
+    pub fn defaults() -> Self {
         Self {
             host: ::std::string::String::from("api.example.com"),
             connect_timeout: ::core::time::Duration::from_millis(250u64),
@@ -27,5 +29,10 @@ impl ::core::default::Default for HttpDefaults {
             fallback_limit: 42_usize,
             runtime_id: ::core::default::Default::default(),
         }
+    }
+}
+impl ::core::default::Default for HttpDefaults {
+    fn default() -> Self {
+        Self::defaults()
     }
 }
