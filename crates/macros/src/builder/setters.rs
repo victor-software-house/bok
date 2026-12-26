@@ -1,9 +1,8 @@
 //! Per-field setter blocks for typestate builders.
 
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::punctuated::Punctuated;
-use syn::{ExprClosure, Ident, Result, Token, Type, WhereClause, parse_quote};
+use syn::{ExprClosure, Ident, Result, Type};
 
 use super::emit::SplitGenerics;
 use super::spec::{BuilderFieldSpec, BuilderSpec};
@@ -28,23 +27,8 @@ pub(crate) fn emit_field_setter_block(
     let cur_state = quote! { #st };
     let builder_args = split.builder_args(&cur_state);
     let builder_name = &spec.builder_name;
-    let crate_path = &spec.crate_path;
-    let slot = &field.slot_ident;
-
-    let mut where_clause = split.where_clause.clone().unwrap_or_else(|| WhereClause {
-        where_token: Token![where](Span::call_site()),
-        predicates: Punctuated::new(),
-    });
-    if !field.overwritable {
-        where_clause.predicates.push(parse_quote! {
-            #st::#slot: #crate_path::state::CanAssign
-        });
-    }
-    let where_tokens = if where_clause.predicates.is_empty() {
-        TokenStream::new()
-    } else {
-        quote! { #where_clause }
-    };
+    let where_tokens = &split.where_clause;
+    let method_where = setter_where(spec, field, st, None);
 
     let next_ident = &field.setter_state_ident;
     let next_state = quote! { #state_mod::#next_ident<#st> };
@@ -53,22 +37,22 @@ pub(crate) fn emit_field_setter_block(
 
     let methods = match &field.setter {
         SetterStrategy::Skip => TokenStream::new(),
-        SetterStrategy::Flag => emit_flag_setters(spec, field, &return_ty)?,
+        SetterStrategy::Flag => emit_flag_setters(spec, field, &return_ty, &method_where)?,
         SetterStrategy::Nested(ty) => emit_nested_setter(spec, field, ty, st, &return_ty)?,
         SetterStrategy::NestedOption(inner) => {
-            emit_nested_option_setters(spec, field, inner, st, &return_ty)?
+            emit_nested_option_setters(spec, field, inner, st, &return_ty, &method_where)?
         }
         SetterStrategy::Iter { mode, shape } => {
-            emit_iter_setter(spec, field, *mode, shape, &return_ty)?
+            emit_iter_setter(spec, field, *mode, shape, &return_ty, &method_where)?
         }
         SetterStrategy::CustomWith(closure) => {
-            emit_custom_with_setter(spec, field, closure, &return_ty)?
+            emit_custom_with_setter(spec, field, closure, &return_ty, &method_where)?
         }
         SetterStrategy::Optional { inner, conversion } => {
-            emit_optional_setters(spec, field, inner, *conversion, &return_ty)?
+            emit_optional_setters(spec, field, inner, *conversion, &return_ty, &method_where)?
         }
         SetterStrategy::Direct { ty, conversion } => {
-            emit_direct_setter(spec, field, ty, *conversion, &return_ty)?
+            emit_direct_setter(spec, field, ty, *conversion, &return_ty, &method_where)?
         }
     };
 
@@ -81,9 +65,34 @@ pub(crate) fn emit_field_setter_block(
     })
 }
 
+fn setter_where(
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
+    st: &Ident,
+    extra: Option<TokenStream>,
+) -> TokenStream {
+    let mut predicates = Vec::new();
+    if !field.overwritable {
+        let slot = &field.slot_ident;
+        let crate_path = &spec.crate_path;
+        let state_mod = &spec.state_mod;
+        predicates.push(quote! {
+            #st::#slot: #crate_path::state::CanAssign<#state_mod::members::#slot>
+        });
+    }
+    if let Some(bound) = extra {
+        predicates.push(bound);
+    }
+    if predicates.is_empty() {
+        TokenStream::new()
+    } else {
+        quote! { where #(#predicates,)* }
+    }
+}
+
 fn build_struct_transition(
     spec: &BuilderSpec,
-    target: &Ident,
+    target_storage: &Ident,
     assigned_expr: &TokenStream,
 ) -> TokenStream {
     let builder_name = &spec.builder_name;
@@ -91,11 +100,11 @@ fn build_struct_transition(
         .receiver()
         .map(|_| quote! { __bok_receiver: self.__bok_receiver, });
     let inits = spec.fields.iter().map(|other| {
-        let ident = &other.ident;
-        if ident == target {
-            quote! { #ident: #assigned_expr }
+        let storage = &other.storage_ident;
+        if storage == target_storage {
+            quote! { #storage: #assigned_expr }
         } else {
-            quote! { #ident: self.#ident }
+            quote! { #storage: self.#storage }
         }
     });
     quote! {
@@ -111,6 +120,7 @@ fn emit_flag_setters(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
     return_ty: &TokenStream,
+    method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let enable_name = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
@@ -118,19 +128,19 @@ fn emit_flag_setters(
     let disable_name = format_ident!("{clear_prefix}{}", field.stem, span = field.ident.span());
     let enable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `true`");
     let disable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `false`");
-    let set_true = build_struct_transition(spec, &field.ident, &quote! { true });
-    let set_false = build_struct_transition(spec, &field.ident, &quote! { false });
+    let set_true = build_struct_transition(spec, &field.storage_ident, &quote! { true });
+    let set_false = build_struct_transition(spec, &field.storage_ident, &quote! { false });
 
     Ok(quote! {
         #(#[doc = #enable_docs])*
         #[must_use]
-        #vis fn #enable_name(self) -> #return_ty {
+        #vis fn #enable_name(self) -> #return_ty #method_where {
             #set_true
         }
 
         #(#[doc = #disable_docs])*
         #[must_use]
-        #vis fn #disable_name(self) -> #return_ty {
+        #vis fn #disable_name(self) -> #return_ty #method_where {
             #set_false
         }
     })
@@ -151,21 +161,24 @@ fn emit_nested_setter(
         "Configures",
         "via a closure",
     );
-    let ident = &field.ident;
+    let storage = &field.storage_ident;
     let slot = &field.slot_ident;
     let crate_path = &spec.crate_path;
     let expr = quote! {
-        f(<#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).unwrap_or_default())
+        f(<#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage).unwrap_or_default())
     };
-    let body = build_struct_transition(spec, ident, &expr);
+    let body = build_struct_transition(spec, storage, &expr);
+    let method_where = setter_where(
+        spec,
+        field,
+        st,
+        Some(quote! { #ty: ::core::default::Default }),
+    );
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(self, f: impl ::core::ops::FnOnce(#ty) -> #ty) -> #return_ty
-        where
-            #ty: ::core::default::Default,
-        {
+        #vis fn #method(self, f: impl ::core::ops::FnOnce(#ty) -> #ty) -> #return_ty #method_where {
             #body
         }
     })
@@ -177,6 +190,7 @@ fn emit_nested_option_setters(
     inner: &Type,
     st: &Ident,
     return_ty: &TokenStream,
+    clear_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
@@ -194,32 +208,36 @@ fn emit_nested_option_setters(
         "Clears",
         "to `None`",
     );
-    let ident = &field.ident;
+    let storage = &field.storage_ident;
     let slot = &field.slot_ident;
     let crate_path = &spec.crate_path;
     let set_expr = quote! {
         ::core::option::Option::Some(f(
-            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident)
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
                 .flatten()
                 .unwrap_or_default()
         ))
     };
-    let set_body = build_struct_transition(spec, ident, &set_expr);
-    let clear_body = build_struct_transition(spec, ident, &quote! { ::core::option::Option::None });
+    let set_body = build_struct_transition(spec, storage, &set_expr);
+    let clear_body =
+        build_struct_transition(spec, storage, &quote! { ::core::option::Option::None });
+    let set_where = setter_where(
+        spec,
+        field,
+        st,
+        Some(quote! { #inner: ::core::default::Default }),
+    );
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(self, f: impl ::core::ops::FnOnce(#inner) -> #inner) -> #return_ty
-        where
-            #inner: ::core::default::Default,
-        {
+        #vis fn #method(self, f: impl ::core::ops::FnOnce(#inner) -> #inner) -> #return_ty #set_where {
             #set_body
         }
 
         #(#[doc = #clear_docs])*
         #[must_use]
-        #vis fn #clear_method(self) -> #return_ty {
+        #vis fn #clear_method(self) -> #return_ty #clear_where {
             #clear_body
         }
     })
@@ -231,6 +249,7 @@ fn emit_iter_setter(
     mode: IterMode,
     shape: &CollectionShape,
     return_ty: &TokenStream,
+    method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
@@ -241,12 +260,12 @@ fn emit_iter_setter(
         "from an iterator",
     );
     let (param_ty, collect_expr) = iter_param_and_collect(mode, shape);
-    let body = build_struct_transition(spec, &field.ident, &collect_expr);
+    let body = build_struct_transition(spec, &field.storage_ident, &collect_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(self, items: #param_ty) -> #return_ty {
+        #vis fn #method(self, items: #param_ty) -> #return_ty #method_where {
             #body
         }
     })
@@ -257,6 +276,7 @@ fn emit_custom_with_setter(
     field: &BuilderFieldSpec,
     closure: &ExprClosure,
     return_ty: &TokenStream,
+    method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
@@ -267,12 +287,12 @@ fn emit_custom_with_setter(
         "using its custom conversion",
     );
     let (params, assign_expr) = custom_with_params_and_expr(closure)?;
-    let body = build_struct_transition(spec, &field.ident, &assign_expr);
+    let body = build_struct_transition(spec, &field.storage_ident, &assign_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(self, #(#params),*) -> #return_ty {
+        #vis fn #method(self, #(#params),*) -> #return_ty #method_where {
             #body
         }
     })
@@ -284,6 +304,7 @@ fn emit_optional_setters(
     inner: &Type,
     conversion: Conversion,
     return_ty: &TokenStream,
+    method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let naming = &MacroDefaults::get().naming;
@@ -320,27 +341,30 @@ fn emit_optional_setters(
     );
     let (param_ty, set_expr, maybe_param_ty, maybe_expr) =
         option_params_and_exprs(inner, conversion);
-    let set_body = build_struct_transition(spec, &field.ident, &set_expr);
-    let clear_body =
-        build_struct_transition(spec, &field.ident, &quote! { ::core::option::Option::None });
-    let maybe_body = build_struct_transition(spec, &field.ident, &maybe_expr);
+    let set_body = build_struct_transition(spec, &field.storage_ident, &set_expr);
+    let clear_body = build_struct_transition(
+        spec,
+        &field.storage_ident,
+        &quote! { ::core::option::Option::None },
+    );
+    let maybe_body = build_struct_transition(spec, &field.storage_ident, &maybe_expr);
 
     Ok(quote! {
         #(#[doc = #set_docs])*
         #[must_use]
-        #vis fn #set_method(self, value: #param_ty) -> #return_ty {
+        #vis fn #set_method(self, value: #param_ty) -> #return_ty #method_where {
             #set_body
         }
 
         #(#[doc = #clear_docs])*
         #[must_use]
-        #vis fn #clear_method(self) -> #return_ty {
+        #vis fn #clear_method(self) -> #return_ty #method_where {
             #clear_body
         }
 
         #(#[doc = #maybe_docs])*
         #[must_use]
-        #vis fn #maybe_method(self, value: #maybe_param_ty) -> #return_ty {
+        #vis fn #maybe_method(self, value: #maybe_param_ty) -> #return_ty #method_where {
             #maybe_body
         }
     })
@@ -352,17 +376,18 @@ fn emit_direct_setter(
     ty: &Type,
     conversion: Conversion,
     return_ty: &TokenStream,
+    method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "");
     let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);
-    let body = build_struct_transition(spec, &field.ident, &value_expr);
+    let body = build_struct_transition(spec, &field.storage_ident, &value_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(self, value: #param_ty) -> #return_ty {
+        #vis fn #method(self, value: #param_ty) -> #return_ty #method_where {
             #body
         }
     })

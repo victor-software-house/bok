@@ -44,7 +44,7 @@ impl<T> fmt::Debug for PreSet<T> {
 
 /// Sealed marker trait implemented by [`Unset`] for unassigned field slots.
 #[diagnostic::on_unimplemented(
-    message = "this builder field has already been set",
+    message = "builder field was already set",
     label = "cannot set the same builder field twice unless marked `#[bok(overwritable)]`"
 )]
 pub trait IsUnset: private::Sealed {}
@@ -53,8 +53,8 @@ impl IsUnset for Unset {}
 
 /// Sealed marker trait implemented by [`Set`] and [`PreSet`] for set slots.
 #[diagnostic::on_unimplemented(
-    message = "a required builder field was not set before calling `build()`",
-    label = "set every required field on this builder before building"
+    message = "required builder field was not set",
+    label = "set every required field before finishing this builder"
 )]
 pub trait IsSet: private::Sealed {}
 
@@ -70,15 +70,26 @@ impl<T> IsSlot for PreSet<T> {}
 
 /// Sealed trait implemented by [`Unset`] and [`PreSet`] for assignable slots.
 ///
-/// Setters require `CanAssign` unless marked `#[bok(overwritable)]`.
+/// Setters require `CanAssign` unless marked `#[bok(overwritable)]`:
+///
+/// ```compile_fail,E0277
+/// use bok::Builder;
+///
+/// #[derive(Builder)]
+/// struct Endpoint {
+///     port: u16,
+/// }
+///
+/// let _endpoint = Endpoint::builder().port(80).port(443).build();
+/// ```
 #[diagnostic::on_unimplemented(
-    message = "this builder field has already been set",
-    label = "cannot set the same builder field twice unless marked `#[bok(overwritable)]`"
+    message = "builder field `{Field}` was already set",
+    label = "cannot set `{Field}` twice unless marked `#[bok(overwritable)]`"
 )]
-pub trait CanAssign: FieldSlot {}
+pub trait CanAssign<Field = ()>: FieldSlot {}
 
-impl CanAssign for Unset {}
-impl<T> CanAssign for PreSet<T> {}
+impl<Field> CanAssign<Field> for Unset {}
+impl<T, Field> CanAssign<Field> for PreSet<T> {}
 
 /// Sealed storage trait implemented by [`Unset`], [`PreSet`], and [`Set`].
 pub trait FieldSlot: IsSlot {
@@ -136,23 +147,37 @@ impl<M> FieldSlot for PreSet<M> {
 }
 
 /// Sealed trait implemented by [`Set`] and [`PreSet`] for populated slots.
+///
+/// Missing required fields fail to compile when finishing a builder:
+///
+/// ```compile_fail,E0277
+/// use bok::Builder;
+///
+/// #[derive(Builder)]
+/// struct Endpoint {
+///     host: &'static str,
+///     port: u16,
+/// }
+///
+/// let _endpoint = Endpoint::builder().host("api.example.com").build();
+/// ```
 #[diagnostic::on_unimplemented(
-    message = "a required builder field was not set before calling `build()`",
-    label = "set every required field on this builder before building"
+    message = "required builder field `{Field}` was not set",
+    label = "set `{Field}` before finishing this builder"
 )]
-pub trait AssignedSlot: FieldSlot + IsSet {
+pub trait AssignedSlot<Field = ()>: FieldSlot + IsSet {
     /// Extracts the stored field value without runtime branching.
     fn into_value<T>(storage: Self::Storage<T>) -> T;
 }
 
-impl<M> AssignedSlot for Set<M> {
+impl<M, Field> AssignedSlot<Field> for Set<M> {
     #[inline]
     fn into_value<T>(storage: T) -> T {
         storage
     }
 }
 
-impl<M> AssignedSlot for PreSet<M> {
+impl<M, Field> AssignedSlot<Field> for PreSet<M> {
     #[inline]
     fn into_value<T>(storage: T) -> T {
         storage

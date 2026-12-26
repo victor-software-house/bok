@@ -37,14 +37,14 @@ pub(crate) mod f_builder {
     }
     /// State bound satisfied once every required field is set.
     pub(crate) trait IsComplete: State<
-            A: ::bok::state::AssignedSlot,
-            B: ::bok::state::AssignedSlot,
+            A: ::bok::state::AssignedSlot<members::A>,
+            B: ::bok::state::AssignedSlot<members::B>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::A: ::bok::state::AssignedSlot,
-        S::B: ::bok::state::AssignedSlot,
+        S::A: ::bok::state::AssignedSlot<members::A>,
+        S::B: ::bok::state::AssignedSlot<members::B>,
     {}
     /// Field marker types for readable compiler errors.
     pub(crate) mod members {
@@ -62,8 +62,8 @@ pub(crate) mod f_builder {
 /// Typestate builder for `f`.
 #[must_use]
 pub(crate) struct FBuilder<__BokState: f_builder::State = f_builder::Empty> {
-    a: <__BokState::A as ::bok::state::FieldSlot>::Storage<u32>,
-    b: <__BokState::B as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_field_a: <__BokState::A as ::bok::state::FieldSlot>::Storage<u32>,
+    __bok_field_b: <__BokState::B as ::bok::state::FieldSlot>::Storage<bool>,
     __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
 }
 impl<__BokState: f_builder::State> ::core::fmt::Debug for FBuilder<__BokState> {
@@ -74,7 +74,7 @@ impl<__BokState: f_builder::State> ::core::fmt::Debug for FBuilder<__BokState> {
                 |f| {
                     <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
                         u32,
-                    >(&self.a, f)
+                    >(&self.__bok_field_a, f)
                 },
             )
             .field_with(
@@ -82,48 +82,56 @@ impl<__BokState: f_builder::State> ::core::fmt::Debug for FBuilder<__BokState> {
                 |f| {
                     <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.b, f)
+                    >(&self.__bok_field_b, f)
                 },
             )
             .finish()
     }
 }
-impl<__BokState: f_builder::State> FBuilder<__BokState>
-where
-    __BokState::A: ::bok::state::CanAssign,
-{
+impl<__BokState: f_builder::State> FBuilder<__BokState> {
     /// Sets `a`.
     #[must_use]
     pub(crate) fn set_a(
         self,
         value: impl ::core::convert::Into<u32>,
-    ) -> FBuilder<f_builder::SetA<__BokState>> {
+    ) -> FBuilder<f_builder::SetA<__BokState>>
+    where
+        __BokState::A: ::bok::state::CanAssign<f_builder::members::A>,
+    {
         FBuilder {
-            a: ::core::convert::Into::into(value),
-            b: self.b,
+            __bok_field_a: ::core::convert::Into::into(value),
+            __bok_field_b: self.__bok_field_b,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: f_builder::State> FBuilder<__BokState>
-where
-    __BokState::B: ::bok::state::CanAssign,
-{
+impl<__BokState: f_builder::State> FBuilder<__BokState> {
     /// Sets `b`.
     #[must_use]
-    pub(crate) fn set_b(self, value: bool) -> FBuilder<f_builder::SetB<__BokState>> {
+    pub(crate) fn set_b(self, value: bool) -> FBuilder<f_builder::SetB<__BokState>>
+    where
+        __BokState::B: ::bok::state::CanAssign<f_builder::members::B>,
+    {
         FBuilder {
-            a: self.a,
-            b: value,
+            __bok_field_a: self.__bok_field_a,
+            __bok_field_b: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: f_builder::IsComplete> FBuilder<__BokState> {
+impl<__BokState: f_builder::State> FBuilder<__BokState> {
     /// Calls `f` with the configured arguments.
-    pub(crate) fn call(self) -> (u32, bool) {
-        let a: u32 = <__BokState::A as ::bok::state::AssignedSlot>::into_value(self.a);
-        let b: bool = <__BokState::B as ::bok::state::AssignedSlot>::into_value(self.b);
+    pub(crate) fn call(self) -> (u32, bool)
+    where
+        __BokState::A: ::bok::state::AssignedSlot<f_builder::members::A>,
+        __BokState::B: ::bok::state::AssignedSlot<f_builder::members::B>,
+    {
+        let a: u32 = <__BokState::A as ::bok::state::AssignedSlot<
+            f_builder::members::A,
+        >>::into_value(self.__bok_field_a);
+        let b: bool = <__BokState::B as ::bok::state::AssignedSlot<
+            f_builder::members::B,
+        >>::into_value(self.__bok_field_b);
         (a, b)
     }
 }
@@ -131,8 +139,8 @@ impl<__BokState: f_builder::IsComplete> FBuilder<__BokState> {
 #[must_use]
 pub(crate) fn f() -> FBuilder<f_builder::Empty> {
     FBuilder {
-        a: (),
-        b: (),
+        __bok_field_a: (),
+        __bok_field_b: (),
         __bok_state: ::core::marker::PhantomData,
     }
 }

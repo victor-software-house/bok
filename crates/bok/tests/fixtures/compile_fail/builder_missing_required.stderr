@@ -1,0 +1,22 @@
+error[E0277]: required builder field `Port` was not set
+  --> tests/fixtures/compile_fail/builder_missing_required.rs:10:65
+   |
+10 |     let _endpoint = Endpoint::builder().host("api.example.com").build();
+   |                                                                 ^^^^^ set `Port` before finishing this builder
+   |
+   = help: the trait `AssignedSlot<Port>` is not implemented for `Unset`
+help: the following other types implement trait `AssignedSlot<Field>`
+  --> src/state.rs
+   |
+   | impl<M, Field> AssignedSlot<Field> for Set<M> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Set<M>`
+...
+   | impl<M, Field> AssignedSlot<Field> for PreSet<M> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<M>`
+note: required by a bound in `EndpointBuilder::<__BokState>::build`
+  --> tests/fixtures/compile_fail/builder_missing_required.rs:3:10
+   |
+ 3 | #[derive(Builder)]
+   |          ^^^^^^^ required by this bound in `EndpointBuilder::<__BokState>::build`
+ 4 | struct Endpoint {
+   = note: this error originates in the derive macro `Builder` (in Nightly builds, run with -Z macro-backtrace for more info)

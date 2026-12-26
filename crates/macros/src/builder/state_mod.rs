@@ -149,10 +149,10 @@ fn emit_is_complete(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
     } else {
         let super_bounds = required_slots
             .iter()
-            .map(|slot| quote! { #slot: #crate_path::state::AssignedSlot });
+            .map(|slot| quote! { #slot: #crate_path::state::AssignedSlot<members::#slot> });
         let where_bounds = required_slots
             .iter()
-            .map(|slot| quote! { S::#slot: #crate_path::state::AssignedSlot });
+            .map(|slot| quote! { S::#slot: #crate_path::state::AssignedSlot<members::#slot> });
         quote! {
             /// State bound satisfied once every required field is set.
             #item_vis trait IsComplete: State<#(#super_bounds),*> {}

@@ -13,7 +13,7 @@ impl Client {
     {
         ClientPairBuilder {
             __bok_receiver: self,
-            other: (),
+            __bok_field_other: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -74,7 +74,7 @@ where
     Client: Clone,
 {
     __bok_receiver: &'__bok_self Client,
-    other: <__BokState::Other as ::bok::state::FieldSlot>::Storage<
+    __bok_field_other: <__BokState::Other as ::bok::state::FieldSlot>::Storage<
         Option<(Client, &'__bok_0 [Client])>,
     >,
     __bok_state: ::core::marker::PhantomData<
@@ -94,7 +94,7 @@ where
                 |f| {
                     <__BokState::Other as ::bok::state::FieldSlot>::fmt_slot::<
                         Option<(Client, &'__bok_0 [Client])>,
-                    >(&self.other, f)
+                    >(&self.__bok_field_other, f)
                 },
             )
             .finish()
@@ -107,7 +107,6 @@ impl<
 > ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
 where
     Client: Clone,
-    __BokState::Other: ::bok::state::CanAssign,
 {
     /// Sets `other` to `Some(...)`.
     #[must_use]
@@ -118,10 +117,13 @@ where
         '__bok_self,
         '__bok_0,
         client_pair_builder::SetOther<__BokState>,
-    > {
+    >
+    where
+        __BokState::Other: ::bok::state::CanAssign<client_pair_builder::members::Other>,
+    {
         ClientPairBuilder {
             __bok_receiver: self.__bok_receiver,
-            other: ::core::option::Option::Some(value),
+            __bok_field_other: ::core::option::Option::Some(value),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -133,10 +135,13 @@ where
         '__bok_self,
         '__bok_0,
         client_pair_builder::SetOther<__BokState>,
-    > {
+    >
+    where
+        __BokState::Other: ::bok::state::CanAssign<client_pair_builder::members::Other>,
+    {
         ClientPairBuilder {
             __bok_receiver: self.__bok_receiver,
-            other: ::core::option::Option::None,
+            __bok_field_other: ::core::option::Option::None,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -149,10 +154,13 @@ where
         '__bok_self,
         '__bok_0,
         client_pair_builder::SetOther<__BokState>,
-    > {
+    >
+    where
+        __BokState::Other: ::bok::state::CanAssign<client_pair_builder::members::Other>,
+    {
         ClientPairBuilder {
             __bok_receiver: self.__bok_receiver,
-            other: value,
+            __bok_field_other: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -160,7 +168,7 @@ where
 impl<
     '__bok_self,
     '__bok_0,
-    __BokState: client_pair_builder::IsComplete,
+    __BokState: client_pair_builder::State,
 > ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
 where
     Client: Clone,
@@ -170,7 +178,9 @@ where
         <Client>::__bok_call_pair(
             self.__bok_receiver,
             (
-                <__BokState::Other as ::bok::state::FieldSlot>::into_option(self.other)
+                <__BokState::Other as ::bok::state::FieldSlot>::into_option(
+                        self.__bok_field_other,
+                    )
                     .flatten(),
             ),
         )

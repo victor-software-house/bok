@@ -1,0 +1,10 @@
+error[E0599]: no method named `internal_id` found for struct `SessionBuilder<__BokState>` in the current scope
+  --> tests/fixtures/compile_fail/builder_skipped_field.rs:13:10
+   |
+ 3 | #[derive(Builder)]
+   |          ------- method `internal_id` not found for this struct
+...
+11 |     let _session = Session::builder()
+12 |         .host("api.example.com")
+13 |         .internal_id(9)
+   |          ^^^^^^^^^^^ method not found in `SessionBuilder<SetHost>`

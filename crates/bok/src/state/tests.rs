@@ -33,9 +33,9 @@ fn typestate_markers_satisfy_bounds_and_slot_conversions() {
     assert_eq!(Set::<u32>::default(), Set::<u32>::default());
     assert_eq!(PreSet::<u32>::default(), PreSet::<u32>::default());
     assert_eq!(Unset::into_option::<u32>(()), None);
-    assert_eq!(Set::<u32>::into_value(42_u32), 42);
+    assert_eq!(<Set<u32> as AssignedSlot>::into_value(42_u32), 42);
     assert_eq!(Set::<u32>::into_option(42_u32), Some(42));
-    assert_eq!(PreSet::<u32>::into_value(7_u32), 7);
+    assert_eq!(<PreSet<u32> as AssignedSlot>::into_value(7_u32), 7);
     assert_eq!(PreSet::<u32>::into_option(7_u32), Some(7));
 }
 

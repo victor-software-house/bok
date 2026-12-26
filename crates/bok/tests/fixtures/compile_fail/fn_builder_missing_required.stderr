@@ -1,0 +1,22 @@
+error[E0277]: required builder field `Port` was not set
+ --> tests/fixtures/compile_fail/fn_builder_missing_required.rs:7:50
+  |
+7 |     let _url = connect().host("api.example.com").call();
+  |                                                  ^^^^ set `Port` before finishing this builder
+  |
+  = help: the trait `AssignedSlot<Port>` is not implemented for `Unset`
+help: the following other types implement trait `AssignedSlot<Field>`
+ --> src/state.rs
+  |
+  | impl<M, Field> AssignedSlot<Field> for Set<M> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Set<M>`
+...
+  | impl<M, Field> AssignedSlot<Field> for PreSet<M> {
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<M>`
+note: required by a bound in `ConnectBuilder::<__BokState>::call`
+ --> tests/fixtures/compile_fail/fn_builder_missing_required.rs:1:1
+  |
+1 | #[bok::builder]
+  | ^^^^^^^^^^^^^^^ required by this bound in `ConnectBuilder::<__BokState>::call`
+2 | fn connect(host: String, port: u16) -> String {
+  = note: this error originates in the attribute macro `bok::builder` (in Nightly builds, run with -Z macro-backtrace for more info)

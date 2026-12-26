@@ -1,0 +1,21 @@
+error[E0277]: builder field `Host` was already set
+ --> tests/fixtures/compile_fail/fn_builder_duplicate_setter.rs:9:10
+  |
+9 |         .host("second.example.com")
+  |          ^^^^ cannot set `Host` twice unless marked `#[bok(overwritable)]`
+  |
+  = help: the trait `CanAssign<Host>` is not implemented for `Set<Host>`
+help: the following other types implement trait `CanAssign<Field>`
+ --> src/state.rs
+  |
+  | impl<Field> CanAssign<Field> for Unset {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unset`
+  | impl<T, Field> CanAssign<Field> for PreSet<T> {}
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<T>`
+note: required by a bound in `ConnectBuilder::<__BokState>::host`
+ --> tests/fixtures/compile_fail/fn_builder_duplicate_setter.rs:1:1
+  |
+1 | #[bok::builder]
+  | ^^^^^^^^^^^^^^^ required by this bound in `ConnectBuilder::<__BokState>::host`
+2 | fn connect(host: String, port: u16) -> String {
+  = note: this error originates in the attribute macro `bok::builder` (in Nightly builds, run with -Z macro-backtrace for more info)

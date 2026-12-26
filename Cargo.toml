@@ -28,6 +28,7 @@ syn = { version = "3.0.10", default-features = false, features = [
   "proc-macro",
 ] }
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse"] }
+trybuild = { version = "1.0.128", default-features = false, features = ["diff"] }
 
 [workspace.lints.rust]
 # deny instead of forbid, because forbid refuses the item-level

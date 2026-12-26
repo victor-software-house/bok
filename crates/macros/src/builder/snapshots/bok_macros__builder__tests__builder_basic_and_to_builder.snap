@@ -153,18 +153,18 @@ pub mod client_config_builder {
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<
-            Host: ::bok::state::AssignedSlot,
-            Port: ::bok::state::AssignedSlot,
-            Tls: ::bok::state::AssignedSlot,
-            Headers: ::bok::state::AssignedSlot,
+            Host: ::bok::state::AssignedSlot<members::Host>,
+            Port: ::bok::state::AssignedSlot<members::Port>,
+            Tls: ::bok::state::AssignedSlot<members::Tls>,
+            Headers: ::bok::state::AssignedSlot<members::Headers>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Host: ::bok::state::AssignedSlot,
-        S::Port: ::bok::state::AssignedSlot,
-        S::Tls: ::bok::state::AssignedSlot,
-        S::Headers: ::bok::state::AssignedSlot,
+        S::Host: ::bok::state::AssignedSlot<members::Host>,
+        S::Port: ::bok::state::AssignedSlot<members::Port>,
+        S::Tls: ::bok::state::AssignedSlot<members::Tls>,
+        S::Headers: ::bok::state::AssignedSlot<members::Headers>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -202,20 +202,22 @@ pub mod client_config_builder {
 pub struct ClientConfigBuilder<
     __BokState: client_config_builder::State = client_config_builder::Empty,
 > {
-    host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
-    port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
-    allow_private_hosts: <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::Storage<
+    __bok_field_host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
+    __bok_field_port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
+    __bok_field_allow_private_hosts: <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::Storage<
         bool,
     >,
-    user_agent: <__BokState::UserAgent as ::bok::state::FieldSlot>::Storage<
+    __bok_field_user_agent: <__BokState::UserAgent as ::bok::state::FieldSlot>::Storage<
         Option<String>,
     >,
-    retries: <__BokState::Retries as ::bok::state::FieldSlot>::Storage<u8>,
-    tls: <__BokState::Tls as ::bok::state::FieldSlot>::Storage<TlsConfig>,
-    headers: <__BokState::Headers as ::bok::state::FieldSlot>::Storage<
+    __bok_field_retries: <__BokState::Retries as ::bok::state::FieldSlot>::Storage<u8>,
+    __bok_field_tls: <__BokState::Tls as ::bok::state::FieldSlot>::Storage<TlsConfig>,
+    __bok_field_headers: <__BokState::Headers as ::bok::state::FieldSlot>::Storage<
         BTreeMap<String, String>,
     >,
-    internal_id: <__BokState::InternalId as ::bok::state::FieldSlot>::Storage<usize>,
+    __bok_field_internal_id: <__BokState::InternalId as ::bok::state::FieldSlot>::Storage<
+        usize,
+    >,
     __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
 }
 impl<__BokState: client_config_builder::State> ::core::fmt::Debug
@@ -227,7 +229,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::Host as ::bok::state::FieldSlot>::fmt_slot::<
                         String,
-                    >(&self.host, f)
+                    >(&self.__bok_field_host, f)
                 },
             )
             .field_with(
@@ -235,7 +237,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::Port as ::bok::state::FieldSlot>::fmt_slot::<
                         u16,
-                    >(&self.port, f)
+                    >(&self.__bok_field_port, f)
                 },
             )
             .field_with(
@@ -243,7 +245,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.allow_private_hosts, f)
+                    >(&self.__bok_field_allow_private_hosts, f)
                 },
             )
             .field_with(
@@ -251,7 +253,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::UserAgent as ::bok::state::FieldSlot>::fmt_slot::<
                         Option<String>,
-                    >(&self.user_agent, f)
+                    >(&self.__bok_field_user_agent, f)
                 },
             )
             .field_with(
@@ -259,7 +261,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::Retries as ::bok::state::FieldSlot>::fmt_slot::<
                         u8,
-                    >(&self.retries, f)
+                    >(&self.__bok_field_retries, f)
                 },
             )
             .field_with(
@@ -267,7 +269,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::Tls as ::bok::state::FieldSlot>::fmt_slot::<
                         TlsConfig,
-                    >(&self.tls, f)
+                    >(&self.__bok_field_tls, f)
                 },
             )
             .field_with(
@@ -275,7 +277,7 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::Headers as ::bok::state::FieldSlot>::fmt_slot::<
                         BTreeMap<String, String>,
-                    >(&self.headers, f)
+                    >(&self.__bok_field_headers, f)
                 },
             )
             .field_with(
@@ -283,16 +285,13 @@ for ClientConfigBuilder<__BokState> {
                 |f| {
                     <__BokState::InternalId as ::bok::state::FieldSlot>::fmt_slot::<
                         usize,
-                    >(&self.internal_id, f)
+                    >(&self.__bok_field_internal_id, f)
                 },
             )
             .finish()
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::Host: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `host`.
     ///
     /// Target hostname.
@@ -300,61 +299,66 @@ where
     pub fn host(
         self,
         value: impl ::core::convert::Into<String>,
-    ) -> ClientConfigBuilder<client_config_builder::SetHost<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetHost<__BokState>>
+    where
+        __BokState::Host: ::bok::state::CanAssign<client_config_builder::members::Host>,
+    {
         ClientConfigBuilder {
-            host: ::core::convert::Into::into(value),
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: ::core::convert::Into::into(value),
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::Port: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `port`.
     #[must_use]
     pub fn port(
         self,
         value: u16,
-    ) -> ClientConfigBuilder<client_config_builder::SetPort<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetPort<__BokState>>
+    where
+        __BokState::Port: ::bok::state::CanAssign<client_config_builder::members::Port>,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: value,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: value,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::AllowPrivateHosts: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `allow_private_hosts` to `true`.
     #[must_use]
     pub fn allow_private_hosts(
         self,
-    ) -> ClientConfigBuilder<client_config_builder::SetAllowPrivateHosts<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetAllowPrivateHosts<__BokState>>
+    where
+        __BokState::AllowPrivateHosts: ::bok::state::CanAssign<
+            client_config_builder::members::AllowPrivateHosts,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: true,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: true,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -362,39 +366,48 @@ where
     #[must_use]
     pub fn without_allow_private_hosts(
         self,
-    ) -> ClientConfigBuilder<client_config_builder::SetAllowPrivateHosts<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetAllowPrivateHosts<__BokState>>
+    where
+        __BokState::AllowPrivateHosts: ::bok::state::CanAssign<
+            client_config_builder::members::AllowPrivateHosts,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: false,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: false,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::UserAgent: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `user_agent` to `Some(...)`.
     #[must_use]
     pub fn user_agent(
         self,
         value: impl ::core::convert::Into<String>,
-    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>>
+    where
+        __BokState::UserAgent: ::bok::state::CanAssign<
+            client_config_builder::members::UserAgent,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: ::core::option::Option::Some(::core::convert::Into::into(value)),
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -402,16 +415,21 @@ where
     #[must_use]
     pub fn without_user_agent(
         self,
-    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>>
+    where
+        __BokState::UserAgent: ::bok::state::CanAssign<
+            client_config_builder::members::UserAgent,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: ::core::option::Option::None,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: ::core::option::Option::None,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -420,47 +438,54 @@ where
     pub fn maybe_user_agent(
         self,
         value: ::core::option::Option<impl ::core::convert::Into<String>>,
-    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetUserAgent<__BokState>>
+    where
+        __BokState::UserAgent: ::bok::state::CanAssign<
+            client_config_builder::members::UserAgent,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: ::core::option::Option::map(value, ::core::convert::Into::into),
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::Retries: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `retries`.
     #[must_use]
     pub fn retries(
         self,
         value: u8,
-    ) -> ClientConfigBuilder<client_config_builder::SetRetries<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetRetries<__BokState>>
+    where
+        __BokState::Retries: ::bok::state::CanAssign<
+            client_config_builder::members::Retries,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: value,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: value,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::Tls: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Configures `tls` via a closure.
     #[must_use]
     pub fn tls(
@@ -468,28 +493,28 @@ where
         f: impl ::core::ops::FnOnce(TlsConfig) -> TlsConfig,
     ) -> ClientConfigBuilder<client_config_builder::SetTls<__BokState>>
     where
+        __BokState::Tls: ::bok::state::CanAssign<client_config_builder::members::Tls>,
         TlsConfig: ::core::default::Default,
     {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: f(
-                <__BokState::Tls as ::bok::state::FieldSlot>::into_option(self.tls)
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: f(
+                <__BokState::Tls as ::bok::state::FieldSlot>::into_option(
+                        self.__bok_field_tls,
+                    )
                     .unwrap_or_default(),
             ),
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState>
-where
-    __BokState::Headers: ::bok::state::CanAssign,
-{
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `headers` from an iterator.
     #[must_use]
     pub fn headers(
@@ -500,15 +525,20 @@ where
                 impl ::core::convert::Into<String>,
             ),
         >,
-    ) -> ClientConfigBuilder<client_config_builder::SetHeaders<__BokState>> {
+    ) -> ClientConfigBuilder<client_config_builder::SetHeaders<__BokState>>
+    where
+        __BokState::Headers: ::bok::state::CanAssign<
+            client_config_builder::members::Headers,
+        >,
+    {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: ::core::iter::Iterator::collect(
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: self.__bok_field_allow_private_hosts,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: ::core::iter::Iterator::collect(
                 ::core::iter::Iterator::map(
                     ::core::iter::IntoIterator::into_iter(items),
                     |(key, val)| (
@@ -517,40 +547,54 @@ where
                     ),
                 ),
             ),
-            internal_id: self.internal_id,
+            __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<__BokState: client_config_builder::IsComplete> ClientConfigBuilder<__BokState> {
+impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Builds [`ClientConfig`].
     #[must_use]
-    pub fn build(self) -> ClientConfig {
+    pub fn build(self) -> ClientConfig
+    where
+        __BokState::Host: ::bok::state::AssignedSlot<
+            client_config_builder::members::Host,
+        >,
+        __BokState::Port: ::bok::state::AssignedSlot<
+            client_config_builder::members::Port,
+        >,
+        __BokState::Tls: ::bok::state::AssignedSlot<client_config_builder::members::Tls>,
+        __BokState::Headers: ::bok::state::AssignedSlot<
+            client_config_builder::members::Headers,
+        >,
+    {
         ClientConfig {
-            host: <__BokState::Host as ::bok::state::AssignedSlot>::into_value(
-                self.host,
-            ),
-            port: <__BokState::Port as ::bok::state::AssignedSlot>::into_value(
-                self.port,
-            ),
+            host: <__BokState::Host as ::bok::state::AssignedSlot<
+                client_config_builder::members::Host,
+            >>::into_value(self.__bok_field_host),
+            port: <__BokState::Port as ::bok::state::AssignedSlot<
+                client_config_builder::members::Port,
+            >>::into_value(self.__bok_field_port),
             allow_private_hosts: <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::into_option(
-                    self.allow_private_hosts,
+                    self.__bok_field_allow_private_hosts,
                 )
                 .unwrap_or(false),
             user_agent: <__BokState::UserAgent as ::bok::state::FieldSlot>::into_option(
-                    self.user_agent,
+                    self.__bok_field_user_agent,
                 )
                 .flatten(),
             retries: <__BokState::Retries as ::bok::state::FieldSlot>::into_option(
-                    self.retries,
+                    self.__bok_field_retries,
                 )
                 .unwrap_or_else(|| 3_u8),
-            tls: <__BokState::Tls as ::bok::state::AssignedSlot>::into_value(self.tls),
-            headers: <__BokState::Headers as ::bok::state::AssignedSlot>::into_value(
-                self.headers,
-            ),
+            tls: <__BokState::Tls as ::bok::state::AssignedSlot<
+                client_config_builder::members::Tls,
+            >>::into_value(self.__bok_field_tls),
+            headers: <__BokState::Headers as ::bok::state::AssignedSlot<
+                client_config_builder::members::Headers,
+            >>::into_value(self.__bok_field_headers),
             internal_id: <__BokState::InternalId as ::bok::state::FieldSlot>::into_option(
-                    self.internal_id,
+                    self.__bok_field_internal_id,
                 )
                 .unwrap_or_default(),
         }
@@ -561,14 +605,14 @@ impl ClientConfig {
     #[must_use]
     pub fn builder() -> ClientConfigBuilder<client_config_builder::Empty> {
         ClientConfigBuilder {
-            host: (),
-            port: (),
-            allow_private_hosts: (),
-            user_agent: (),
-            retries: (),
-            tls: (),
-            headers: (),
-            internal_id: (),
+            __bok_field_host: (),
+            __bok_field_port: (),
+            __bok_field_allow_private_hosts: (),
+            __bok_field_user_agent: (),
+            __bok_field_retries: (),
+            __bok_field_tls: (),
+            __bok_field_headers: (),
+            __bok_field_internal_id: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -576,14 +620,14 @@ impl ClientConfig {
     #[must_use]
     pub fn to_builder(self) -> ClientConfigBuilder<client_config_builder::AllSet> {
         ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
+            __bok_field_host: self.host,
+            __bok_field_port: self.port,
+            __bok_field_allow_private_hosts: self.allow_private_hosts,
+            __bok_field_user_agent: self.user_agent,
+            __bok_field_retries: self.retries,
+            __bok_field_tls: self.tls,
+            __bok_field_headers: self.headers,
+            __bok_field_internal_id: self.internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }

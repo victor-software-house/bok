@@ -109,6 +109,7 @@ pub(crate) enum BuilderTarget {
 /// Plan for one field or param on a builder.
 pub(crate) struct BuilderFieldSpec {
     pub(crate) ident: Ident,
+    pub(crate) storage_ident: Ident,
     pub(crate) stem: String,
     pub(crate) slot_ident: Ident,
     pub(crate) setter_state_ident: Ident,
@@ -290,6 +291,12 @@ pub(crate) fn build_param_spec(
         .map_or_else(|| raw_name.clone(), |(name, _)| name.clone());
     let slot_name = unique_slot_name(&raw_name, seen_slots, ident.span())?;
     let slot_ident = Ident::new(&slot_name, ident.span());
+    let storage_ident = format_ident!(
+        "{}{}",
+        MacroDefaults::get().naming.field_storage_prefix,
+        to_snake_case(&slot_name),
+        span = ident.span()
+    );
     let setter_state_ident = format_ident!("Set{slot_name}", span = ident.span());
     let vis = field_opts
         .vis
@@ -301,6 +308,7 @@ pub(crate) fn build_param_spec(
 
     Ok(BuilderFieldSpec {
         ident,
+        storage_ident,
         stem,
         slot_ident,
         setter_state_ident,

@@ -142,20 +142,20 @@ pub(crate) mod frame_builder {
     }
     /// State bound satisfied once every required field is set.
     pub(crate) trait IsComplete: State<
-            Label: ::bok::state::AssignedSlot,
-            Tag: ::bok::state::AssignedSlot,
-            Active: ::bok::state::AssignedSlot,
-            Range: ::bok::state::AssignedSlot,
-            Items: ::bok::state::AssignedSlot,
+            Label: ::bok::state::AssignedSlot<members::Label>,
+            Tag: ::bok::state::AssignedSlot<members::Tag>,
+            Active: ::bok::state::AssignedSlot<members::Active>,
+            Range: ::bok::state::AssignedSlot<members::Range>,
+            Items: ::bok::state::AssignedSlot<members::Items>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Label: ::bok::state::AssignedSlot,
-        S::Tag: ::bok::state::AssignedSlot,
-        S::Active: ::bok::state::AssignedSlot,
-        S::Range: ::bok::state::AssignedSlot,
-        S::Items: ::bok::state::AssignedSlot,
+        S::Label: ::bok::state::AssignedSlot<members::Label>,
+        S::Tag: ::bok::state::AssignedSlot<members::Tag>,
+        S::Active: ::bok::state::AssignedSlot<members::Active>,
+        S::Range: ::bok::state::AssignedSlot<members::Range>,
+        S::Items: ::bok::state::AssignedSlot<members::Items>,
     {}
     /// Field marker types for readable compiler errors.
     pub(crate) mod members {
@@ -196,13 +196,17 @@ pub(crate) struct FrameBuilder<
 where
     T: Send,
 {
-    label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<&'a str>,
-    tag: <__BokState::Tag as ::bok::state::FieldSlot>::Storage<String>,
-    active: <__BokState::Active as ::bok::state::FieldSlot>::Storage<bool>,
-    range: <__BokState::Range as ::bok::state::FieldSlot>::Storage<(u16, u16)>,
-    items: <__BokState::Items as ::bok::state::FieldSlot>::Storage<Vec<T>>,
-    extra: <__BokState::Extra as ::bok::state::FieldSlot>::Storage<Option<Extra>>,
-    fixed: <__BokState::Fixed as ::bok::state::FieldSlot>::Storage<[u8; N]>,
+    __bok_field_label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<&'a str>,
+    __bok_field_tag: <__BokState::Tag as ::bok::state::FieldSlot>::Storage<String>,
+    __bok_field_active: <__BokState::Active as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_field_range: <__BokState::Range as ::bok::state::FieldSlot>::Storage<
+        (u16, u16),
+    >,
+    __bok_field_items: <__BokState::Items as ::bok::state::FieldSlot>::Storage<Vec<T>>,
+    __bok_field_extra: <__BokState::Extra as ::bok::state::FieldSlot>::Storage<
+        Option<Extra>,
+    >,
+    __bok_field_fixed: <__BokState::Fixed as ::bok::state::FieldSlot>::Storage<[u8; N]>,
     __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
 }
 impl<'a, T: Clone, __BokState: frame_builder::State, const N: usize> ::core::fmt::Debug
@@ -217,7 +221,7 @@ where
                 |f| {
                     <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
                         &'a str,
-                    >(&self.label, f)
+                    >(&self.__bok_field_label, f)
                 },
             )
             .field_with(
@@ -225,7 +229,7 @@ where
                 |f| {
                     <__BokState::Tag as ::bok::state::FieldSlot>::fmt_slot::<
                         String,
-                    >(&self.tag, f)
+                    >(&self.__bok_field_tag, f)
                 },
             )
             .field_with(
@@ -233,7 +237,7 @@ where
                 |f| {
                     <__BokState::Active as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.active, f)
+                    >(&self.__bok_field_active, f)
                 },
             )
             .field_with(
@@ -241,7 +245,7 @@ where
                 |f| {
                     <__BokState::Range as ::bok::state::FieldSlot>::fmt_slot::<
                         (u16, u16),
-                    >(&self.range, f)
+                    >(&self.__bok_field_range, f)
                 },
             )
             .field_with(
@@ -249,7 +253,7 @@ where
                 |f| {
                     <__BokState::Items as ::bok::state::FieldSlot>::fmt_slot::<
                         Vec<T>,
-                    >(&self.items, f)
+                    >(&self.__bok_field_items, f)
                 },
             )
             .field_with(
@@ -257,7 +261,7 @@ where
                 |f| {
                     <__BokState::Extra as ::bok::state::FieldSlot>::fmt_slot::<
                         Option<Extra>,
-                    >(&self.extra, f)
+                    >(&self.__bok_field_extra, f)
                 },
             )
             .field_with(
@@ -265,7 +269,7 @@ where
                 |f| {
                     <__BokState::Fixed as ::bok::state::FieldSlot>::fmt_slot::<
                         [u8; N],
-                    >(&self.fixed, f)
+                    >(&self.__bok_field_fixed, f)
                 },
             )
             .finish()
@@ -287,13 +291,13 @@ where
         value: &'a str,
     ) -> FrameBuilder<'a, T, frame_builder::SetLabel<__BokState>, N> {
         FrameBuilder {
-            label: value,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_label: value,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -314,13 +318,13 @@ where
         value: impl ::core::convert::Into<String>,
     ) -> FrameBuilder<'a, T, frame_builder::SetTag<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: ::core::convert::Into::into(value),
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: ::core::convert::Into::into(value),
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -341,13 +345,13 @@ where
         value: bool,
     ) -> FrameBuilder<'a, T, frame_builder::SetActive<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: value,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: value,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -369,13 +373,13 @@ where
         b: u16,
     ) -> FrameBuilder<'a, T, frame_builder::SetRange<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -396,15 +400,15 @@ where
         items: impl ::core::iter::IntoIterator<Item = T>,
     ) -> FrameBuilder<'a, T, frame_builder::SetItems<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: ::core::iter::Iterator::collect(
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: ::core::iter::Iterator::collect(
                 ::core::iter::IntoIterator::into_iter(items),
             ),
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -428,21 +432,21 @@ where
         Extra: ::core::default::Default,
     {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: ::core::option::Option::Some(
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: ::core::option::Option::Some(
                 f(
                     <__BokState::Extra as ::bok::state::FieldSlot>::into_option(
-                            self.extra,
+                            self.__bok_field_extra,
                         )
                         .flatten()
                         .unwrap_or_default(),
                 ),
             ),
-            fixed: self.fixed,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -452,13 +456,13 @@ where
         self,
     ) -> FrameBuilder<'a, T, frame_builder::SetExtra<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: ::core::option::Option::None,
-            fixed: self.fixed,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: ::core::option::Option::None,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -479,13 +483,13 @@ where
         value: [u8; N],
     ) -> FrameBuilder<'a, T, frame_builder::SetFixed<__BokState>, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: value,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_tag: self.__bok_field_tag,
+            __bok_field_active: self.__bok_field_active,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_field_fixed: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -493,7 +497,7 @@ where
 impl<
     'a,
     T: Clone,
-    __BokState: frame_builder::IsComplete,
+    __BokState: frame_builder::State,
     const N: usize,
 > FrameBuilder<'a, T, __BokState, N>
 where
@@ -501,27 +505,36 @@ where
 {
     /// Builds [`Frame`].
     #[must_use]
-    pub(crate) fn build(self) -> Frame<'a, T, N> {
+    pub(crate) fn build(self) -> Frame<'a, T, N>
+    where
+        __BokState::Label: ::bok::state::AssignedSlot<frame_builder::members::Label>,
+        __BokState::Tag: ::bok::state::AssignedSlot<frame_builder::members::Tag>,
+        __BokState::Active: ::bok::state::AssignedSlot<frame_builder::members::Active>,
+        __BokState::Range: ::bok::state::AssignedSlot<frame_builder::members::Range>,
+        __BokState::Items: ::bok::state::AssignedSlot<frame_builder::members::Items>,
+    {
         Frame {
-            label: <__BokState::Label as ::bok::state::AssignedSlot>::into_value(
-                self.label,
-            ),
-            tag: <__BokState::Tag as ::bok::state::AssignedSlot>::into_value(self.tag),
-            active: <__BokState::Active as ::bok::state::AssignedSlot>::into_value(
-                self.active,
-            ),
-            range: <__BokState::Range as ::bok::state::AssignedSlot>::into_value(
-                self.range,
-            ),
-            items: <__BokState::Items as ::bok::state::AssignedSlot>::into_value(
-                self.items,
-            ),
+            label: <__BokState::Label as ::bok::state::AssignedSlot<
+                frame_builder::members::Label,
+            >>::into_value(self.__bok_field_label),
+            tag: <__BokState::Tag as ::bok::state::AssignedSlot<
+                frame_builder::members::Tag,
+            >>::into_value(self.__bok_field_tag),
+            active: <__BokState::Active as ::bok::state::AssignedSlot<
+                frame_builder::members::Active,
+            >>::into_value(self.__bok_field_active),
+            range: <__BokState::Range as ::bok::state::AssignedSlot<
+                frame_builder::members::Range,
+            >>::into_value(self.__bok_field_range),
+            items: <__BokState::Items as ::bok::state::AssignedSlot<
+                frame_builder::members::Items,
+            >>::into_value(self.__bok_field_items),
             extra: <__BokState::Extra as ::bok::state::FieldSlot>::into_option(
-                    self.extra,
+                    self.__bok_field_extra,
                 )
                 .flatten(),
             fixed: <__BokState::Fixed as ::bok::state::FieldSlot>::into_option(
-                    self.fixed,
+                    self.__bok_field_fixed,
                 )
                 .unwrap_or_default(),
         }
@@ -535,13 +548,13 @@ where
     #[must_use]
     pub(crate) fn builder() -> FrameBuilder<'a, T, frame_builder::Empty, N> {
         FrameBuilder {
-            label: (),
-            tag: (),
-            active: (),
-            range: (),
-            items: (),
-            extra: (),
-            fixed: (),
+            __bok_field_label: (),
+            __bok_field_tag: (),
+            __bok_field_active: (),
+            __bok_field_range: (),
+            __bok_field_items: (),
+            __bok_field_extra: (),
+            __bok_field_fixed: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -549,13 +562,13 @@ where
     #[must_use]
     pub(crate) fn to_builder(self) -> FrameBuilder<'a, T, frame_builder::AllSet, N> {
         FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
+            __bok_field_label: self.label,
+            __bok_field_tag: self.tag,
+            __bok_field_active: self.active,
+            __bok_field_range: self.range,
+            __bok_field_items: self.items,
+            __bok_field_extra: self.extra,
+            __bok_field_fixed: self.fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }

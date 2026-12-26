@@ -1,0 +1,23 @@
+error[E0277]: required builder field `Retries` was not set
+  --> tests/fixtures/compile_fail/impl_builder_missing_required.rs:17:45
+   |
+17 |     let _url = client.url().path("/health").call();
+   |                                             ^^^^ set `Retries` before finishing this builder
+   |
+   = help: the trait `AssignedSlot<Retries>` is not implemented for `Unset`
+help: the following other types implement trait `AssignedSlot<Field>`
+  --> src/state.rs
+   |
+   | impl<M, Field> AssignedSlot<Field> for Set<M> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Set<M>`
+...
+   | impl<M, Field> AssignedSlot<Field> for PreSet<M> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<M>`
+note: required by a bound in `ClientUrlBuilder::<'__bok_self, '__bok_0, __BokState>::call`
+  --> tests/fixtures/compile_fail/impl_builder_missing_required.rs:5:1
+   |
+ 5 | #[bok::builder]
+   | ^^^^^^^^^^^^^^^ required by this bound in `ClientUrlBuilder::<'__bok_self, '__bok_0, __BokState>::call`
+...
+ 8 |     fn url(&self, path: &str, retries: u8) -> String {
+   = note: this error originates in the attribute macro `bok::builder` (in Nightly builds, run with -Z macro-backtrace for more info)

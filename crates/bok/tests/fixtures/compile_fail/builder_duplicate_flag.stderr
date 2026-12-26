@@ -1,0 +1,22 @@
+error[E0277]: builder field `AllowPrivateHosts` was already set
+  --> tests/fixtures/compile_fail/builder_duplicate_flag.rs:11:10
+   |
+11 |         .without_allow_private_hosts()
+   |          ^^^^^^^^^^^^^^^^^^^^^^^^^^^ cannot set `AllowPrivateHosts` twice unless marked `#[bok(overwritable)]`
+   |
+   = help: the trait `CanAssign<AllowPrivateHosts>` is not implemented for `Set<AllowPrivateHosts>`
+help: the following other types implement trait `CanAssign<Field>`
+  --> src/state.rs
+   |
+   | impl<Field> CanAssign<Field> for Unset {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unset`
+   | impl<T, Field> CanAssign<Field> for PreSet<T> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<T>`
+note: required by a bound in `HttpOptionsBuilder::<__BokState>::without_allow_private_hosts`
+  --> tests/fixtures/compile_fail/builder_duplicate_flag.rs:3:10
+   |
+ 3 | #[derive(Builder)]
+   |          ^^^^^^^ required by this bound in `HttpOptionsBuilder::<__BokState>::without_allow_private_hosts`
+ 4 | struct HttpOptions {
+ 5 |     allow_private_hosts: bool,
+   = note: this error originates in the derive macro `Builder` (in Nightly builds, run with -Z macro-backtrace for more info)

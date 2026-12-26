@@ -133,6 +133,8 @@ pub(crate) struct NamingDefaults {
     #[cfg(feature = "builder")]
     pub(crate) state_param: String,
     #[cfg(feature = "builder")]
+    pub(crate) field_storage_prefix: String,
+    #[cfg(feature = "builder")]
     pub(crate) call_fn_prefix: String,
     #[cfg(feature = "builder")]
     pub(crate) start_fn: String,
@@ -294,6 +296,8 @@ fn load_naming(doc: &Document<&'static str>) -> NamingDefaults {
         state_mod_suffix: string_entry(doc, "naming", "state_mod_suffix"),
         #[cfg(feature = "builder")]
         state_param: string_entry(doc, "naming", "state_param"),
+        #[cfg(feature = "builder")]
+        field_storage_prefix: string_entry(doc, "naming", "field_storage_prefix"),
         #[cfg(feature = "builder")]
         call_fn_prefix: string_entry(doc, "naming", "call_fn_prefix"),
         #[cfg(feature = "builder")]
