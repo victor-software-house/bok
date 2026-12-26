@@ -91,6 +91,16 @@ fn captures_metadata_suggestions_truncation_and_custom_formatters() {
             alloc::format!("{ansi}"),
             r#"invalid Format "\u{1b}[31mboom\n"; expected one of: json"#
         );
+        let bidi = ParseEnumError::for_input(
+            "Format",
+            "a\u{202E}\u{200B}\u{2066}b\u{FEFF}",
+            &["json"],
+            CaseSensitivity::Sensitive,
+        );
+        assert_eq!(
+            alloc::format!("{bidi}"),
+            r#"invalid Format "a\u{202e}\u{200b}\u{2066}b\u{feff}"; expected one of: json"#
+        );
         assert_eq!(alloc::format!("{bare}"), "invalid Never");
         assert!(alloc::format!("{clipped}").contains(r#"...""#));
     }

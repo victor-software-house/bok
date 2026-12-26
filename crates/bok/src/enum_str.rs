@@ -250,7 +250,9 @@ impl fmt::Display for SanitizedInput<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_char('"')?;
         for ch in self.text.chars() {
-            if ch.is_control() || ch == '"' || ch == '\\' {
+            if is_invisible_format_char(ch) {
+                write!(f, "{}", ch.escape_unicode())?;
+            } else if ch.is_control() || ch == '"' || ch == '\\' {
                 write!(f, "{}", ch.escape_debug())?;
             } else {
                 f.write_char(ch)?;
@@ -261,6 +263,18 @@ impl fmt::Display for SanitizedInput<'_> {
         }
         f.write_char('"')
     }
+}
+
+const fn is_invisible_format_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
 }
 
 /// Deferred message formatter for [`ParseEnumError`].
