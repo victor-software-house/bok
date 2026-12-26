@@ -56,6 +56,8 @@ pub mod enum_str;
 #[cfg(feature = "builder")]
 pub mod state;
 
+#[cfg(feature = "builder")]
+pub use bok_macros::Builder;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 pub use bok_macros::Defaults;
 #[cfg(feature = "enum-str")]

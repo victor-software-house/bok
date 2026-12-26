@@ -7,7 +7,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use proc_macro2::Span;
+#[cfg(feature = "defaults-yaml")]
+use saphyr::{LoadableYamlNode, ScalarOwned, YamlOwned};
 use syn::{Error, Result};
+#[cfg(feature = "defaults-toml")]
+use toml_edit::{Document, Item, Value};
+
+use crate::defaults::MacroDefaults;
 
 /// Supported declarative defaults file formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,9 +24,10 @@ pub(crate) enum SourceFormat {
 
 impl SourceFormat {
     pub(crate) fn from_name(raw: &str, span: Span) -> Result<Self> {
-        match raw {
-            "toml" => Ok(Self::Toml),
-            "yaml" | "yml" | "json" => Ok(Self::Yaml),
+        let lower = raw.to_ascii_lowercase();
+        match MacroDefaults::get().format_canonical(&lower) {
+            Some("toml") => Ok(Self::Toml),
+            Some("yaml") => Ok(Self::Yaml),
             _ => Err(Error::new(
                 span,
                 format!("unsupported `format` `{raw}`; expected `toml` or `yaml`"),
@@ -29,22 +36,24 @@ impl SourceFormat {
     }
 
     pub(crate) fn detect(path: &Path, span: Span) -> Result<Self> {
-        let ext = path
+        let Some(ext) = path
             .extension()
             .and_then(|value| value.to_str())
-            .map(str::to_ascii_lowercase);
-        match ext.as_deref() {
-            Some("toml") => Ok(Self::Toml),
-            Some("yaml" | "yml" | "json") => Ok(Self::Yaml),
-            Some(other) => Err(Error::new(
-                span,
-                format!(
-                    r#"cannot infer format from extension `.{other}`; pass `#[bok(format = "toml")]` or `#[bok(format = "yaml")]`"#
-                ),
-            )),
-            None => Err(Error::new(
+            .map(str::to_ascii_lowercase)
+        else {
+            return Err(Error::new(
                 span,
                 r#"cannot infer format from path without an extension; pass `#[bok(format = "toml")]` or `#[bok(format = "yaml")]`"#,
+            ));
+        };
+        match MacroDefaults::get().format_canonical(&ext) {
+            Some("toml") => Ok(Self::Toml),
+            Some("yaml") => Ok(Self::Yaml),
+            _ => Err(Error::new(
+                span,
+                format!(
+                    r#"cannot infer format from extension `.{ext}`; pass `#[bok(format = "toml")]` or `#[bok(format = "yaml")]`"#
+                ),
             )),
         }
     }
@@ -115,8 +124,6 @@ pub(crate) fn parse_source(
 
 #[cfg(feature = "defaults-toml")]
 fn parse_toml(raw: &str, path_label: &str, span: Span) -> Result<ConfigNode> {
-    use toml_edit::Document;
-
     let doc = Document::parse(raw.to_owned()).map_err(|err| {
         Error::new(
             span,
@@ -138,7 +145,7 @@ fn parse_toml(_raw: &str, path_label: &str, span: Span) -> Result<ConfigNode> {
 
 #[cfg(feature = "defaults-toml")]
 fn toml_table_to_node<'a>(
-    entries: impl Iterator<Item = (&'a str, &'a toml_edit::Item)>,
+    entries: impl Iterator<Item = (&'a str, &'a Item)>,
     path_label: &str,
     span: Span,
 ) -> Result<ConfigNode> {
@@ -150,9 +157,7 @@ fn toml_table_to_node<'a>(
 }
 
 #[cfg(feature = "defaults-toml")]
-fn toml_item_to_node(item: &toml_edit::Item, path_label: &str, span: Span) -> Result<ConfigNode> {
-    use toml_edit::{Item, Value};
-
+fn toml_item_to_node(item: &Item, path_label: &str, span: Span) -> Result<ConfigNode> {
     match item {
         Item::None => Ok(ConfigNode::Null),
         Item::Value(value) => match value {
@@ -196,8 +201,6 @@ fn toml_item_to_node(item: &toml_edit::Item, path_label: &str, span: Span) -> Re
 
 #[cfg(feature = "defaults-yaml")]
 fn parse_yaml(raw: &str, path_label: &str, span: Span) -> Result<ConfigNode> {
-    use saphyr::{LoadableYamlNode, YamlOwned};
-
     let docs = YamlOwned::load_from_str(raw).map_err(|err| {
         Error::new(
             span,
@@ -228,9 +231,7 @@ fn parse_yaml(_raw: &str, path_label: &str, span: Span) -> Result<ConfigNode> {
 }
 
 #[cfg(feature = "defaults-yaml")]
-fn yaml_to_node(yaml: saphyr::YamlOwned, path_label: &str, span: Span) -> Result<ConfigNode> {
-    use saphyr::{ScalarOwned, YamlOwned};
-
+fn yaml_to_node(yaml: YamlOwned, path_label: &str, span: Span) -> Result<ConfigNode> {
     match yaml {
         YamlOwned::Value(scalar) => match scalar {
             ScalarOwned::Null => Ok(ConfigNode::Null),
@@ -264,9 +265,7 @@ fn yaml_to_node(yaml: saphyr::YamlOwned, path_label: &str, span: Span) -> Result
 }
 
 #[cfg(feature = "defaults-yaml")]
-fn yaml_key_string(key: saphyr::YamlOwned, path_label: &str, span: Span) -> Result<String> {
-    use saphyr::{ScalarOwned, YamlOwned};
-
+fn yaml_key_string(key: YamlOwned, path_label: &str, span: Span) -> Result<String> {
     match key {
         YamlOwned::Value(ScalarOwned::String(text)) => Ok(text),
         YamlOwned::Value(ScalarOwned::Integer(num)) => Ok(num.to_string()),

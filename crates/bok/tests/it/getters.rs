@@ -154,3 +154,24 @@ fn composes_defaults_with_and_getters_together() {
     assert_eq!(svc.delimiter(), ',');
     assert_eq!(svc.optional_tag(), None);
 }
+
+#[test]
+fn borrows_mutable_reference_fields_without_moving_out_of_self() {
+    #[derive(Getters)]
+    struct MutRefHolder<'a> {
+        buf: &'a mut [u8],
+        opt_buf: Option<&'a mut [u8]>,
+    }
+
+    let mut primary = [1_u8, 2, 3];
+    let mut secondary = [4_u8, 5];
+    let holder = MutRefHolder {
+        buf: &mut primary,
+        opt_buf: Some(&mut secondary),
+    };
+
+    let primary_ref: &&mut [u8] = holder.buf();
+    let secondary_ref: Option<&&mut [u8]> = holder.opt_buf();
+    assert_eq!(&**primary_ref, &[1, 2, 3]);
+    assert_eq!(secondary_ref.map(|slice| &**slice), Some(&[4, 5][..]));
+}

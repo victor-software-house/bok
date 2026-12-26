@@ -1,0 +1,223 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use bok::Builder;
+use insta::assert_snapshot;
+use rstest::rstest;
+
+struct NonDebugToken(u32);
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, bok::With)]
+struct TlsConfig {
+    allow_insecure: bool,
+    min_version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+struct ClientConfig {
+    /// Target host.
+    host: String,
+    port: u16,
+    allow_private_hosts: bool,
+    user_agent: Option<String>,
+    ca_bundle: PathBuf,
+    #[bok(default = 3_u8)]
+    retries: u8,
+    #[bok(nested, default)]
+    tls: TlsConfig,
+    #[bok(nested)]
+    backup_tls: Option<TlsConfig>,
+    #[bok(iter_into, default)]
+    headers: BTreeMap<String, String>,
+    #[bok(iter, default)]
+    tags: BTreeSet<u16>,
+    #[bok(with = |secs: u64| Duration::from_secs(secs), default = Duration::from_secs(5))]
+    timeout: Duration,
+    #[bok(skip, default = 77_usize)]
+    internal_id: usize,
+}
+
+#[derive(Builder)]
+struct HandleHolder {
+    name: String,
+    token: NonDebugToken,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+#[bok(overwritable, exact, bool_param)]
+struct GenericFrame<'a, T: Clone + Send, const N: usize>
+where
+    [T; N]: Default,
+{
+    label: &'a str,
+    #[bok(into)]
+    tag: String,
+    active: bool,
+    #[bok(default)]
+    fixed: [T; N],
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+#[bok(
+    builder_name = "CustomMaker",
+    state_mod = "custom_state",
+    start_fn = "start",
+    finish_fn = "finish",
+    no_to_builder
+)]
+struct CustomNamed {
+    #[bok(rename = "kind")]
+    r#type: String,
+}
+
+#[test]
+fn builds_struct_and_round_trips_through_to_builder() {
+    let base = ClientConfig::builder()
+        .host("api.example.com")
+        .port(443)
+        .ca_bundle("/etc/ssl/cert.pem")
+        .allow_private_hosts()
+        .user_agent("bok/0.1")
+        .tls(|tls| tls.with_min_version("1.3"))
+        .backup_tls(TlsConfig::with_allow_insecure)
+        .headers([("accept", "application/json")])
+        .tags([80_u16, 443_u16])
+        .timeout(15)
+        .build();
+
+    assert_eq!(base.host, "api.example.com");
+    assert_eq!(base.port, 443);
+    assert!(base.allow_private_hosts);
+    assert_eq!(base.user_agent.as_deref(), Some("bok/0.1"));
+    assert_eq!(base.ca_bundle, PathBuf::from("/etc/ssl/cert.pem"));
+    assert_eq!(base.retries, 3);
+    assert_eq!(base.tls.min_version, "1.3");
+    assert!(
+        base.backup_tls
+            .as_ref()
+            .is_some_and(|tls| tls.allow_insecure)
+    );
+    assert_eq!(base.timeout, Duration::from_secs(15));
+    assert_eq!(base.internal_id, 77);
+
+    let unchanged = base.clone().to_builder().build();
+    assert_eq!(unchanged, base);
+
+    let updated = base
+        .to_builder()
+        .host("staging.example.com")
+        .without_allow_private_hosts()
+        .without_user_agent()
+        .tls(TlsConfig::with_allow_insecure)
+        .without_backup_tls()
+        .retries(9)
+        .build();
+
+    assert_eq!(updated.host, "staging.example.com");
+    assert_eq!(updated.port, 443);
+    assert!(!updated.allow_private_hosts);
+    assert_eq!(updated.user_agent, None);
+    assert!(updated.tls.allow_insecure);
+    assert_eq!(updated.tls.min_version, "1.3");
+    assert_eq!(updated.backup_tls, None);
+    assert_eq!(updated.retries, 9);
+    assert_eq!(updated.internal_id, 77);
+}
+
+#[rstest]
+#[case::some(Some("custom-agent"), Some("custom-agent"))]
+#[case::none(None, None)]
+fn supports_maybe_setter_on_builder_and_to_builder(
+    #[case] next_agent: Option<&str>,
+    #[case] expected: Option<&str>,
+) {
+    let built = ClientConfig::builder()
+        .host("a")
+        .port(80)
+        .ca_bundle("/tmp/ca")
+        .maybe_user_agent(next_agent)
+        .build();
+    assert_eq!(built.user_agent.as_deref(), expected);
+
+    let rebuilt = built.to_builder().maybe_user_agent(next_agent).build();
+    assert_eq!(rebuilt.user_agent.as_deref(), expected);
+}
+
+#[test]
+fn formats_debug_without_requiring_field_debug_bounds() {
+    let partial = HandleHolder::builder().name("session");
+    assert_snapshot!(
+        format!("{partial:?}"),
+        @"HandleHolderBuilder { name: <set>, token: <unset> }"
+    );
+
+    let holder = partial.token(NonDebugToken(9)).build();
+    assert_eq!(holder.name, "session");
+    assert_eq!(holder.token.0, 9);
+
+    let preset = holder.to_builder();
+    assert_snapshot!(
+        format!("{preset:?}"),
+        @"HandleHolderBuilder { name: <preset>, token: <preset> }"
+    );
+}
+
+#[test]
+fn supports_generics_lifetimes_const_params_overwritable_and_custom_names() {
+    let frame = GenericFrame::<u8, 2>::builder()
+        .label("first")
+        .label("second")
+        .tag("ok")
+        .active(true)
+        .active(false)
+        .build();
+
+    assert_eq!(frame.label, "second");
+    assert_eq!(frame.tag, "ok");
+    assert!(!frame.active);
+    assert_eq!(frame.fixed, [0, 0]);
+
+    let custom: CustomNamed = CustomNamed::start().kind("http").finish();
+    assert_eq!(custom.r#type, "http");
+}
+
+#[cfg(all(feature = "defaults-toml", feature = "with", feature = "getters"))]
+#[test]
+fn composes_defaults_with_getters_and_builder_on_one_struct() {
+    use core::num::NonZeroU16;
+
+    use bok::{Defaults, Getters, With};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults, With, Getters, Builder)]
+    #[bok(
+        file = "tests/fixtures/defaults.toml",
+        section = "service",
+        const_defaults,
+        allow_unknown,
+        with(prefix = "set_")
+    )]
+    struct AllFour {
+        name: &'static str,
+        port: u16,
+        enabled: bool,
+        timeout: Duration,
+        max_conns: NonZeroU16,
+        delimiter: char,
+        allowed_hosts: &'static [&'static str],
+        ports: [u16; 2],
+        optional_tag: Option<&'static str>,
+    }
+
+    let from_defaults = AllFour::default().set_port(8443);
+    let rebuilt = from_defaults
+        .to_builder()
+        .port(9443)
+        .optional_tag("canary")
+        .build();
+
+    assert_eq!(rebuilt.name(), "bok-service");
+    assert_eq!(rebuilt.port(), 9443);
+    assert!(rebuilt.enabled());
+    assert_eq!(rebuilt.optional_tag(), Some("canary"));
+}

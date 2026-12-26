@@ -1,8 +1,8 @@
 //! Syntactic Rust type classification backed by declarative `defaults.toml`.
 
-use syn::{GenericArgument, Ident, PathArguments, PathSegment, Type, TypePath};
+use syn::{GenericArgument, Ident, PathArguments, PathSegment, Type, TypePath, TypeReference};
 
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 use crate::defaults::ContainerArity;
 use crate::defaults::{LeafClass, MacroDefaults};
 
@@ -21,7 +21,7 @@ pub(crate) enum FieldShape<'a> {
 }
 
 /// Recognized collection shapes for `#[bok(iter)]` and `#[bok(iter_into)]`.
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
 pub(crate) enum CollectionShape<'a> {
     /// Single-element container such as `Vec<T>`, `BTreeSet<T>`, or
@@ -34,7 +34,16 @@ pub(crate) enum CollectionShape<'a> {
 /// Classifies `ty` into a single [`FieldShape`] using
 /// `src/assets/defaults.toml`.
 pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
-    if matches!(ty, Type::Reference(_)) {
+    if matches!(
+        ty,
+        Type::Reference(TypeReference {
+            mutability: None,
+            and_token: _,
+            lifetime: _,
+            elem: _,
+            attrs: _,
+        })
+    ) {
         return FieldShape::Reference;
     }
     if let Some(inner) = single_type_arg(ty, "Option") {
@@ -54,7 +63,7 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
 }
 
 /// Unwraps `Option<T>` into its inner `T`.
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
@@ -70,7 +79,7 @@ pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
 }
 
 /// Returns `true` when `ty` defaults to `impl Into<T>` in setters.
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) fn is_default_into(ty: &Type) -> bool {
     matches!(
         classify(ty),
@@ -80,7 +89,7 @@ pub(crate) fn is_default_into(ty: &Type) -> bool {
 
 /// Extracts the element or key-value types for collections listed in
 /// `defaults.toml`.
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape<'_>> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();

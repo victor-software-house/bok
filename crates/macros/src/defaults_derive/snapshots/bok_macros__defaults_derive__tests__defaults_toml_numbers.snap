@@ -7,10 +7,8 @@ const _: () = {
         ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "nums.toml")
     );
 };
-impl NumDefaults {
-    /// Returns defaults loaded from `nums.toml`.
-    #[must_use]
-    pub fn defaults() -> Self {
+impl ::core::default::Default for NumDefaults {
+    fn default() -> Self {
         Self {
             u_8: 1u8,
             u_16: 2u16,
@@ -27,10 +25,5 @@ impl NumDefaults {
             ratio_32: 1.5f32,
             ratio_64: 2f64,
         }
-    }
-}
-impl ::core::default::Default for NumDefaults {
-    fn default() -> Self {
-        Self::defaults()
     }
 }

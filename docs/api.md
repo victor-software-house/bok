@@ -254,17 +254,17 @@ pub struct HttpDefaults {
 | `section = "a.b"` | Read defaults from a nested table or mapping |
 | `const_defaults` | Emit `pub const DEFAULTS: Self` and `pub const fn defaults() -> Self` |
 | `const_name = "NAME"` | Customize the generated `const` name |
-| `fn_name = "preset"` | Customize the generated constructor function name |
+| `fn_name = "preset"` | Customize the constructor name (emitted alongside `Default` in runtime mode too) |
 | `no_default_impl` | Emit only the named constructor without `impl Default` |
 | `allow_unknown` | Allow extra keys in the same section instead of rejecting them |
-| `vis = pub(crate)` | Override visibility of generated `const` and constructor items |
+| `vis = pub(crate)` | Override visibility of generated `const` and constructor items (emits the runtime constructor too) |
 
 ### Field options (`#[bok(...)]`)
 
 | Option | Effect |
 |:--|:--|
 | `key = "a.b"` | Read a nested dot-path key instead of the field name |
-| `nested` | Delegate to `<FieldType>::default()` (or `::DEFAULTS` in `const_defaults` mode) |
+| `nested` | Delegate to `<FieldType>::default()` (or `::DEFAULTS` in `const_defaults` mode; nested types must implement `Default` or `const_defaults`) |
 | `with = \|raw: T\| ...` | Validate the raw value as `T` at compile time and transform it |
 | `default` / `default = expr` | Fallback when the key is omitted from the file |
 | `skip` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
@@ -336,7 +336,106 @@ cfg.headers_mut().insert(String::from("accept"), String::from("application/json"
 | `vis = pub(crate)` | Override generated method visibility |
 | `skip` | Omit getters for this field (use `getters(skip)` to skip only getters) |
 
+## `#[derive(Builder)]`
+
+Generates a compile-time typestate builder and `.to_builder()` on named-field structs.
+Unset slots store `()` (zero bytes) and set slots store `T` directly through `bok::state::FieldSlot`, so generated `build()` and `to_builder()` methods require no `Option::unwrap`, no `panic!`, and no `unsafe`.
+
+### Example
+
+```rust
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use bok::{Builder, With};
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+pub struct TlsConfig {
+    pub allow_insecure: bool,
+    pub min_version: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+pub struct ClientConfig {
+    pub host: String,
+    pub port: u16,
+    pub allow_private_hosts: bool,
+    pub user_agent: Option<String>,
+    pub ca_bundle: PathBuf,
+    #[bok(default = 3_u8)]
+    pub retries: u8,
+    #[bok(nested, default)]
+    pub tls: TlsConfig,
+    #[bok(iter_into, default)]
+    pub headers: BTreeMap<String, String>,
+    #[bok(skip, default = 1_usize)]
+    pub generation: usize,
+}
+
+let cfg = ClientConfig::builder()
+    .host("api.example.com")
+    .port(443)
+    .ca_bundle("/etc/ssl/cert.pem")
+    .allow_private_hosts()
+    .user_agent("bok/0.1")
+    .tls(|tls| tls.with_min_version("1.3"))
+    .headers([("accept", "application/json")])
+    .build();
+
+// Round-trip through `.to_builder()` to modify selected fields while
+// preserving everything else (including `#[bok(skip)]` fields).
+let staged = cfg
+    .to_builder()
+    .host("staging.example.com")
+    .without_allow_private_hosts()
+    .tls(TlsConfig::with_allow_insecure)
+    .build();
+
+assert_eq!(staged.host, "staging.example.com");
+assert_eq!(staged.port, 443);
+assert!(!staged.allow_private_hosts);
+assert_eq!(staged.generation, 1);
+```
+
+### Smart defaults
+
+- `#[must_use]`, synthesized `///` rustdocs, and `fmt::Debug` (with zero `T: Debug` bounds) are generated automatically.
+- Required fields must be set before calling `.build()`; setting the same field twice is rejected at compile time unless `overwritable` is set.
+- `String` and `PathBuf` fields default to `impl Into<T>`, overridable via `exact` or `into`.
+- `bool` fields default to optional zero-arg toggles (`<field>()` / `without_<field>()`, defaulting to `false`), overridable via `bool_param`.
+- `Option<T>` fields default to optional `None` with `<field>(T)`, `maybe_<field>(Option<T>)`, and `without_<field>()`.
+- `.to_builder(self)` returns a builder in `AllSet` (`PreSet<M>` slots): calling `.build()` immediately works, and any field may be overridden cleanly.
+
+### Struct options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `builder_name = "Name"` | Override the generated builder struct name |
+| `state_mod = "mod_name"` | Override the name of the typestate module |
+| `start_fn = "name"` | Override the `builder()` entrypoint name |
+| `finish_fn = "name"` | Override the `build()` finalizer name |
+| `to_builder_fn = "name"` | Override the `to_builder()` method name |
+| `no_to_builder` | Omit `.to_builder()` and `AllSet` |
+| `overwritable` | Allow calling setters more than once on the same builder |
+| `into` / `exact` | Override default `impl Into<T>` behavior across fields |
+| `flag` / `bool_param` | Override `bool` setter mode across fields |
+| `vis = pub(crate)` | Override generated builder, state module, and method visibility |
+| `crate = path` | Override the `::bok` path used for `bok::state` |
+
+### Field options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `into` / `exact` | Accept `impl Into<T>` or require exact `T` |
+| `flag` / `bool_param` | Emit zero-arg toggles or a required `bool` parameter |
+| `default` / `default = expr` | Make field optional with `Default::default()` or custom fallback |
+| `nested` | Accept `impl FnOnce(T) -> T` (transforms existing value on `to_builder()`) |
+| `iter` / `iter_into` | Accept `impl IntoIterator<...>` for collection fields |
+| `with = \|a: A, b: B\| ...` | Transform custom typed arguments into the field |
+| `overwritable` | Allow setting this field multiple times |
+| `rename = "stem"` | Override setter method name |
+| `vis = pub(crate)` | Override visibility of this field's setters |
+| `skip` | Omit setters; uses `default` on `builder()` and preserves value on `to_builder()` |
+
 ## Planned in This Stack
 
-- `#[derive(Builder)]` + `.to_builder()` (`builder` feature)
 - `#[bok::builder]` for functions and methods (`builder` feature)

@@ -1,0 +1,131 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`CustomMaker`].
+pub(crate) mod custom_state {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub(crate) trait State: private::Sealed {
+        /// Typestate slot for `r#type`.
+        type Type: my_bok::state::FieldSlot;
+        /// Typestate slot for `port`.
+        type Port: my_bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Type = my_bok::state::Unset;
+        type Port = my_bok::state::Unset;
+    }
+    /// Transition marking `r#type` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetType<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetType<S> {}
+    impl<S: State> State for SetType<S> {
+        type Type = my_bok::state::Set<members::Type>;
+        type Port = S::Port;
+    }
+    /// Transition marking `port` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPort<S> {}
+    impl<S: State> State for SetPort<S> {
+        type Type = S::Type;
+        type Port = my_bok::state::Set<members::Port>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub(crate) trait IsComplete: State<
+            Type: my_bok::state::AssignedSlot,
+            Port: my_bok::state::AssignedSlot,
+        > {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Type: my_bok::state::AssignedSlot,
+        S::Port: my_bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub(crate) mod members {
+        /// Field marker for `r#type`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Type;
+        /// Field marker for `port`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Port;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`Service`].
+#[must_use]
+pub(crate) struct CustomMaker<S: custom_state::State = custom_state::Empty> {
+    r#type: <S::Type as my_bok::state::FieldSlot>::Storage<String>,
+    port: <S::Port as my_bok::state::FieldSlot>::Storage<u16>,
+    _state: ::core::marker::PhantomData<fn() -> S>,
+}
+impl<S: custom_state::State> ::core::fmt::Debug for CustomMaker<S> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(CustomMaker))
+            .field(
+                ::core::stringify!(r#type),
+                &my_bok::state::SlotDebug::<S::Type, String>::new(&self.r#type),
+            )
+            .field(
+                ::core::stringify!(port),
+                &my_bok::state::SlotDebug::<S::Port, u16>::new(&self.port),
+            )
+            .finish()
+    }
+}
+impl Service {
+    /// Starts a new [`CustomMaker`] for [`Service`].
+    #[must_use]
+    pub(crate) fn start() -> CustomMaker<custom_state::Empty> {
+        CustomMaker {
+            r#type: (),
+            port: (),
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<S: custom_state::State> CustomMaker<S>
+where
+    S::Type: my_bok::state::CanAssign,
+{
+    /// Sets `kind`.
+    #[must_use]
+    pub(crate) fn kind(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> CustomMaker<custom_state::SetType<S>> {
+        CustomMaker {
+            r#type: ::core::convert::Into::into(value),
+            port: self.port,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<S: custom_state::State> CustomMaker<S> {
+    /// Sets `port`.
+    #[must_use]
+    pub fn port(self, value: u16) -> CustomMaker<custom_state::SetPort<S>> {
+        CustomMaker {
+            r#type: self.r#type,
+            port: value,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<S: custom_state::IsComplete> CustomMaker<S> {
+    /// Builds [`Service`].
+    #[must_use]
+    pub(crate) fn finish(self) -> Service {
+        Service {
+            r#type: <S::Type as my_bok::state::AssignedSlot>::into_value(self.r#type),
+            port: <S::Port as my_bok::state::AssignedSlot>::into_value(self.port),
+        }
+    }
+}

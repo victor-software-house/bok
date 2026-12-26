@@ -6,24 +6,24 @@ mod tests;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::spanned::Spanned;
-use syn::{
-    Data, DeriveInput, Error, ExprClosure, Field, Fields, Ident, Pat, PatType, Result, Type,
-    Visibility, parse2,
-};
+use syn::{DeriveInput, Error, ExprClosure, Field, Ident, Result, Type, Visibility, parse2};
 
 use crate::attr::{
-    BoolPolicy, DeriveTarget, FieldMode, FieldOptions, IntoPolicy, IterMode, StructOptions,
-    field_docs, first_doc_line, prefixed_ident, raw_stem,
+    DeriveTarget, FieldOptions, IterMode, StructOptions, field_docs, first_doc_line, named_fields,
+    prefixed_ident, raw_stem,
 };
-use crate::classify::{
-    CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
+use crate::classify::CollectionShape;
+use crate::defaults::MacroDefaults;
+use crate::setter::{
+    Conversion, SetterStrategy, custom_with_params_and_expr, direct_param_and_expr,
+    iter_param_and_collect, option_params_and_exprs, resolve_setter_strategy,
 };
 
 /// Expands `#[derive(With)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let parsed: DeriveInput = parse2(input)?;
     let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::With)?;
-    let fields = named_fields(&parsed)?;
+    let fields = named_fields(&parsed, "With")?;
 
     let mut methods = Vec::with_capacity(fields.len());
     for field in fields {
@@ -39,56 +39,6 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
             #(#methods)*
         }
     })
-}
-
-fn named_fields(input: &DeriveInput) -> Result<Vec<&Field>> {
-    match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(named) => Ok(named.named.iter().collect()),
-            Fields::Unnamed(_) => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(With)]` requires a struct with named fields; tuple structs are not supported",
-            )),
-            Fields::Unit => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(With)]` requires a struct with named fields; unit structs have no fields to update",
-            )),
-        },
-        Data::Enum(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(With)]` only supports structs with named fields, not enums",
-        )),
-        Data::Union(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(With)]` only supports structs with named fields, not unions",
-        )),
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Conversion {
-    Exact,
-    Into,
-}
-
-enum FieldStrategy<'a> {
-    Skip,
-    Flag,
-    Nested(&'a Type),
-    NestedOption(&'a Type),
-    Iter {
-        mode: IterMode,
-        shape: CollectionShape<'a>,
-    },
-    CustomWith(&'a ExprClosure),
-    Optional {
-        inner: &'a Type,
-        conversion: Conversion,
-    },
-    Direct {
-        ty: &'a Type,
-        conversion: Conversion,
-    },
 }
 
 struct FieldContext<'a> {
@@ -118,98 +68,28 @@ fn expand_field(
         .rename
         .as_ref()
         .map_or_else(|| raw_stem(ident), |(name, _)| name.clone());
+    let default_prefix = MacroDefaults::get().naming.with_prefix.as_str();
     let ctx = FieldContext {
         ident,
         stem,
         vis,
-        prefix: struct_opts.prefix.resolve("with_"),
+        prefix: struct_opts.prefix.resolve(default_prefix),
         doc_hint: first_doc_line(&field.attrs),
     };
-    let strategy = resolve_strategy(field, struct_opts, field_opts)?;
+    let strategy = resolve_setter_strategy(&field.ty, struct_opts, field_opts)?;
     emit_strategy(&ctx, &strategy)
 }
 
-fn resolve_strategy<'a>(
-    field: &'a Field,
-    struct_opts: &StructOptions,
-    field_opts: &'a FieldOptions,
-) -> Result<FieldStrategy<'a>> {
-    match (&field_opts.skip, &field_opts.mode) {
-        (Some(_), _) => Ok(FieldStrategy::Skip),
-        (None, Some((FieldMode::CustomWith(closure), _))) => Ok(FieldStrategy::CustomWith(closure)),
-        (None, Some((FieldMode::Nested, _))) => Ok(option_inner(&field.ty).map_or(
-            FieldStrategy::Nested(&field.ty),
-            FieldStrategy::NestedOption,
-        )),
-        (None, Some((FieldMode::Iter(mode), span))) => {
-            let shape = collection_shape(&field.ty).ok_or_else(|| {
-                Error::new(
-                    *span,
-                    "`#[bok(iter)]` and `#[bok(iter_into)]` require a standard collection type such as `Vec<T>`, `BTreeSet<T>`, or `BTreeMap<K, V>`",
-                )
-            })?;
-            Ok(FieldStrategy::Iter { mode: *mode, shape })
-        }
-        (None, None) => resolve_default_strategy(field, struct_opts, field_opts),
-    }
-}
-
-fn resolve_default_strategy<'a>(
-    field: &'a Field,
-    struct_opts: &StructOptions,
-    field_opts: &'a FieldOptions,
-) -> Result<FieldStrategy<'a>> {
-    if matches!(classify(&field.ty), FieldShape::Bool) {
-        let policy = field_opts
-            .bool_policy
-            .map_or(struct_opts.bool_policy, |(policy, _)| policy);
-        return Ok(match policy {
-            BoolPolicy::Flag => FieldStrategy::Flag,
-            BoolPolicy::Param => FieldStrategy::Direct {
-                ty: &field.ty,
-                conversion: Conversion::Exact,
-            },
-        });
-    }
-    if let Some((_, span)) = field_opts.bool_policy {
-        return Err(Error::new(
-            span,
-            "`flag` and `bool_param` only apply to `bool` fields",
-        ));
-    }
-    let into_policy = field_opts
-        .into
-        .map_or(struct_opts.into, |(policy, _)| policy);
-    Ok(option_inner(&field.ty).map_or_else(
-        || FieldStrategy::Direct {
-            ty: &field.ty,
-            conversion: resolve_conversion(into_policy, &field.ty),
-        },
-        |inner| FieldStrategy::Optional {
-            inner,
-            conversion: resolve_conversion(into_policy, inner),
-        },
-    ))
-}
-
-fn resolve_conversion(policy: IntoPolicy, ty: &Type) -> Conversion {
-    match policy {
-        IntoPolicy::Smart if is_default_into(ty) => Conversion::Into,
-        IntoPolicy::Smart | IntoPolicy::Exact => Conversion::Exact,
-        IntoPolicy::Into => Conversion::Into,
-    }
-}
-
-fn emit_strategy(ctx: &FieldContext<'_>, strategy: &FieldStrategy<'_>) -> Result<TokenStream> {
+fn emit_strategy(ctx: &FieldContext<'_>, strategy: &SetterStrategy<'_>) -> Result<TokenStream> {
     match strategy {
-        FieldStrategy::Skip => Ok(TokenStream::new()),
-        FieldStrategy::Flag => emit_flag(ctx),
-        FieldStrategy::Nested(ty) => emit_nested(ctx, ty),
-        FieldStrategy::NestedOption(inner) => emit_nested_option(ctx, inner),
-        FieldStrategy::Iter { mode, shape } => emit_iter(ctx, *mode, shape),
-        FieldStrategy::CustomWith(closure) => emit_custom_with(ctx, closure),
-        FieldStrategy::Optional { inner, conversion } => emit_option(ctx, inner, *conversion),
-        FieldStrategy::Direct { ty, conversion } => emit_direct(ctx, ty, *conversion),
+        SetterStrategy::Skip => Ok(TokenStream::new()),
+        SetterStrategy::Flag => emit_flag(ctx),
+        SetterStrategy::Nested(ty) => emit_nested(ctx, ty),
+        SetterStrategy::NestedOption(inner) => emit_nested_option(ctx, inner),
+        SetterStrategy::Iter { mode, shape } => emit_iter(ctx, *mode, shape),
+        SetterStrategy::CustomWith(closure) => emit_custom_with(ctx, closure),
+        SetterStrategy::Optional { inner, conversion } => emit_option(ctx, inner, *conversion),
+        SetterStrategy::Direct { ty, conversion } => emit_direct(ctx, ty, *conversion),
     }
 }
 
@@ -296,43 +176,7 @@ fn emit_iter(
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Replaces", "from an iterator");
-
-    let (param_ty, collect_expr) = match (mode, shape) {
-        (IterMode::Exact, CollectionShape::Sequence(elem)) => (
-            quote! { impl ::core::iter::IntoIterator<Item = #elem> },
-            quote! { ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items)) },
-        ),
-        (IterMode::Into, CollectionShape::Sequence(elem)) => (
-            quote! { impl ::core::iter::IntoIterator<Item = impl ::core::convert::Into<#elem>> },
-            quote! {
-                ::core::iter::Iterator::collect(
-                    ::core::iter::Iterator::map(
-                        ::core::iter::IntoIterator::into_iter(items),
-                        ::core::convert::Into::into,
-                    )
-                )
-            },
-        ),
-        (IterMode::Exact, CollectionShape::Map { key, val }) => (
-            quote! { impl ::core::iter::IntoIterator<Item = (#key, #val)> },
-            quote! { ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items)) },
-        ),
-        (IterMode::Into, CollectionShape::Map { key, val }) => (
-            quote! {
-                impl ::core::iter::IntoIterator<
-                    Item = (impl ::core::convert::Into<#key>, impl ::core::convert::Into<#val>),
-                >
-            },
-            quote! {
-                ::core::iter::Iterator::collect(
-                    ::core::iter::Iterator::map(
-                        ::core::iter::IntoIterator::into_iter(items),
-                        |(key, val)| (::core::convert::Into::into(key), ::core::convert::Into::into(val)),
-                    )
-                )
-            },
-        ),
-    };
+    let (param_ty, collect_expr) = iter_param_and_collect(mode, shape);
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -349,43 +193,13 @@ fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<Tok
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Updates", "using its custom conversion");
-
-    let mut params = Vec::with_capacity(closure.inputs.len());
-    let mut arg_names = Vec::with_capacity(closure.inputs.len());
-    for (index, input) in closure.inputs.iter().enumerate() {
-        let Pat::Type(PatType {
-            pat,
-            ty,
-            attrs: _,
-            colon_token: _,
-        }) = input
-        else {
-            return Err(Error::new(
-                input.span(),
-                "`#[bok(with = |param: Type| ...)]` requires explicit parameter types",
-            ));
-        };
-        let arg_ident = if let Pat::Ident(pat_ident) = pat.as_ref()
-            && pat_ident.ident != "self"
-        {
-            pat_ident.ident.clone()
-        } else {
-            format_ident!("__bok_arg{index}", span = pat.span())
-        };
-        params.push(quote! { #arg_ident: #ty });
-        arg_names.push(arg_ident);
-    }
-    let signature = if params.is_empty() {
-        quote! { mut self }
-    } else {
-        quote! { mut self, #(#params),* }
-    };
+    let (params, value_expr) = custom_with_params_and_expr(closure)?;
 
     Ok(quote! {
         #(#[doc = #docs])*
         #[must_use]
-        #vis fn #method(#signature) -> Self {
-            self.#field = ::core::convert::identity(#closure)(#(#arg_names),*);
+        #vis fn #method(mut self, #(#params),*) -> Self {
+            self.#field = #value_expr;
             self
         }
     })
@@ -404,28 +218,14 @@ fn emit_option(
     let set_docs = docs_for(ctx, "Sets", "to `Some(...)`");
     let clear_docs = docs_for(ctx, "Clears", "to `None`");
     let maybe_docs = docs_for(ctx, "Sets", "from an `Option`");
-
-    let (param_ty, value_expr) = match conversion {
-        Conversion::Into => (
-            quote! { impl ::core::convert::Into<#inner> },
-            quote! { ::core::convert::Into::into(value) },
-        ),
-        Conversion::Exact => (quote! { #inner }, quote! { value }),
-    };
-
-    let (maybe_param_ty, maybe_expr) = match conversion {
-        Conversion::Into => (
-            quote! { ::core::option::Option<impl ::core::convert::Into<#inner>> },
-            quote! { ::core::option::Option::map(value, ::core::convert::Into::into) },
-        ),
-        Conversion::Exact => (quote! { ::core::option::Option<#inner> }, quote! { value }),
-    };
+    let (param_ty, set_expr, maybe_param_ty, maybe_expr) =
+        option_params_and_exprs(inner, conversion);
 
     Ok(quote! {
         #(#[doc = #set_docs])*
         #[must_use]
         #vis fn #set_method(mut self, value: #param_ty) -> Self {
-            self.#field = ::core::option::Option::Some(#value_expr);
+            self.#field = #set_expr;
             self
         }
 
@@ -450,14 +250,7 @@ fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Res
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Returns `self` with", "updated");
-
-    let (param_ty, value_expr) = match conversion {
-        Conversion::Into => (
-            quote! { impl ::core::convert::Into<#ty> },
-            quote! { ::core::convert::Into::into(value) },
-        ),
-        Conversion::Exact => (quote! { #ty }, quote! { value }),
-    };
+    let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);
 
     Ok(quote! {
         #(#[doc = #docs])*
