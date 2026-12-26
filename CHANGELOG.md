@@ -1,5 +1,11 @@
 # Changelog
 
+## bok [0.0.1-rc.3](https://github.com/victor-software-house/bok/compare/v0.0.1-rc.2...v0.0.1-rc.3) - 2026-12-26
+
+- Move builder state bounds to methods so rustc reports `E0277` with field names.
+  Prefix private builder fields and add `trybuild` compile-fail tests ([`044147e`](https://github.com/victor-software-house/bok/commit/044147e5fb8c1782eff748cf2500d1b252c8543b)).
+- Export `EnumStr` error and format types at the crate root and hide the `enum_str` module ([`0c39ddb`](https://github.com/victor-software-house/bok/commit/0c39ddbdfa51451d60583b6fa3c4d0a94a90c63f)).
+
 ## bok [0.0.1-rc.2](https://github.com/victor-software-house/bok/compare/v0.0.1-rc.1...v0.0.1-rc.2) - 2026-12-26
 
 - Add `#[derive(bok::Builder)]` and `.to_builder()` behind the `builder` feature.
