@@ -131,6 +131,14 @@ impl BuilderFieldSpec {
     }
 }
 
+/// Tracks generated slot and storage identifiers so distinct fields never
+/// collide.
+#[derive(Default)]
+pub(crate) struct BuilderNameTracker {
+    slots: BTreeSet<String>,
+    storage: BTreeSet<String>,
+}
+
 /// Full plan for one builder.
 pub(crate) struct BuilderSpec {
     pub(crate) target: BuilderTarget,
@@ -184,10 +192,10 @@ impl BuilderSpec {
             .to_owned();
         let crate_path = resolve_crate_path(struct_opts.crate_path.clone(), span)?;
 
-        let mut seen_slots = BTreeSet::new();
+        let mut names = BuilderNameTracker::default();
         let fields = raw_fields
             .iter()
-            .map(|field| build_field_spec(field, &struct_opts, &vis, &mut seen_slots))
+            .map(|field| build_field_spec(field, &struct_opts, &vis, &mut names))
             .collect::<Result<Vec<_>>>()?;
 
         Ok(Self {
@@ -252,7 +260,7 @@ fn build_field_spec(
     field: &Field,
     struct_opts: &StructOptions,
     default_vis: &Visibility,
-    seen_slots: &mut BTreeSet<String>,
+    names: &mut BuilderNameTracker,
 ) -> Result<BuilderFieldSpec> {
     let Some(ident) = field.ident.as_ref() else {
         return Err(Error::new(field.span(), "expected a named struct field"));
@@ -265,7 +273,7 @@ fn build_field_spec(
         struct_opts,
         &field_opts,
         default_vis,
-        seen_slots,
+        names,
     )
 }
 
@@ -276,7 +284,7 @@ pub(crate) fn build_param_spec(
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
     default_vis: &Visibility,
-    seen_slots: &mut BTreeSet<String>,
+    names: &mut BuilderNameTracker,
 ) -> Result<BuilderFieldSpec> {
     let raw_name = raw_stem(&ident);
     if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
@@ -289,14 +297,9 @@ pub(crate) fn build_param_spec(
         .rename
         .as_ref()
         .map_or_else(|| raw_name.clone(), |(name, _)| name.clone());
-    let slot_name = unique_slot_name(&raw_name, seen_slots, ident.span())?;
+    let slot_name = unique_slot_name(&raw_name, &mut names.slots, ident.span())?;
     let slot_ident = Ident::new(&slot_name, ident.span());
-    let storage_ident = format_ident!(
-        "{}{}",
-        MacroDefaults::get().naming.field_storage_prefix,
-        to_snake_case(&slot_name),
-        span = ident.span()
-    );
+    let storage_ident = unique_storage_ident(&raw_name, &mut names.storage, ident.span());
     let setter_state_ident = format_ident!("Set{slot_name}", span = ident.span());
     let vis = field_opts
         .vis
@@ -340,6 +343,27 @@ pub(crate) fn unique_slot_name(
         ));
     }
     Ok(candidate)
+}
+
+pub(crate) fn unique_storage_ident(
+    raw_field: &str,
+    seen: &mut BTreeSet<String>,
+    span: Span,
+) -> Ident {
+    let prefix = &MacroDefaults::get().naming.field_storage_prefix;
+    let snake = to_snake_case(raw_field);
+    let base = if snake.is_empty() { String::from("field") } else { snake };
+    if seen.insert(base.clone()) {
+        return format_ident!("{prefix}{base}", span = span);
+    }
+    let mut suffix = 2_usize;
+    loop {
+        let candidate = format!("{base}_{suffix}");
+        if seen.insert(candidate.clone()) {
+            return format_ident!("{prefix}{candidate}", span = span);
+        }
+        suffix += 1;
+    }
 }
 
 pub(crate) fn resolve_requirement(

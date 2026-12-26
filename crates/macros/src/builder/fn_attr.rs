@@ -1,7 +1,5 @@
 //! Function and inherent `impl` expansion for `#[bok::builder]`.
 
-use std::collections::BTreeSet;
-
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::punctuated::Punctuated;
@@ -21,8 +19,8 @@ use super::rewrite::{
     self_type_ident,
 };
 use super::spec::{
-    BuilderFieldSpec, BuilderSpec, BuilderTarget, FreeFnTarget, ImplMethodTarget, ReceiverSpec,
-    build_param_spec, resolve_crate_path,
+    BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
+    ImplMethodTarget, ReceiverSpec, build_param_spec, resolve_crate_path,
 };
 use crate::attr::{DeriveTarget, FieldOptions, StructOptions, raw_stem};
 use crate::case::{to_pascal_case, to_snake_case};
@@ -416,7 +414,7 @@ fn collect_fn_params(
     default_vis: &Visibility,
     elider: &mut LifetimeElider,
 ) -> Result<(Vec<BuilderFieldSpec>, Vec<bool>)> {
-    let mut seen_slots = BTreeSet::new();
+    let mut names = BuilderNameTracker::default();
     let mut fields = Vec::new();
     let mut param_muts = Vec::new();
 
@@ -451,7 +449,7 @@ fn collect_fn_params(
             opts,
             &field_opts,
             default_vis,
-            &mut seen_slots,
+            &mut names,
         )?;
         fields.push(spec);
         param_muts.push(mutability.is_some());
