@@ -72,16 +72,21 @@ impl<'__bok_0, 'a, __BokState: f_builder::State> ::core::fmt::Debug
 for FBuilder<'__bok_0, 'a, __BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(FBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(a),
-                &::bok::state::SlotDebug::<
-                    __BokState::A,
-                    std::borrow::Cow<'__bok_0, str>,
-                >::new(&self.a),
+                |f| {
+                    <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
+                        std::borrow::Cow<'__bok_0, str>,
+                    >(&self.a, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(b),
-                &::bok::state::SlotDebug::<__BokState::B, &'a [u8]>::new(&self.b),
+                |f| {
+                    <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'a [u8],
+                    >(&self.b, f)
+                },
             )
             .finish()
     }

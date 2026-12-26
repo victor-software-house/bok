@@ -1,52 +1,71 @@
-//! Rust struct and enum helpers between `bon` and Lombok.
+//! Rust struct and enum ergonomics between `bon` and Lombok.
 //!
-//! `bok` pairs typestate builders with functional `with_*` updates, getters,
-//! and enum string codecs under one `#[bok(...)]` attribute.
+//! `bok` combines compile-time typestate builders ([`Builder`], [`builder`]),
+//! functional `with_*` updates ([`With`]), borrowed readers ([`Getters`]),
+//! `#![no_std]` unit-enum codecs ([`EnumStr`]), and compile-time declarative
+//! defaults ([`Defaults`]) behind one shared `#[bok(...)]` attribute.
 //!
-//! # Quick example
+//! ## Quick start
 //!
 //! ```
-//! # #[cfg(all(feature = "with", feature = "std"))]
-//! # fn main() {
+//! # #[cfg(all(feature = "builder", feature = "with", feature = "getters", feature = "std"))]
+//! # {
 //! use core::time::Duration;
+//! use bok::{Builder, Getters, With};
 //!
-//! #[derive(Clone, Debug, Default, PartialEq, Eq, bok::With)]
+//! #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
 //! pub struct HttpConfig {
 //!     pub timeout: Duration,
 //!     pub allow_private_hosts: bool,
 //!     pub user_agent: Option<String>,
 //! }
 //!
-//! #[derive(Clone, Debug, Default, PartialEq, Eq, bok::With)]
-//! pub struct Config {
-//!     #[bok(nested)]
+//! #[derive(Clone, Debug, PartialEq, Eq, Builder, Getters)]
+//! pub struct AppConfig {
+//!     pub host: String,
+//!     #[bok(nested, default)]
 //!     pub http: HttpConfig,
 //! }
 //!
-//! let cfg = Config::default().with_http(|http| {
-//!     http.with_timeout(Duration::from_secs(5))
-//!         .with_allow_private_hosts()
-//!         .with_user_agent("bok/0.1")
-//! });
+//! let cfg = AppConfig::builder()
+//!     .host("api.example.com")
+//!     .http(|http| {
+//!         http.with_timeout(Duration::from_secs(5))
+//!             .with_allow_private_hosts()
+//!             .with_user_agent("bok/0.1")
+//!     })
+//!     .build();
 //!
-//! assert!(cfg.http.allow_private_hosts);
-//! assert_eq!(cfg.http.user_agent.as_deref(), Some("bok/0.1"));
+//! assert_eq!(cfg.host(), "api.example.com");
+//! assert!(cfg.http().allow_private_hosts());
+//! assert_eq!(cfg.http().user_agent(), Some("bok/0.1"));
 //! # }
-//! # #[cfg(not(all(feature = "with", feature = "std")))]
-//! # fn main() {}
 //! ```
 //!
-//! # Features
+//! ## Modules
 //!
-//! - `builder`: typestate struct and function builders with `to_builder`.
-//! - `with`: consuming `with_*` updates, nested transforms, and flag toggles.
-//! - `getters`: readers (`foo()`, `foo_mut()`) with no `get_` prefix.
-//! - `enum-str`: `const fn as_str`, `Display`, and `FromStr` for unit enums.
-//! - `defaults-toml`: compile-time TOML defaults via `#[derive(Defaults)]`.
-//! - `defaults-yaml`: compile-time YAML defaults via `#[derive(Defaults)]`.
+//! - [`state`]: zero-overhead typestate markers and slot storage used by
+//!   [`Builder`] and [`builder`].
+//! - [`enum_str`]: structured `#![no_std]` [`ParseEnumError`] and deferred
+//!   [`ParseEnumFormatter`] types used by [`EnumStr`].
+//!
+//! ## Cargo features
+//!
+//! Every feature is additive. Compiling with `--no-default-features` stays
+//! `#![no_std]` with zero dependencies.
+//!
+//! - `builder` *(default)*: [`Builder`] derive, `.to_builder()`, and
+//!   [`builder`] attribute for functions and inherent `impl` blocks.
+//! - `with` *(default)*: [`With`] derive for consuming `with_*` updates, nested
+//!   transforms, and flag toggles.
+//! - `getters` *(default)*: [`Getters`] derive for `foo()` and `foo_mut()`
+//!   readers with no `get_` prefix.
+//! - `enum-str` *(default)*: [`EnumStr`] derive and [`ParseEnumError`].
+//! - `defaults-toml`: [`Defaults`] derive for compile-time TOML files.
+//! - `defaults-yaml`: [`Defaults`] derive for compile-time YAML files.
 //! - `defaults`: enables both `defaults-toml` and `defaults-yaml`.
-//! - `alloc`: heap helpers in `no_std` builds.
-//! - `std`: standard library support (on by default).
+//! - `alloc`: heap helpers in `#![no_std]` builds.
+//! - `std` *(default)*: standard library support.
 
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]

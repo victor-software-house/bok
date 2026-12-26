@@ -183,6 +183,10 @@ suboptimal_flops = "deny"
 # control; cargo-deny fails on them (`bans.multiple-versions`).
 multiple_crate_versions = "allow"
 
+# Keep dev debug info to line tables for faster rebuilds while preserving stack traces.
+[profile.dev]
+debug = "line-tables-only"
+
 # Compile insta and its diff engine with optimizations in debug tests so
 # snapshot diffs stay fast. Cargo ignores dependency profiles for consumers.
 [profile.dev.package.insta]

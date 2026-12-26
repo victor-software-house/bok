@@ -89,12 +89,13 @@ where
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ClientPairBuilder))
             .field("self", &"<receiver>")
-            .field(
+            .field_with(
                 ::core::stringify!(other),
-                &::bok::state::SlotDebug::<
-                    __BokState::Other,
-                    Option<(Client, &'__bok_0 [Client])>,
-                >::new(&self.other),
+                |f| {
+                    <__BokState::Other as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<(Client, &'__bok_0 [Client])>,
+                    >(&self.other, f)
+                },
             )
             .finish()
     }

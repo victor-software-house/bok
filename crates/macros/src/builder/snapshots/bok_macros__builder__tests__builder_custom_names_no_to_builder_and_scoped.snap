@@ -69,13 +69,21 @@ pub(crate) struct CustomMaker<__BokState: custom_state::State = custom_state::Em
 impl<__BokState: custom_state::State> ::core::fmt::Debug for CustomMaker<__BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(CustomMaker))
-            .field(
+            .field_with(
                 ::core::stringify!(r#type),
-                &my_bok::state::SlotDebug::<__BokState::Type, String>::new(&self.r#type),
+                |f| {
+                    <__BokState::Type as my_bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.r#type, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(port),
-                &my_bok::state::SlotDebug::<__BokState::Port, u16>::new(&self.port),
+                |f| {
+                    <__BokState::Port as my_bok::state::FieldSlot>::fmt_slot::<
+                        u16,
+                    >(&self.port, f)
+                },
             )
             .finish()
     }

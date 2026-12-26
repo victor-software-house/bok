@@ -163,38 +163,53 @@ impl<'__bok_0, __BokState: connect_builder::State> ::core::fmt::Debug
 for ConnectBuilder<'__bok_0, __BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ConnectBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(host),
-                &::bok::state::SlotDebug::<__BokState::Host, String>::new(&self.host),
+                |f| {
+                    <__BokState::Host as ::bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.host, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(port),
-                &::bok::state::SlotDebug::<__BokState::Port, u16>::new(&self.port),
+                |f| {
+                    <__BokState::Port as ::bok::state::FieldSlot>::fmt_slot::<
+                        u16,
+                    >(&self.port, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(allow_insecure),
-                &::bok::state::SlotDebug::<
-                    __BokState::AllowInsecure,
-                    bool,
-                >::new(&self.allow_insecure),
+                |f| {
+                    <__BokState::AllowInsecure as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.allow_insecure, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(prefix),
-                &::bok::state::SlotDebug::<
-                    __BokState::Prefix,
-                    &'__bok_0 str,
-                >::new(&self.prefix),
+                |f| {
+                    <__BokState::Prefix as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'__bok_0 str,
+                    >(&self.prefix, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(retries),
-                &::bok::state::SlotDebug::<__BokState::Retries, u8>::new(&self.retries),
+                |f| {
+                    <__BokState::Retries as ::bok::state::FieldSlot>::fmt_slot::<
+                        u8,
+                    >(&self.retries, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(tag),
-                &::bok::state::SlotDebug::<
-                    __BokState::Tag,
-                    Option<String>,
-                >::new(&self.tag),
+                |f| {
+                    <__BokState::Tag as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<String>,
+                    >(&self.tag, f)
+                },
             )
             .finish()
     }

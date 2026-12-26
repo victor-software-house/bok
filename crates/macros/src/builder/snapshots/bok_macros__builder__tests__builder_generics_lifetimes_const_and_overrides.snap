@@ -212,39 +212,61 @@ where
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(FrameBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(label),
-                &::bok::state::SlotDebug::<__BokState::Label, &'a str>::new(&self.label),
+                |f| {
+                    <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'a str,
+                    >(&self.label, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(tag),
-                &::bok::state::SlotDebug::<__BokState::Tag, String>::new(&self.tag),
+                |f| {
+                    <__BokState::Tag as ::bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.tag, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(active),
-                &::bok::state::SlotDebug::<__BokState::Active, bool>::new(&self.active),
+                |f| {
+                    <__BokState::Active as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.active, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(range),
-                &::bok::state::SlotDebug::<
-                    __BokState::Range,
-                    (u16, u16),
-                >::new(&self.range),
+                |f| {
+                    <__BokState::Range as ::bok::state::FieldSlot>::fmt_slot::<
+                        (u16, u16),
+                    >(&self.range, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(items),
-                &::bok::state::SlotDebug::<__BokState::Items, Vec<T>>::new(&self.items),
+                |f| {
+                    <__BokState::Items as ::bok::state::FieldSlot>::fmt_slot::<
+                        Vec<T>,
+                    >(&self.items, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(extra),
-                &::bok::state::SlotDebug::<
-                    __BokState::Extra,
-                    Option<Extra>,
-                >::new(&self.extra),
+                |f| {
+                    <__BokState::Extra as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<Extra>,
+                    >(&self.extra, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(fixed),
-                &::bok::state::SlotDebug::<__BokState::Fixed, [u8; N]>::new(&self.fixed),
+                |f| {
+                    <__BokState::Fixed as ::bok::state::FieldSlot>::fmt_slot::<
+                        [u8; N],
+                    >(&self.fixed, f)
+                },
             )
             .finish()
     }

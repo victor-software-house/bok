@@ -201,8 +201,7 @@ pub(crate) fn first_doc_line(attrs: &[Attribute]) -> Option<String> {
     feature = "defaults-yaml"
 ))]
 pub(crate) fn raw_stem(ident: &Ident) -> String {
-    let text = ident.to_string();
-    text.strip_prefix("r#").unwrap_or(&text).to_owned()
+    ident.to_string().trim_prefix("r#").to_owned()
 }
 
 /// Builds a safe method ident from `prefix` and `stem`, rejecting reserved

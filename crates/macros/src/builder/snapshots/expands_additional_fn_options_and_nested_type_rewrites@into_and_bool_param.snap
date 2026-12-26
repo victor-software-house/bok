@@ -69,13 +69,21 @@ pub(crate) struct FBuilder<__BokState: f_builder::State = f_builder::Empty> {
 impl<__BokState: f_builder::State> ::core::fmt::Debug for FBuilder<__BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(FBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(a),
-                &::bok::state::SlotDebug::<__BokState::A, u32>::new(&self.a),
+                |f| {
+                    <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
+                        u32,
+                    >(&self.a, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(b),
-                &::bok::state::SlotDebug::<__BokState::B, bool>::new(&self.b),
+                |f| {
+                    <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.b, f)
+                },
             )
             .finish()
     }
