@@ -13,6 +13,7 @@ pub(crate) enum FieldShape<'a> {
     CopyPrim,
     OwnedString,
     OwnedPath,
+    /// Shared reference (`&T`) only; `&mut T` is classified as [`Self::Other`].
     Reference,
     #[cfg(feature = "getters")]
     Vec(&'a Type),
@@ -23,12 +24,12 @@ pub(crate) enum FieldShape<'a> {
 /// Recognized collection shapes for `#[bok(iter)]` and `#[bok(iter_into)]`.
 #[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
-pub(crate) enum CollectionShape<'a> {
+pub(crate) enum CollectionShape {
     /// Single-element container such as `Vec<T>`, `BTreeSet<T>`, or
     /// `HashSet<T>`.
-    Sequence(&'a Type),
+    Sequence(Box<Type>),
     /// Key-value map such as `BTreeMap<K, V>` or `HashMap<K, V>`.
-    Map { key: &'a Type, val: &'a Type },
+    Map { key: Box<Type>, val: Box<Type> },
 }
 
 /// Classifies `ty` into a single [`FieldShape`] using
@@ -90,7 +91,7 @@ pub(crate) fn is_default_into(ty: &Type) -> bool {
 /// Extracts the element or key-value types for collections listed in
 /// `defaults.toml`.
 #[cfg(any(feature = "with", feature = "builder"))]
-pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape<'_>> {
+pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();
     let arity = MacroDefaults::get().container_arity(&name)?;
@@ -107,10 +108,12 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape<'_>> {
         | _ => None,
     });
     match arity {
-        ContainerArity::Sequence => Some(CollectionShape::Sequence(types.next()?)),
+        ContainerArity::Sequence => {
+            Some(CollectionShape::Sequence(Box::new(types.next()?.clone())))
+        }
         ContainerArity::Map => Some(CollectionShape::Map {
-            key: types.next()?,
-            val: types.next()?,
+            key: Box::new(types.next()?.clone()),
+            val: Box::new(types.next()?.clone()),
         }),
     }
 }

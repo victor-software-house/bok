@@ -66,6 +66,8 @@ pub(crate) struct OptionTables {
     pub(crate) enum_opts: Vec<String>,
     #[cfg(feature = "enum-str")]
     pub(crate) variant_opts: Vec<String>,
+    #[cfg(feature = "builder")]
+    pub(crate) fn_builder_opts: Vec<String>,
     #[cfg(feature = "enum-str")]
     pub(crate) case_styles: Vec<String>,
 }
@@ -88,6 +90,8 @@ pub(crate) struct NamingDefaults {
     #[cfg(feature = "getters")]
     pub(crate) getters_prefix: String,
     #[cfg(feature = "builder")]
+    pub(crate) builder_prefix: String,
+    #[cfg(feature = "builder")]
     pub(crate) builder_suffix: String,
     #[cfg(feature = "builder")]
     pub(crate) state_mod_suffix: String,
@@ -95,6 +99,8 @@ pub(crate) struct NamingDefaults {
     pub(crate) start_fn: String,
     #[cfg(feature = "builder")]
     pub(crate) finish_fn: String,
+    #[cfg(feature = "builder")]
+    pub(crate) fn_finish_fn: String,
     #[cfg(feature = "builder")]
     pub(crate) to_builder_fn: String,
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -174,6 +180,8 @@ impl MacroDefaults {
             #[cfg(feature = "getters")]
             getters_prefix: string_entry(&doc, "naming", "getters_prefix"),
             #[cfg(feature = "builder")]
+            builder_prefix: string_entry(&doc, "naming", "builder_prefix"),
+            #[cfg(feature = "builder")]
             builder_suffix: string_entry(&doc, "naming", "builder_suffix"),
             #[cfg(feature = "builder")]
             state_mod_suffix: string_entry(&doc, "naming", "state_mod_suffix"),
@@ -181,6 +189,8 @@ impl MacroDefaults {
             start_fn: string_entry(&doc, "naming", "start_fn"),
             #[cfg(feature = "builder")]
             finish_fn: string_entry(&doc, "naming", "finish_fn"),
+            #[cfg(feature = "builder")]
+            fn_finish_fn: string_entry(&doc, "naming", "fn_finish_fn"),
             #[cfg(feature = "builder")]
             to_builder_fn: string_entry(&doc, "naming", "to_builder_fn"),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -210,6 +220,8 @@ impl MacroDefaults {
             enum_opts: string_list(&doc, "options", "enum"),
             #[cfg(feature = "enum-str")]
             variant_opts: string_list(&doc, "options", "variant"),
+            #[cfg(feature = "builder")]
+            fn_builder_opts: string_list(&doc, "options", "fn_builder"),
             #[cfg(feature = "enum-str")]
             case_styles: string_list(&doc, "options", "case_styles"),
         };

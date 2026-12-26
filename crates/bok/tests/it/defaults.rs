@@ -170,4 +170,36 @@ mod yaml_defaults {
         assert_eq!(RuntimeNamedDefault::preset().host, "yaml.example.com");
         assert_eq!(RuntimeNamedDefault::preset().port, 9090);
     }
+
+    #[cfg(feature = "getters")]
+    #[test]
+    fn omits_unrequested_defaults_method_to_avoid_field_and_method_collisions() {
+        use bok::Getters;
+
+        #[derive(Clone, Debug, PartialEq, Eq, Defaults, Getters)]
+        #[bok(file = "tests/fixtures/defaults.yaml", section = "http", allow_unknown)]
+        struct WithDefaultsField {
+            #[bok(key = "host")]
+            defaults: String,
+        }
+
+        #[derive(Clone, Debug, PartialEq, Eq, Defaults)]
+        #[bok(file = "tests/fixtures/defaults.yaml", section = "http", allow_unknown)]
+        struct WithCustomDefaultsMethod {
+            host: String,
+        }
+
+        impl WithCustomDefaultsMethod {
+            fn defaults() -> Self {
+                Self {
+                    host: String::from("custom"),
+                }
+            }
+        }
+
+        let field_cfg = WithDefaultsField::default();
+        assert_eq!(field_cfg.defaults(), "yaml.example.com");
+        assert_eq!(WithCustomDefaultsMethod::default().host, "yaml.example.com");
+        assert_eq!(WithCustomDefaultsMethod::defaults().host, "custom");
+    }
 }

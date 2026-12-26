@@ -221,3 +221,35 @@ fn composes_defaults_with_getters_and_builder_on_one_struct() {
     assert!(rebuilt.enabled());
     assert_eq!(rebuilt.optional_tag(), Some("canary"));
 }
+
+#[test]
+fn handles_generic_param_s_state_field_and_custom_prefix() {
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    #[bok(builder(prefix = "set_"))]
+    struct Cache<S> {
+        store: S,
+        #[bok(rename = "state")]
+        _state: u8,
+    }
+
+    let cache = Cache::builder().set_store("mem").set_state(7).build();
+    let Cache {
+        store,
+        _state: initial_state,
+    } = cache;
+    assert_eq!(store, "mem");
+    assert_eq!(initial_state, 7);
+
+    let updated = Cache {
+        store: "mem",
+        _state: 7,
+    }
+    .to_builder()
+    .set_state(9)
+    .build();
+    let Cache {
+        store: _,
+        _state: next_state,
+    } = updated;
+    assert_eq!(next_state, 9);
+}

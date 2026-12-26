@@ -16,14 +16,15 @@ use crate::setter::{
 
 /// Emits the setter `impl` block for one builder field.
 pub(crate) fn emit_field_setter_block(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
 ) -> Result<TokenStream> {
-    let split = SplitGenerics::from_generics(spec.generics);
+    let split = SplitGenerics::from_generics(&spec.generics);
     let state_mod = &spec.state_mod;
     let state_bound = quote! { #state_mod::State };
     let impl_header = split.impl_header(&state_bound);
-    let cur_state = quote! { S };
+    let st = split.state_ident();
+    let cur_state = quote! { #st };
     let builder_args = split.builder_args(&cur_state);
     let builder_name = &spec.builder_name;
     let crate_path = &spec.crate_path;
@@ -35,7 +36,7 @@ pub(crate) fn emit_field_setter_block(
     });
     if !field.overwritable {
         where_clause.predicates.push(parse_quote! {
-            S::#slot: #crate_path::state::CanAssign
+            #st::#slot: #crate_path::state::CanAssign
         });
     }
     let where_tokens = if where_clause.predicates.is_empty() {
@@ -45,16 +46,16 @@ pub(crate) fn emit_field_setter_block(
     };
 
     let next_ident = &field.setter_state_ident;
-    let next_state = quote! { #state_mod::#next_ident<S> };
+    let next_state = quote! { #state_mod::#next_ident<#st> };
     let next_args = split.builder_args(&next_state);
     let return_ty = quote! { #builder_name #next_args };
 
     let methods = match &field.setter {
         SetterStrategy::Skip => TokenStream::new(),
         SetterStrategy::Flag => emit_flag_setters(spec, field, &return_ty)?,
-        SetterStrategy::Nested(ty) => emit_nested_setter(spec, field, ty, &return_ty)?,
+        SetterStrategy::Nested(ty) => emit_nested_setter(spec, field, ty, st, &return_ty)?,
         SetterStrategy::NestedOption(inner) => {
-            emit_nested_option_setters(spec, field, inner, &return_ty)?
+            emit_nested_option_setters(spec, field, inner, st, &return_ty)?
         }
         SetterStrategy::Iter { mode, shape } => {
             emit_iter_setter(spec, field, *mode, shape, &return_ty)?
@@ -78,13 +79,16 @@ pub(crate) fn emit_field_setter_block(
 }
 
 fn build_struct_transition(
-    spec: &BuilderSpec<'_>,
+    spec: &BuilderSpec,
     target: &Ident,
     assigned_expr: &TokenStream,
 ) -> TokenStream {
     let builder_name = &spec.builder_name;
+    let receiver_init = spec
+        .receiver()
+        .map(|_| quote! { __bok_receiver: self.__bok_receiver, });
     let inits = spec.fields.iter().map(|other| {
-        let ident = other.ident;
+        let ident = &other.ident;
         if ident == target {
             quote! { #ident: #assigned_expr }
         } else {
@@ -93,24 +97,25 @@ fn build_struct_transition(
     });
     quote! {
         #builder_name {
+            #receiver_init
             #(#inits,)*
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
 
 fn emit_flag_setters(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let enable_name = prefixed_ident("", &field.stem, field.ident.span())?;
+    let enable_name = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let disable_name = format_ident!("without_{}", field.stem, span = field.ident.span());
     let enable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `true`");
     let disable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `false`");
-    let set_true = build_struct_transition(spec, field.ident, &quote! { true });
-    let set_false = build_struct_transition(spec, field.ident, &quote! { false });
+    let set_true = build_struct_transition(spec, &field.ident, &quote! { true });
+    let set_false = build_struct_transition(spec, &field.ident, &quote! { false });
 
     Ok(quote! {
         #(#[doc = #enable_docs])*
@@ -128,24 +133,25 @@ fn emit_flag_setters(
 }
 
 fn emit_nested_setter(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     ty: &Type,
+    st: &Ident,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(
         &field.stem,
         field.doc_hint.as_deref(),
         "Configures",
         "via a closure",
     );
-    let ident = field.ident;
+    let ident = &field.ident;
     let slot = &field.slot_ident;
     let crate_path = &spec.crate_path;
     let expr = quote! {
-        f(<S::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).unwrap_or_default())
+        f(<#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).unwrap_or_default())
     };
     let body = build_struct_transition(spec, ident, &expr);
 
@@ -162,13 +168,14 @@ fn emit_nested_setter(
 }
 
 fn emit_nested_option_setters(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     inner: &Type,
+    st: &Ident,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!("without_{}", field.stem, span = field.ident.span());
     let docs = field_docs(
         &field.stem,
@@ -182,12 +189,12 @@ fn emit_nested_option_setters(
         "Clears",
         "to `None`",
     );
-    let ident = field.ident;
+    let ident = &field.ident;
     let slot = &field.slot_ident;
     let crate_path = &spec.crate_path;
     let set_expr = quote! {
         ::core::option::Option::Some(f(
-            <S::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident)
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident)
                 .flatten()
                 .unwrap_or_default()
         ))
@@ -214,14 +221,14 @@ fn emit_nested_option_setters(
 }
 
 fn emit_iter_setter(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     mode: IterMode,
-    shape: &CollectionShape<'_>,
+    shape: &CollectionShape,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(
         &field.stem,
         field.doc_hint.as_deref(),
@@ -229,7 +236,7 @@ fn emit_iter_setter(
         "from an iterator",
     );
     let (param_ty, collect_expr) = iter_param_and_collect(mode, shape);
-    let body = build_struct_transition(spec, field.ident, &collect_expr);
+    let body = build_struct_transition(spec, &field.ident, &collect_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -241,13 +248,13 @@ fn emit_iter_setter(
 }
 
 fn emit_custom_with_setter(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     closure: &ExprClosure,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(
         &field.stem,
         field.doc_hint.as_deref(),
@@ -255,7 +262,7 @@ fn emit_custom_with_setter(
         "using its custom conversion",
     );
     let (params, assign_expr) = custom_with_params_and_expr(closure)?;
-    let body = build_struct_transition(spec, field.ident, &assign_expr);
+    let body = build_struct_transition(spec, &field.ident, &assign_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -267,14 +274,14 @@ fn emit_custom_with_setter(
 }
 
 fn emit_optional_setters(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     inner: &Type,
     conversion: Conversion,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let set_method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let set_method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!("without_{}", field.stem, span = field.ident.span());
     let maybe_method = format_ident!("maybe_{}", field.stem, span = field.ident.span());
     let set_docs = field_docs(
@@ -297,10 +304,10 @@ fn emit_optional_setters(
     );
     let (param_ty, set_expr, maybe_param_ty, maybe_expr) =
         option_params_and_exprs(inner, conversion);
-    let set_body = build_struct_transition(spec, field.ident, &set_expr);
+    let set_body = build_struct_transition(spec, &field.ident, &set_expr);
     let clear_body =
-        build_struct_transition(spec, field.ident, &quote! { ::core::option::Option::None });
-    let maybe_body = build_struct_transition(spec, field.ident, &maybe_expr);
+        build_struct_transition(spec, &field.ident, &quote! { ::core::option::Option::None });
+    let maybe_body = build_struct_transition(spec, &field.ident, &maybe_expr);
 
     Ok(quote! {
         #(#[doc = #set_docs])*
@@ -324,17 +331,17 @@ fn emit_optional_setters(
 }
 
 fn emit_direct_setter(
-    spec: &BuilderSpec<'_>,
-    field: &BuilderFieldSpec<'_>,
+    spec: &BuilderSpec,
+    field: &BuilderFieldSpec,
     ty: &Type,
     conversion: Conversion,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
-    let method = prefixed_ident("", &field.stem, field.ident.span())?;
+    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "");
     let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);
-    let body = build_struct_transition(spec, field.ident, &value_expr);
+    let body = build_struct_transition(spec, &field.ident, &value_expr);
 
     Ok(quote! {
         #(#[doc = #docs])*

@@ -212,7 +212,7 @@ pub struct ClientConfigBuilder<
     tls: <S::Tls as ::bok::state::FieldSlot>::Storage<TlsConfig>,
     headers: <S::Headers as ::bok::state::FieldSlot>::Storage<BTreeMap<String, String>>,
     internal_id: <S::InternalId as ::bok::state::FieldSlot>::Storage<usize>,
-    _state: ::core::marker::PhantomData<fn() -> S>,
+    __bok_state: ::core::marker::PhantomData<fn() -> S>,
 }
 impl<S: client_config_builder::State> ::core::fmt::Debug for ClientConfigBuilder<S> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
@@ -261,38 +261,6 @@ impl<S: client_config_builder::State> ::core::fmt::Debug for ClientConfigBuilder
             .finish()
     }
 }
-impl ClientConfig {
-    /// Starts a new [`ClientConfigBuilder`] for [`ClientConfig`].
-    #[must_use]
-    pub fn builder() -> ClientConfigBuilder<client_config_builder::Empty> {
-        ClientConfigBuilder {
-            host: (),
-            port: (),
-            allow_private_hosts: (),
-            user_agent: (),
-            retries: (),
-            tls: (),
-            headers: (),
-            internal_id: (),
-            _state: ::core::marker::PhantomData,
-        }
-    }
-    /// Converts `self` into a pre-populated [`ClientConfigBuilder`].
-    #[must_use]
-    pub fn to_builder(self) -> ClientConfigBuilder<client_config_builder::AllSet> {
-        ClientConfigBuilder {
-            host: self.host,
-            port: self.port,
-            allow_private_hosts: self.allow_private_hosts,
-            user_agent: self.user_agent,
-            retries: self.retries,
-            tls: self.tls,
-            headers: self.headers,
-            internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
-        }
-    }
-}
 impl<S: client_config_builder::State> ClientConfigBuilder<S>
 where
     S::Host: ::bok::state::CanAssign,
@@ -314,7 +282,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -337,7 +305,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -359,7 +327,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Sets `allow_private_hosts` to `false`.
@@ -376,7 +344,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -399,7 +367,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Clears `user_agent` to `None`.
@@ -416,7 +384,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Sets `user_agent` from an `Option`.
@@ -434,7 +402,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -457,7 +425,7 @@ where
             tls: self.tls,
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -486,7 +454,7 @@ where
             ),
             headers: self.headers,
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -522,7 +490,7 @@ where
                 ),
             ),
             internal_id: self.internal_id,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -551,6 +519,38 @@ impl<S: client_config_builder::IsComplete> ClientConfigBuilder<S> {
                     self.internal_id,
                 )
                 .unwrap_or_default(),
+        }
+    }
+}
+impl ClientConfig {
+    /// Starts a new [`ClientConfigBuilder`] for [`ClientConfig`].
+    #[must_use]
+    pub fn builder() -> ClientConfigBuilder<client_config_builder::Empty> {
+        ClientConfigBuilder {
+            host: (),
+            port: (),
+            allow_private_hosts: (),
+            user_agent: (),
+            retries: (),
+            tls: (),
+            headers: (),
+            internal_id: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`ClientConfigBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> ClientConfigBuilder<client_config_builder::AllSet> {
+        ClientConfigBuilder {
+            host: self.host,
+            port: self.port,
+            allow_private_hosts: self.allow_private_hosts,
+            user_agent: self.user_agent,
+            retries: self.retries,
+            tls: self.tls,
+            headers: self.headers,
+            internal_id: self.internal_id,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }

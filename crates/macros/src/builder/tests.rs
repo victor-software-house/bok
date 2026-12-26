@@ -171,6 +171,10 @@ fn computes_exact_child_visibility(
     "pub struct Bad { #[bok(defaltx)] pub count: u32 }",
     "unknown `#[bok(defaltx)]` option on field; did you mean `default`?"
 )]
+#[case::reserved_bok_state_field(
+    "pub struct Bad { pub __bok_state: u8 }",
+    "field name `__bok_state` is reserved by `bok` builders"
+)]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
     assert_eq!(expand_error(source), expected);
 }

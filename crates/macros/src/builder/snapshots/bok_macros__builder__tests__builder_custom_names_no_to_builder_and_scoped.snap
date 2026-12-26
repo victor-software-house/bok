@@ -64,7 +64,7 @@ pub(crate) mod custom_state {
 pub(crate) struct CustomMaker<S: custom_state::State = custom_state::Empty> {
     r#type: <S::Type as my_bok::state::FieldSlot>::Storage<String>,
     port: <S::Port as my_bok::state::FieldSlot>::Storage<u16>,
-    _state: ::core::marker::PhantomData<fn() -> S>,
+    __bok_state: ::core::marker::PhantomData<fn() -> S>,
 }
 impl<S: custom_state::State> ::core::fmt::Debug for CustomMaker<S> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
@@ -80,17 +80,6 @@ impl<S: custom_state::State> ::core::fmt::Debug for CustomMaker<S> {
             .finish()
     }
 }
-impl Service {
-    /// Starts a new [`CustomMaker`] for [`Service`].
-    #[must_use]
-    pub(crate) fn start() -> CustomMaker<custom_state::Empty> {
-        CustomMaker {
-            r#type: (),
-            port: (),
-            _state: ::core::marker::PhantomData,
-        }
-    }
-}
 impl<S: custom_state::State> CustomMaker<S>
 where
     S::Type: my_bok::state::CanAssign,
@@ -104,7 +93,7 @@ where
         CustomMaker {
             r#type: ::core::convert::Into::into(value),
             port: self.port,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -115,7 +104,7 @@ impl<S: custom_state::State> CustomMaker<S> {
         CustomMaker {
             r#type: self.r#type,
             port: value,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -126,6 +115,17 @@ impl<S: custom_state::IsComplete> CustomMaker<S> {
         Service {
             r#type: <S::Type as my_bok::state::AssignedSlot>::into_value(self.r#type),
             port: <S::Port as my_bok::state::AssignedSlot>::into_value(self.port),
+        }
+    }
+}
+impl Service {
+    /// Starts a new [`CustomMaker`] for [`Service`].
+    #[must_use]
+    pub(crate) fn start() -> CustomMaker<custom_state::Empty> {
+        CustomMaker {
+            r#type: (),
+            port: (),
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }

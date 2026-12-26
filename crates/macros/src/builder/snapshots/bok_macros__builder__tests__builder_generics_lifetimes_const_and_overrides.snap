@@ -198,7 +198,7 @@ where
     items: <S::Items as ::bok::state::FieldSlot>::Storage<Vec<T>>,
     extra: <S::Extra as ::bok::state::FieldSlot>::Storage<Option<Extra>>,
     fixed: <S::Fixed as ::bok::state::FieldSlot>::Storage<[u8; N]>,
-    _state: ::core::marker::PhantomData<fn() -> S>,
+    __bok_state: ::core::marker::PhantomData<fn() -> S>,
 }
 impl<'a, T: Clone, S: frame_builder::State, const N: usize> ::core::fmt::Debug
 for FrameBuilder<'a, T, S, N>
@@ -238,39 +238,6 @@ where
             .finish()
     }
 }
-impl<'a, T: Clone, const N: usize> Frame<'a, T, N>
-where
-    T: Send,
-{
-    /// Starts a new [`FrameBuilder`] for [`Frame`].
-    #[must_use]
-    pub(crate) fn builder() -> FrameBuilder<'a, T, frame_builder::Empty, N> {
-        FrameBuilder {
-            label: (),
-            tag: (),
-            active: (),
-            range: (),
-            items: (),
-            extra: (),
-            fixed: (),
-            _state: ::core::marker::PhantomData,
-        }
-    }
-    /// Converts `self` into a pre-populated [`FrameBuilder`].
-    #[must_use]
-    pub(crate) fn to_builder(self) -> FrameBuilder<'a, T, frame_builder::AllSet, N> {
-        FrameBuilder {
-            label: self.label,
-            tag: self.tag,
-            active: self.active,
-            range: self.range,
-            items: self.items,
-            extra: self.extra,
-            fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
-        }
-    }
-}
 impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
 where
     T: Send,
@@ -289,7 +256,7 @@ where
             items: self.items,
             extra: self.extra,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -311,7 +278,7 @@ where
             items: self.items,
             extra: self.extra,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -333,7 +300,7 @@ where
             items: self.items,
             extra: self.extra,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -356,7 +323,7 @@ where
             items: self.items,
             extra: self.extra,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -380,7 +347,7 @@ where
             ),
             extra: self.extra,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -411,7 +378,7 @@ where
                 ),
             ),
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Clears `extra` to `None`.
@@ -427,7 +394,7 @@ where
             items: self.items,
             extra: ::core::option::Option::None,
             fixed: self.fixed,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -449,7 +416,7 @@ where
             items: self.items,
             extra: self.extra,
             fixed: value,
-            _state: ::core::marker::PhantomData,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }
@@ -475,6 +442,39 @@ where
                 .flatten(),
             fixed: <S::Fixed as ::bok::state::FieldSlot>::into_option(self.fixed)
                 .unwrap_or_default(),
+        }
+    }
+}
+impl<'a, T: Clone, const N: usize> Frame<'a, T, N>
+where
+    T: Send,
+{
+    /// Starts a new [`FrameBuilder`] for [`Frame`].
+    #[must_use]
+    pub(crate) fn builder() -> FrameBuilder<'a, T, frame_builder::Empty, N> {
+        FrameBuilder {
+            label: (),
+            tag: (),
+            active: (),
+            range: (),
+            items: (),
+            extra: (),
+            fixed: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`FrameBuilder`].
+    #[must_use]
+    pub(crate) fn to_builder(self) -> FrameBuilder<'a, T, frame_builder::AllSet, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            __bok_state: ::core::marker::PhantomData,
         }
     }
 }

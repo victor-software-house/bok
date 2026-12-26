@@ -2,11 +2,13 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::Span;
-use quote::format_ident;
+use proc_macro2::{Span, TokenStream};
+use quote::{format_ident, quote};
 use syn::spanned::Spanned;
+use syn::token::Async;
 use syn::{
-    DeriveInput, Error, Expr, Field, Generics, Ident, Path, Result, Type, Visibility, parse_str,
+    Attribute, DeriveInput, Error, Expr, Field, Generics, Ident, Lifetime, Path, Result,
+    ReturnType, Safety, Stmt, Type, Visibility, parse_str,
 };
 
 use crate::attr::{
@@ -17,9 +19,9 @@ use crate::case::{to_pascal_case, to_snake_case};
 use crate::defaults::MacroDefaults;
 use crate::setter::{SetterStrategy, resolve_setter_strategy};
 
-/// Rule used for one field when `build()` runs.
+/// Rule used for one field when finalizing the builder.
 pub(crate) enum FieldRequirement {
-    /// Must be set before `build()`.
+    /// Must be set before finishing.
     Required,
     /// `Option<T>` defaults to `None`.
     OptionNone,
@@ -31,21 +33,91 @@ pub(crate) enum FieldRequirement {
     DefaultExpr(Box<Expr>),
 }
 
-/// Plan for one field on a builder.
-pub(crate) struct BuilderFieldSpec<'a> {
-    pub(crate) ident: &'a Ident,
+/// Receiver captured by an inherent method builder.
+pub(crate) enum ReceiverSpec {
+    Ref { lifetime: Lifetime, self_ty: Type },
+    RefMut { lifetime: Lifetime, self_ty: Type },
+    Owned { self_ty: Type },
+}
+
+impl ReceiverSpec {
+    pub(crate) fn storage_tokens(&self) -> TokenStream {
+        match self {
+            Self::Ref { lifetime, self_ty } => quote! { &#lifetime #self_ty },
+            Self::RefMut { lifetime, self_ty } => quote! { &#lifetime mut #self_ty },
+            Self::Owned { self_ty } => quote! { #self_ty },
+        }
+    }
+
+    pub(crate) fn start_param(&self) -> TokenStream {
+        match self {
+            Self::Ref {
+                lifetime,
+                self_ty: _,
+            } => quote! { &#lifetime self },
+            Self::RefMut {
+                lifetime,
+                self_ty: _,
+            } => quote! { &#lifetime mut self },
+            Self::Owned { self_ty: _ } => quote! { self },
+        }
+    }
+}
+
+/// Metadata for a struct builder target.
+pub(crate) struct StructTarget {
+    pub(crate) target_name: Ident,
+    pub(crate) to_builder_fn: Option<Ident>,
+}
+
+/// Metadata for a free function builder target.
+pub(crate) struct FreeFnTarget {
+    pub(crate) fn_name: Ident,
+    pub(crate) asyncness: Option<Async>,
+    pub(crate) safety: Safety,
+    pub(crate) return_ty: ReturnType,
+    pub(crate) must_use: Option<Attribute>,
+    pub(crate) body_stmts: Vec<Stmt>,
+    pub(crate) param_muts: Vec<bool>,
+    pub(crate) fn_docs: Vec<Attribute>,
+}
+
+/// Metadata for an inherent `impl` method builder target.
+pub(crate) struct ImplMethodTarget {
+    pub(crate) self_ty: Type,
+    pub(crate) method_name: Ident,
+    pub(crate) helper_name: Ident,
+    pub(crate) method_generics: Generics,
+    pub(crate) receiver: Option<ReceiverSpec>,
+    pub(crate) asyncness: Option<Async>,
+    pub(crate) safety: Safety,
+    pub(crate) return_ty: ReturnType,
+    pub(crate) must_use: Option<Attribute>,
+    pub(crate) fn_docs: Vec<Attribute>,
+}
+
+/// Target shape built by a `BuilderSpec`.
+pub(crate) enum BuilderTarget {
+    Struct(StructTarget),
+    FreeFn(Box<FreeFnTarget>),
+    ImplMethod(Box<ImplMethodTarget>),
+}
+
+/// Plan for one field or param on a builder.
+pub(crate) struct BuilderFieldSpec {
+    pub(crate) ident: Ident,
     pub(crate) stem: String,
     pub(crate) slot_ident: Ident,
     pub(crate) setter_state_ident: Ident,
-    pub(crate) ty: &'a Type,
+    pub(crate) ty: Type,
     pub(crate) vis: Visibility,
     pub(crate) doc_hint: Option<String>,
     pub(crate) overwritable: bool,
-    pub(crate) setter: SetterStrategy<'a>,
+    pub(crate) setter: SetterStrategy,
     pub(crate) requirement: FieldRequirement,
 }
 
-impl BuilderFieldSpec<'_> {
+impl BuilderFieldSpec {
     pub(crate) fn is_required(&self) -> bool {
         matches!(self.requirement, FieldRequirement::Required)
     }
@@ -56,21 +128,21 @@ impl BuilderFieldSpec<'_> {
 }
 
 /// Full plan for one builder.
-pub(crate) struct BuilderSpec<'a> {
-    pub(crate) target_name: &'a Ident,
+pub(crate) struct BuilderSpec {
+    pub(crate) target: BuilderTarget,
     pub(crate) builder_name: Ident,
     pub(crate) state_mod: Ident,
     pub(crate) start_fn: Ident,
     pub(crate) finish_fn: Ident,
-    pub(crate) to_builder_fn: Option<Ident>,
+    pub(crate) prefix: String,
     pub(crate) vis: Visibility,
-    pub(crate) generics: &'a Generics,
+    pub(crate) generics: Generics,
     pub(crate) crate_path: Path,
-    pub(crate) fields: Vec<BuilderFieldSpec<'a>>,
+    pub(crate) fields: Vec<BuilderFieldSpec>,
 }
 
-impl<'a> BuilderSpec<'a> {
-    pub(crate) fn from_derive(parsed: &'a DeriveInput) -> Result<Self> {
+impl BuilderSpec {
+    pub(crate) fn from_derive(parsed: &DeriveInput) -> Result<Self> {
         let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Builder)?;
         let raw_fields = named_fields(parsed, "Builder")?;
         let naming = &MacroDefaults::get().naming;
@@ -101,15 +173,11 @@ impl<'a> BuilderSpec<'a> {
                 .clone()
                 .unwrap_or_else(|| Ident::new(&naming.to_builder_fn, span))
         });
-        let crate_path = match struct_opts.crate_path.clone() {
-            Some(path) => path,
-            None => parse_str(&naming.crate_path).map_err(|err| {
-                Error::new(
-                    span,
-                    format!("invalid default crate path in defaults.toml: {err}"),
-                )
-            })?,
-        };
+        let prefix = struct_opts
+            .prefix
+            .resolve(&naming.builder_prefix)
+            .to_owned();
+        let crate_path = resolve_crate_path(struct_opts.crate_path.clone(), span)?;
 
         let mut seen_slots = BTreeSet::new();
         let mut fields = Vec::with_capacity(raw_fields.len());
@@ -119,35 +187,104 @@ impl<'a> BuilderSpec<'a> {
         }
 
         Ok(Self {
-            target_name: &parsed.ident,
+            target: BuilderTarget::Struct(StructTarget {
+                target_name: parsed.ident.clone(),
+                to_builder_fn,
+            }),
             builder_name,
             state_mod,
             start_fn,
             finish_fn,
-            to_builder_fn,
+            prefix,
             vis,
-            generics: &parsed.generics,
+            generics: parsed.generics.clone(),
             crate_path,
             fields,
         })
     }
+
+    pub(crate) fn emits_all_set(&self) -> bool {
+        matches!(
+            &self.target,
+            BuilderTarget::Struct(StructTarget {
+                target_name: _,
+                to_builder_fn: Some(_),
+            })
+        )
+    }
+
+    pub(crate) fn receiver(&self) -> Option<&ReceiverSpec> {
+        match &self.target {
+            BuilderTarget::ImplMethod(method) => method.receiver.as_ref(),
+            BuilderTarget::Struct(_) | BuilderTarget::FreeFn(_) => None,
+        }
+    }
+
+    pub(crate) fn target_label(&self) -> String {
+        match &self.target {
+            BuilderTarget::Struct(target) => format!("[`{}`]", target.target_name),
+            BuilderTarget::FreeFn(target) => format!("`{}`", target.fn_name),
+            BuilderTarget::ImplMethod(target) => format!("`{}`", target.method_name),
+        }
+    }
 }
 
-fn build_field_spec<'a>(
-    field: &'a Field,
+pub(crate) fn resolve_crate_path(override_path: Option<Path>, span: Span) -> Result<Path> {
+    override_path.map_or_else(
+        || {
+            parse_str(&MacroDefaults::get().naming.crate_path).map_err(|err| {
+                Error::new(
+                    span,
+                    format!("invalid default crate path in defaults.toml: {err}"),
+                )
+            })
+        },
+        Ok,
+    )
+}
+
+fn build_field_spec(
+    field: &Field,
     struct_opts: &StructOptions,
     default_vis: &Visibility,
     seen_slots: &mut BTreeSet<String>,
-) -> Result<BuilderFieldSpec<'a>> {
+) -> Result<BuilderFieldSpec> {
     let Some(ident) = field.ident.as_ref() else {
         return Err(Error::new(field.span(), "expected a named struct field"));
     };
     let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)?;
+    build_param_spec(
+        ident.clone(),
+        field.ty.clone(),
+        &field.attrs,
+        struct_opts,
+        &field_opts,
+        default_vis,
+        seen_slots,
+    )
+}
+
+pub(crate) fn build_param_spec(
+    ident: Ident,
+    ty: Type,
+    attrs: &[Attribute],
+    struct_opts: &StructOptions,
+    field_opts: &FieldOptions,
+    default_vis: &Visibility,
+    seen_slots: &mut BTreeSet<String>,
+) -> Result<BuilderFieldSpec> {
+    let raw_name = raw_stem(&ident);
+    if matches!(raw_name.as_str(), "__bok_state" | "__bok_receiver") {
+        return Err(Error::new(
+            ident.span(),
+            format!("field name `{raw_name}` is reserved by `bok` builders"),
+        ));
+    }
     let stem = field_opts
         .rename
         .as_ref()
-        .map_or_else(|| raw_stem(ident), |(name, _)| name.clone());
-    let slot_name = unique_slot_name(&raw_stem(ident), seen_slots, ident.span())?;
+        .map_or_else(|| raw_name.clone(), |(name, _)| name.clone());
+    let slot_name = unique_slot_name(&raw_name, seen_slots, ident.span())?;
     let slot_ident = Ident::new(&slot_name, ident.span());
     let setter_state_ident = format_ident!("Set{slot_name}", span = ident.span());
     let vis = field_opts
@@ -155,7 +292,7 @@ fn build_field_spec<'a>(
         .as_ref()
         .map_or_else(|| default_vis.clone(), |(vis, _)| vis.clone());
     let overwritable = struct_opts.overwritable || field_opts.overwritable.is_some();
-    let setter = resolve_setter_strategy(&field.ty, struct_opts, &field_opts)?;
+    let setter = resolve_setter_strategy(&ty, struct_opts, field_opts)?;
     let requirement = resolve_requirement(&setter, field_opts.default.as_ref());
 
     Ok(BuilderFieldSpec {
@@ -163,9 +300,9 @@ fn build_field_spec<'a>(
         stem,
         slot_ident,
         setter_state_ident,
-        ty: &field.ty,
+        ty,
         vis,
-        doc_hint: first_doc_line(&field.attrs),
+        doc_hint: first_doc_line(attrs),
         overwritable,
         setter,
         requirement,
@@ -194,7 +331,7 @@ pub(crate) fn unique_slot_name(
 }
 
 pub(crate) fn resolve_requirement(
-    setter: &SetterStrategy<'_>,
+    setter: &SetterStrategy,
     default_opt: Option<&(DefaultFallback, Span)>,
 ) -> FieldRequirement {
     match default_opt {

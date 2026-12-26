@@ -103,7 +103,7 @@ pub(crate) enum MutPolicy {
 }
 
 /// Controls the method name prefix.
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 #[derive(Clone, Default, PartialEq, Eq)]
 pub(crate) enum PrefixPolicy {
     /// Use the derive's built-in default prefix.
@@ -115,7 +115,7 @@ pub(crate) enum PrefixPolicy {
     None,
 }
 
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 impl PrefixPolicy {
     pub(crate) fn resolve<'a>(&'a self, default_prefix: &'a str) -> &'a str {
         match self {

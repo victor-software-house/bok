@@ -80,7 +80,7 @@ fn expand_field(
     emit_strategy(&ctx, &strategy)
 }
 
-fn emit_strategy(ctx: &FieldContext<'_>, strategy: &SetterStrategy<'_>) -> Result<TokenStream> {
+fn emit_strategy(ctx: &FieldContext<'_>, strategy: &SetterStrategy) -> Result<TokenStream> {
     match strategy {
         SetterStrategy::Skip => Ok(TokenStream::new()),
         SetterStrategy::Flag => emit_flag(ctx),
@@ -170,7 +170,7 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStrea
 fn emit_iter(
     ctx: &FieldContext<'_>,
     mode: IterMode,
-    shape: &CollectionShape<'_>,
+    shape: &CollectionShape,
 ) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;

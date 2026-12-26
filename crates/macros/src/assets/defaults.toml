@@ -62,10 +62,12 @@ reserved_bare = ["self", "Self", "super", "crate", "_"]
 crate_path = "::bok"
 with_prefix = "with_"
 getters_prefix = ""
+builder_prefix = ""
 builder_suffix = "Builder"
 state_mod_suffix = "_builder"
 start_fn = "builder"
 finish_fn = "build"
+fn_finish_fn = "call"
 to_builder_fn = "to_builder"
 defaults_const = "DEFAULTS"
 defaults_fn = "defaults"
@@ -138,6 +140,21 @@ enum = [
   "crate",
 ]
 variant = ["rename", "alias"]
+fn_builder = [
+  "into",
+  "exact",
+  "flag",
+  "bool_param",
+  "prefix",
+  "no_prefix",
+  "builder_name",
+  "state_mod",
+  "start_fn",
+  "finish_fn",
+  "overwritable",
+  "vis",
+  "crate",
+]
 case_styles = [
   "kebab-case",
   "snake_case",

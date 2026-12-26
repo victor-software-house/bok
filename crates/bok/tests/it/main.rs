@@ -6,6 +6,8 @@ mod builder;
 mod defaults;
 #[cfg(feature = "enum-str")]
 mod enum_str;
+#[cfg(feature = "builder")]
+mod fn_builder;
 #[cfg(feature = "getters")]
 mod getters;
 #[cfg(feature = "with")]

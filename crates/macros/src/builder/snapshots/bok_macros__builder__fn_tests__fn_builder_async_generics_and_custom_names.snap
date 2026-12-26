@@ -1,0 +1,264 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: output
+---
+/// Typestate markers for [`FetchOp`].
+pub mod fetch_state {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `label`.
+        type Label: my_bok::state::FieldSlot;
+        /// Typestate slot for `headers`.
+        type Headers: my_bok::state::FieldSlot;
+        /// Typestate slot for `range`.
+        type Range: my_bok::state::FieldSlot;
+        /// Typestate slot for `fixed`.
+        type Fixed: my_bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Label = my_bok::state::Unset;
+        type Headers = my_bok::state::Unset;
+        type Range = my_bok::state::Unset;
+        type Fixed = my_bok::state::Unset;
+    }
+    /// Transition marking `label` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetLabel<S> {}
+    impl<S: State> State for SetLabel<S> {
+        type Label = my_bok::state::Set<members::Label>;
+        type Headers = S::Headers;
+        type Range = S::Range;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `headers` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetHeaders<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetHeaders<S> {}
+    impl<S: State> State for SetHeaders<S> {
+        type Label = S::Label;
+        type Headers = my_bok::state::Set<members::Headers>;
+        type Range = S::Range;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `range` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetRange<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetRange<S> {}
+    impl<S: State> State for SetRange<S> {
+        type Label = S::Label;
+        type Headers = S::Headers;
+        type Range = my_bok::state::Set<members::Range>;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `fixed` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetFixed<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetFixed<S> {}
+    impl<S: State> State for SetFixed<S> {
+        type Label = S::Label;
+        type Headers = S::Headers;
+        type Range = S::Range;
+        type Fixed = my_bok::state::Set<members::Fixed>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Label: my_bok::state::AssignedSlot,
+            Headers: my_bok::state::AssignedSlot,
+            Range: my_bok::state::AssignedSlot,
+        > {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Label: my_bok::state::AssignedSlot,
+        S::Headers: my_bok::state::AssignedSlot,
+        S::Range: my_bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `label`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Label;
+        /// Field marker for `headers`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Headers;
+        /// Field marker for `range`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Range;
+        /// Field marker for `fixed`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Fixed;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `fetch`.
+#[must_use]
+pub struct FetchOp<'a, T: Clone, S: fetch_state::State, const N: usize>
+where
+    T: Send,
+{
+    label: <S::Label as my_bok::state::FieldSlot>::Storage<&'a str>,
+    headers: <S::Headers as my_bok::state::FieldSlot>::Storage<BTreeMap<String, String>>,
+    range: <S::Range as my_bok::state::FieldSlot>::Storage<(u16, u16)>,
+    fixed: <S::Fixed as my_bok::state::FieldSlot>::Storage<[T; N]>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (&'a (), *const T, S)>,
+}
+impl<'a, T: Clone, S: fetch_state::State, const N: usize> ::core::fmt::Debug
+for FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(FetchOp))
+            .field(
+                ::core::stringify!(label),
+                &my_bok::state::SlotDebug::<S::Label, &'a str>::new(&self.label),
+            )
+            .field(
+                ::core::stringify!(headers),
+                &my_bok::state::SlotDebug::<
+                    S::Headers,
+                    BTreeMap<String, String>,
+                >::new(&self.headers),
+            )
+            .field(
+                ::core::stringify!(range),
+                &my_bok::state::SlotDebug::<S::Range, (u16, u16)>::new(&self.range),
+            )
+            .field(
+                ::core::stringify!(fixed),
+                &my_bok::state::SlotDebug::<S::Fixed, [T; N]>::new(&self.fixed),
+            )
+            .finish()
+    }
+}
+impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `label`.
+    #[must_use]
+    pub fn label(self, value: &'a str) -> FetchOp<'a, T, fetch_state::SetLabel<S>, N> {
+        FetchOp {
+            label: value,
+            headers: self.headers,
+            range: self.range,
+            fixed: self.fixed,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `headers` from an iterator.
+    #[must_use]
+    pub fn headers(
+        self,
+        items: impl ::core::iter::IntoIterator<
+            Item = (
+                impl ::core::convert::Into<String>,
+                impl ::core::convert::Into<String>,
+            ),
+        >,
+    ) -> FetchOp<'a, T, fetch_state::SetHeaders<S>, N> {
+        FetchOp {
+            label: self.label,
+            headers: ::core::iter::Iterator::collect(
+                ::core::iter::Iterator::map(
+                    ::core::iter::IntoIterator::into_iter(items),
+                    |(key, val)| (
+                        ::core::convert::Into::into(key),
+                        ::core::convert::Into::into(val),
+                    ),
+                ),
+            ),
+            range: self.range,
+            fixed: self.fixed,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `range` using its custom conversion.
+    #[must_use]
+    pub fn range(self, a: u16, b: u16) -> FetchOp<'a, T, fetch_state::SetRange<S>, N> {
+        FetchOp {
+            label: self.label,
+            headers: self.headers,
+            range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
+            fixed: self.fixed,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: fetch_state::State, const N: usize> FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `fixed`.
+    #[must_use]
+    pub fn fixed(self, value: [T; N]) -> FetchOp<'a, T, fetch_state::SetFixed<S>, N> {
+        FetchOp {
+            label: self.label,
+            headers: self.headers,
+            range: self.range,
+            fixed: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: fetch_state::IsComplete, const N: usize> FetchOp<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Calls `fetch` with the configured arguments.
+    pub fn send(self) -> impl ::core::future::Future<Output = usize> {
+        let label: &'a str = <S::Label as my_bok::state::AssignedSlot>::into_value(
+            self.label,
+        );
+        let headers: BTreeMap<String, String> = <S::Headers as my_bok::state::AssignedSlot>::into_value(
+            self.headers,
+        );
+        let range: (u16, u16) = <S::Range as my_bok::state::AssignedSlot>::into_value(
+            self.range,
+        );
+        let fixed: [T; N] = <S::Fixed as my_bok::state::FieldSlot>::into_option(
+                self.fixed,
+            )
+            .unwrap_or_default();
+        async move {
+            let _ = (label, headers, range, fixed);
+            N
+        }
+    }
+}
+/// Starts a new [`FetchOp`].
+#[must_use]
+pub fn start_fetch<'a, T: Clone, const N: usize>() -> FetchOp<
+    'a,
+    T,
+    fetch_state::Empty,
+    N,
+>
+where
+    T: Send,
+{
+    FetchOp {
+        label: (),
+        headers: (),
+        range: (),
+        fixed: (),
+        __bok_state: ::core::marker::PhantomData,
+    }
+}

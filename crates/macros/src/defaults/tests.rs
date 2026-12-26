@@ -62,7 +62,15 @@ fn loads_naming_options_and_duration_tables() {
         assert_eq!(table.naming.state_mod_suffix, "_builder");
         assert_eq!(table.naming.start_fn, "builder");
         assert_eq!(table.naming.finish_fn, "build");
+        assert_eq!(table.naming.fn_finish_fn, "call");
         assert_eq!(table.naming.to_builder_fn, "to_builder");
+        assert!(
+            table
+                .options
+                .fn_builder_opts
+                .iter()
+                .any(|s| s == "finish_fn")
+        );
     }
     #[cfg(feature = "with")]
     assert_eq!(table.naming.with_prefix, "with_");

@@ -5,7 +5,7 @@ use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::{Attribute, Error, Ident, LitStr, Path, Result, Visibility, parse_str};
 
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 use super::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::{BoolPolicy, IntoPolicy};
@@ -44,7 +44,7 @@ pub(crate) struct StructOptions {
     pub(crate) overwritable: bool,
     #[cfg(feature = "builder")]
     pub(crate) crate_path: Option<Path>,
-    #[cfg(any(feature = "with", feature = "getters"))]
+    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
     pub(crate) prefix: PrefixPolicy,
     pub(crate) vis: Option<Visibility>,
 }
@@ -111,7 +111,7 @@ impl StructOptions {
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
                 validate_prefix(&text, lit.span())?;
-                #[cfg(any(feature = "with", feature = "getters"))]
+                #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
                     self.prefix = if text.is_empty() {
                         PrefixPolicy::None
@@ -123,7 +123,7 @@ impl StructOptions {
             }
             "no_prefix" => {
                 set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
-                #[cfg(any(feature = "with", feature = "getters"))]
+                #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
                     self.prefix = PrefixPolicy::None;
                 }
