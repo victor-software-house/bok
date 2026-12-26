@@ -42,12 +42,13 @@
 //! # }
 //! ```
 //!
-//! ## Modules
+//! ## Structured errors and typestate
 //!
-//! - [`state`]: zero-overhead typestate markers and slot storage used by
-//!   [`Builder`] and [`builder`].
-//! - [`enum_str`]: structured `#![no_std]` [`ParseEnumError`] and deferred
-//!   [`ParseEnumFormatter`] types used by [`EnumStr`].
+//! - [`ParseEnumError`], [`ParseEnumReason`], [`CaseSensitivity`], and
+//!   [`ParseEnumFormatter`] provide `#![no_std]` `Copy` error metadata and
+//!   deferred i18n formatting for [`EnumStr`].
+//! - [`state`] defines the zero-overhead typestate markers and slot storage
+//!   used by [`Builder`] and [`builder`].
 //!
 //! ## Cargo features
 //!
@@ -71,7 +72,7 @@
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "enum-str")]
-pub mod enum_str;
+mod enum_str;
 #[cfg(feature = "builder")]
 pub mod state;
 
@@ -88,6 +89,6 @@ pub use bok_macros::{Builder, builder};
 
 #[cfg(feature = "enum-str")]
 pub use crate::enum_str::{
-    CaseSensitivity, DefaultEnumFormatter, ParseEnumError, ParseEnumFormatter, ParseEnumReason,
-    UserEnumFormatter,
+    CaseSensitivity, DefaultEnumFormatter, FormattedParseEnumError, ParseEnumError,
+    ParseEnumFormatter, ParseEnumReason, SanitizedInput, UserEnumFormatter,
 };
