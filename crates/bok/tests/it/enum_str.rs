@@ -1,6 +1,7 @@
 use core::str::FromStr;
 
 use bok::{CaseSensitivity, EnumStr, ParseEnumError, UserEnumFormatter};
+use insta::assert_snapshot;
 use rstest::rstest;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
@@ -125,21 +126,21 @@ fn parses_default_kebab_case_and_aliases(
 #[test]
 fn formats_parse_error_and_handles_case_insensitive_non_copy_enums() {
     let err = OutputFormat::from_str("toml").expect_err("unknown format must fail");
-    assert_eq!(
+    assert_snapshot!(
         err.to_string(),
-        r#"invalid OutputFormat "toml"; expected one of: json, yaml, ndjson, http2-stream"#
+        @r#"invalid OutputFormat "toml"; expected one of: json, yaml, ndjson, http2-stream"#
     );
     assert_eq!(err.suggestion(), None);
 
     let typo = OutputFormat::from_str("jsno").expect_err("typo must fail");
     assert_eq!(typo.suggestion(), Some("json"));
-    assert_eq!(
+    assert_snapshot!(
         typo.to_string(),
-        r#"invalid OutputFormat "jsno"; did you mean `json`?; expected one of: json, yaml, ndjson, http2-stream"#
+        @r#"invalid OutputFormat "jsno"; did you mean `json`?; expected one of: json, yaml, ndjson, http2-stream"#
     );
-    assert_eq!(
+    assert_snapshot!(
         typo.display_with(&UserEnumFormatter).to_string(),
-        r#"unknown value "jsno"; did you mean "json"?; expected one of: json, yaml, ndjson, http2-stream"#
+        @r#"unknown value "jsno"; did you mean "json"?; expected one of: json, yaml, ndjson, http2-stream"#
     );
 
     assert_eq!(LogLevel::from_str("HTTP_TRACE"), Ok(LogLevel::HTTPTrace));

@@ -19,7 +19,7 @@ use syn::spanned::Spanned;
 ))]
 use syn::token::Paren;
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-use syn::{Attribute, Lit, Meta, parse_str};
+use syn::{Attribute, Lit, Meta};
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -27,7 +27,7 @@ use syn::{Attribute, Lit, Meta, parse_str};
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-use syn::{Data, DeriveInput, Expr, Field, Fields, Token};
+use syn::{Data, DeriveInput, Expr, Field, Fields, LitStr, Token, parse_str};
 use syn::{Error, Ident, Result};
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
@@ -294,12 +294,34 @@ pub(super) fn matches_builder(target: DeriveTarget) -> bool {
     feature = "defaults-yaml"
 ))]
 pub(crate) fn skip_meta(meta: &ParseNestedMeta<'_>) -> Result<()> {
-    if meta.input.peek(Token![=]) {
-        let _: Expr = meta.value()?.parse()?;
-    } else if meta.input.peek(Paren) {
-        meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+    match (meta.input.peek(Token![=]), meta.input.peek(Paren)) {
+        (true, _) => {
+            let _: Expr = meta.value()?.parse()?;
+        }
+        (false, true) => {
+            meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+        }
+        (false, false) => {}
     }
     Ok(())
+}
+
+/// Parses a quoted Rust identifier literal from `#[bok(<name> = "...")]`.
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) fn parse_ident_lit(meta: &ParseNestedMeta<'_>, name: &str) -> Result<Ident> {
+    let lit: LitStr = meta.value()?.parse()?;
+    parse_str(&lit.value()).map_err(|err| {
+        Error::new(
+            lit.span(),
+            format!("`{name}` must be a valid Rust identifier: {err}"),
+        )
+    })
 }
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]

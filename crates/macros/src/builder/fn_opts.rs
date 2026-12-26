@@ -4,10 +4,11 @@ use proc_macro2::{Span, TokenStream};
 use syn::meta::{self, ParseNestedMeta};
 use syn::parse::Parser;
 use syn::spanned::Spanned;
-use syn::{Attribute, Error, Ident, LitStr, Meta, Path, Result, parse_str};
+use syn::{Attribute, Error, LitStr, Meta, Path, Result};
 
 use crate::attr::{
-    BoolPolicy, IntoPolicy, PrefixPolicy, StructOptions, set_once, unknown_option, validate_prefix,
+    BoolPolicy, IntoPolicy, PrefixPolicy, StructOptions, parse_ident_lit, set_once, unknown_option,
+    validate_prefix,
 };
 use crate::defaults::MacroDefaults;
 
@@ -163,14 +164,4 @@ fn apply_fn_meta(
         )),
         _ => Err(unknown_option(meta, "builder", known)),
     }
-}
-
-fn parse_ident_lit(meta: &ParseNestedMeta<'_>, name: &str) -> Result<Ident> {
-    let lit: LitStr = meta.value()?.parse()?;
-    parse_str(&lit.value()).map_err(|err| {
-        Error::new(
-            lit.span(),
-            format!("`{name}` must be a valid Rust identifier: {err}"),
-        )
-    })
 }

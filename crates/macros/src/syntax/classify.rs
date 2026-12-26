@@ -64,7 +64,12 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
 }
 
 /// Unwraps `Option<T>` into its inner `T`.
-#[cfg(any(feature = "with", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
@@ -95,18 +100,7 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();
     let arity = MacroDefaults::get().container_arity(&name)?;
-    let PathArguments::AngleBracketed(args) = &segment.arguments else {
-        return None;
-    };
-    let mut types = args.args.iter().filter_map(|arg| match arg {
-        GenericArgument::Type(inner) => Some(inner),
-        GenericArgument::Lifetime(_)
-        | GenericArgument::Const(_)
-        | GenericArgument::AssocType(_)
-        | GenericArgument::AssocConst(_)
-        | GenericArgument::Constraint(_)
-        | _ => None,
-    });
+    let mut types = type_args(segment);
     match arity {
         ContainerArity::Sequence => {
             Some(CollectionShape::Sequence(Box::new(types.next()?.clone())))
@@ -118,6 +112,23 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
     }
 }
 
+/// Yields generic type arguments from an angle-bracketed path segment.
+pub(crate) fn type_args(segment: &PathSegment) -> impl Iterator<Item = &Type> {
+    let args = match &segment.arguments {
+        PathArguments::AngleBracketed(args) => Some(args.args.iter()),
+        PathArguments::None | PathArguments::Parenthesized(_) => None,
+    };
+    args.into_iter().flatten().filter_map(|arg| match arg {
+        GenericArgument::Type(inner) => Some(inner),
+        GenericArgument::Lifetime(_)
+        | GenericArgument::Const(_)
+        | GenericArgument::AssocType(_)
+        | GenericArgument::AssocConst(_)
+        | GenericArgument::Constraint(_)
+        | _ => None,
+    })
+}
+
 fn lookup_leaf(ident: &Ident) -> Option<LeafClass> {
     MacroDefaults::get().leaf_class(&ident.to_string())
 }
@@ -127,18 +138,7 @@ fn single_type_arg<'a>(ty: &'a Type, expected_ident: &str) -> Option<&'a Type> {
     if segment.ident != expected_ident {
         return None;
     }
-    let PathArguments::AngleBracketed(args) = &segment.arguments else {
-        return None;
-    };
-    let mut types = args.args.iter().filter_map(|arg| match arg {
-        GenericArgument::Type(inner) => Some(inner),
-        GenericArgument::Lifetime(_)
-        | GenericArgument::Const(_)
-        | GenericArgument::AssocType(_)
-        | GenericArgument::AssocConst(_)
-        | GenericArgument::Constraint(_)
-        | _ => None,
-    });
+    let mut types = type_args(segment);
     let first = types.next()?;
     types.next().is_none().then_some(first)
 }

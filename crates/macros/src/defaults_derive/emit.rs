@@ -3,13 +3,11 @@
 use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
 use syn::spanned::Spanned;
-use syn::{
-    Error, Expr, GenericArgument, Lit, PathArguments, PathSegment, Result, Type, TypeArray,
-    TypePath, TypeReference,
-};
+use syn::{Error, Expr, Ident, Lit, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
 
 use super::node::ConfigNode;
-use crate::defaults::MacroDefaults;
+use crate::classify::type_args;
+use crate::defaults::{DurationSpec, MacroDefaults};
 
 /// Whether the emitted initializer must be valid in a `const` context.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -303,27 +301,30 @@ fn emit_float(
             format!("field `{field_name}` expects a finite `{ty_name}`"),
         ));
     }
-    let lit = if ty_name == "f32" {
-        let text = value.to_string();
-        let parsed = text
-            .parse::<f32>()
-            .ok()
-            .filter(|candidate| candidate.is_finite())
-            .ok_or_else(|| {
-                Error::new(
+    let lit = match ty_name {
+        "f32" => {
+            let text = value.to_string();
+            let parsed = text
+                .parse::<f32>()
+                .ok()
+                .filter(|candidate| candidate.is_finite())
+                .ok_or_else(|| {
+                    Error::new(
+                        span,
+                        format!(
+                            "float `{value}` for field `{field_name}` is out of range for `f32`"
+                        ),
+                    )
+                })?;
+            if value != 0.0 && parsed == 0.0 {
+                return Err(Error::new(
                     span,
-                    format!("float `{value}` for field `{field_name}` is out of range for `f32`"),
-                )
-            })?;
-        if value != 0.0 && parsed == 0.0 {
-            return Err(Error::new(
-                span,
-                format!("float `{value}` for field `{field_name}` underflows `f32`"),
-            ));
+                    format!("float `{value}` for field `{field_name}` underflows `f32`"),
+                ));
+            }
+            Literal::f32_suffixed(parsed)
         }
-        Literal::f32_suffixed(parsed)
-    } else {
-        Literal::f64_suffixed(value)
+        _ => Literal::f64_suffixed(value),
     };
     Ok(quote! { #lit })
 }
@@ -366,7 +367,7 @@ fn emit_duration(node: &ConfigNode, field_name: &str, span: Span) -> Result<Toke
         span,
     )?;
     let trimmed = text.trim();
-    let (digits, unit) = split_duration(trimmed).ok_or_else(|| {
+    let (digits, spec) = split_duration(trimmed).ok_or_else(|| {
         Error::new(
             span,
             format!(
@@ -380,43 +381,23 @@ fn emit_duration(node: &ConfigNode, field_name: &str, span: Span) -> Result<Toke
             format!("invalid Duration magnitude `{digits}` for field `{field_name}`: {err}"),
         )
     })?;
-    let lit = Literal::u64_suffixed(amount);
-    match unit {
-        "ns" => Ok(quote! { ::core::time::Duration::from_nanos(#lit) }),
-        "us" => Ok(quote! { ::core::time::Duration::from_micros(#lit) }),
-        "ms" => Ok(quote! { ::core::time::Duration::from_millis(#lit) }),
-        "s" => Ok(quote! { ::core::time::Duration::from_secs(#lit) }),
-        "m" => {
-            let secs = amount.checked_mul(60).ok_or_else(|| {
-                Error::new(span, format!("Duration `{text}` overflows u64 seconds"))
-            })?;
-            let secs_lit = Literal::u64_suffixed(secs);
-            Ok(quote! { ::core::time::Duration::from_secs(#secs_lit) })
-        }
-        "h" => {
-            let secs = amount.checked_mul(3600).ok_or_else(|| {
-                Error::new(span, format!("Duration `{text}` overflows u64 seconds"))
-            })?;
-            let secs_lit = Literal::u64_suffixed(secs);
-            Ok(quote! { ::core::time::Duration::from_secs(#secs_lit) })
-        }
-        _ => Err(Error::new(
-            span,
-            format!("unsupported Duration unit `{unit}` for field `{field_name}`"),
-        )),
-    }
+    let scaled = amount
+        .checked_mul(spec.scale)
+        .ok_or_else(|| Error::new(span, format!("Duration `{text}` overflows u64 seconds")))?;
+    let lit = Literal::u64_suffixed(scaled);
+    let ctor = Ident::new(&spec.ctor, span);
+    Ok(quote! { ::core::time::Duration::#ctor(#lit) })
 }
 
-fn split_duration(text: &str) -> Option<(&str, &str)> {
-    for unit in MacroDefaults::get().duration_units() {
-        if let Some(digits) = text.strip_suffix(unit.as_str())
-            && !digits.is_empty()
-            && digits.chars().all(|ch| ch.is_ascii_digit())
-        {
-            return Some((digits, unit.as_str()));
-        }
-    }
-    None
+fn split_duration(text: &str) -> Option<(&str, &'static DurationSpec)> {
+    MacroDefaults::get()
+        .duration_specs()
+        .iter()
+        .find_map(|spec| {
+            let digits = text.strip_suffix(spec.suffix.as_str())?;
+            (!digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit()))
+                .then_some((digits, spec))
+        })
 }
 
 fn expect_str<'a>(
@@ -451,22 +432,6 @@ fn expect_seq<'a>(
         | ConfigNode::Str(_)
         | ConfigNode::Map(_) => Err(type_mismatch(expected, node, field_name, span)),
     }
-}
-
-fn type_args(segment: &PathSegment) -> impl Iterator<Item = &Type> {
-    let slice = match &segment.arguments {
-        PathArguments::AngleBracketed(args) => Some(args.args.iter()),
-        PathArguments::None | PathArguments::Parenthesized(_) => None,
-    };
-    slice.into_iter().flatten().filter_map(|arg| match arg {
-        GenericArgument::Type(inner) => Some(inner),
-        GenericArgument::Lifetime(_)
-        | GenericArgument::Const(_)
-        | GenericArgument::AssocType(_)
-        | GenericArgument::AssocConst(_)
-        | GenericArgument::Constraint(_)
-        | _ => None,
-    })
 }
 
 fn first_type_arg<'a>(

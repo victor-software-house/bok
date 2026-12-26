@@ -70,6 +70,7 @@ let cfg = AppConfig::default()
 - `Option<T>` fields emit `with_<field>(T)`, `without_<field>()`, and `maybe_<field>(Option<T>)`.
 - All other fields take their exact type.
 - Every generated method carries `#[must_use]` and synthesized `///` rustdocs.
+- Combine multiple derives on one struct with scoped blocks: `#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, and `#[bok(defaults(...))]`.
 
 ### Struct options (`#[bok(...)]`)
 
@@ -505,6 +506,7 @@ let url = client.url().path("/v1/health").verbose().call();
 - Elided lifetimes on `&self`, `&mut self`, and reference parameters are lifted automatically and bound on return types following Rust's elision rules.
 - `async fn` builders unpack fields before returning `impl Future`, so the future stays `Send` when its inputs are `Send`.
 - `#[must_use]` on the original function is preserved on `.call()`, so unit-returning (`-> ()`) builders avoid spurious `unused_must_use` warnings.
+- Plain `#[cfg(...)]` attributes propagate to every generated item. `#[deprecated]` lands on the entrypoint, while `#[inline]` and `#[cfg_attr(...)]` stay on the function implementation.
 - Builder structs for `impl` methods default to `<TypeName><MethodName>Builder` and `<type_name>_<method_name>_builder` to avoid collisions across types in the same module.
 - Parameter attributes use `#[bok(...)]` (`into`, `exact`, `flag`, `bool_param`, `default`, `default = expr`, `nested`, `iter`, `iter_into`, `with = |...|`, `overwritable`, `rename`, `vis`, `skip`).
 

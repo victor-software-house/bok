@@ -14,12 +14,16 @@ use super::{
 const fn assert_unset<S: IsUnset + CanAssign + FieldSlot + IsSlot>() {}
 const fn assert_preset<S: AssignedSlot + CanAssign + IsSet + FieldSlot + IsSlot>() {}
 const fn assert_set<S: AssignedSlot + IsSet + FieldSlot + IsSlot>() {}
+const fn assert_send_sync_copy<T: Send + Sync + Copy + Unpin>() {}
 
 #[test]
 fn typestate_markers_satisfy_bounds_and_slot_conversions() {
     assert_unset::<Unset>();
     assert_preset::<PreSet<u32>>();
     assert_set::<Set<u32>>();
+    assert_send_sync_copy::<Unset>();
+    assert_send_sync_copy::<Set<u32>>();
+    assert_send_sync_copy::<PreSet<u32>>();
     assert_eq!(Unset, Unset);
     assert_eq!(Set::<u32>::default(), Set::<u32>::default());
     assert_eq!(PreSet::<u32>::default(), PreSet::<u32>::default());

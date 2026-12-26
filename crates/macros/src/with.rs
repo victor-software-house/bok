@@ -25,11 +25,13 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::With)?;
     let fields = named_fields(&parsed, "With")?;
 
-    let mut methods = Vec::with_capacity(fields.len());
-    for field in fields {
-        let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::With)?;
-        methods.push(expand_field(field, &struct_opts, &field_opts, &parsed.vis)?);
-    }
+    let methods: Vec<TokenStream> = fields
+        .iter()
+        .map(|field| {
+            let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::With)?;
+            expand_field(field, &struct_opts, &field_opts, &parsed.vis)
+        })
+        .collect::<Result<_>>()?;
 
     let name = &parsed.ident;
     let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
@@ -97,7 +99,8 @@ fn emit_flag(ctx: &FieldContext<'_>) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
     let enable_name = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let disable_name = format_ident!("without_{}", ctx.stem, span = field.span());
+    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
+    let disable_name = format_ident!("{clear_prefix}{}", ctx.stem, span = field.span());
     let enable_docs = docs_for(ctx, "Sets", "to `true`");
     let disable_docs = docs_for(ctx, "Sets", "to `false`");
 
@@ -138,7 +141,8 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStrea
     let field = ctx.ident;
     let vis = ctx.vis;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
+    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
+    let clear_method = format_ident!("{clear_prefix}{}", ctx.stem, span = field.span());
     let docs = docs_for(
         ctx,
         "Transforms",
@@ -212,9 +216,10 @@ fn emit_option(
 ) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let naming = &MacroDefaults::get().naming;
     let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let clear_method = format_ident!("without_{}", ctx.stem, span = field.span());
-    let maybe_method = format_ident!("maybe_{}", ctx.stem, span = field.span());
+    let clear_method = format_ident!("{}{}", naming.clear_prefix, ctx.stem, span = field.span());
+    let maybe_method = format_ident!("{}{}", naming.maybe_prefix, ctx.stem, span = field.span());
     let set_docs = docs_for(ctx, "Sets", "to `Some(...)`");
     let clear_docs = docs_for(ctx, "Clears", "to `None`");
     let maybe_docs = docs_for(ctx, "Sets", "from an `Option`");

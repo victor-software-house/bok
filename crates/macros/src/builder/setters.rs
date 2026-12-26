@@ -9,6 +9,7 @@ use super::emit::SplitGenerics;
 use super::spec::{BuilderFieldSpec, BuilderSpec};
 use crate::attr::{IterMode, field_docs, prefixed_ident};
 use crate::classify::CollectionShape;
+use crate::defaults::MacroDefaults;
 use crate::setter::{
     Conversion, SetterStrategy, custom_with_params_and_expr, direct_param_and_expr,
     iter_param_and_collect, option_params_and_exprs,
@@ -113,7 +114,8 @@ fn emit_flag_setters(
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let enable_name = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
-    let disable_name = format_ident!("without_{}", field.stem, span = field.ident.span());
+    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
+    let disable_name = format_ident!("{clear_prefix}{}", field.stem, span = field.ident.span());
     let enable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `true`");
     let disable_docs = field_docs(&field.stem, field.doc_hint.as_deref(), "Sets", "to `false`");
     let set_true = build_struct_transition(spec, &field.ident, &quote! { true });
@@ -178,7 +180,8 @@ fn emit_nested_option_setters(
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
-    let clear_method = format_ident!("without_{}", field.stem, span = field.ident.span());
+    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
+    let clear_method = format_ident!("{clear_prefix}{}", field.stem, span = field.ident.span());
     let docs = field_docs(
         &field.stem,
         field.doc_hint.as_deref(),
@@ -283,9 +286,20 @@ fn emit_optional_setters(
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
+    let naming = &MacroDefaults::get().naming;
     let set_method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
-    let clear_method = format_ident!("without_{}", field.stem, span = field.ident.span());
-    let maybe_method = format_ident!("maybe_{}", field.stem, span = field.ident.span());
+    let clear_method = format_ident!(
+        "{}{}",
+        naming.clear_prefix,
+        field.stem,
+        span = field.ident.span()
+    );
+    let maybe_method = format_ident!(
+        "{}{}",
+        naming.maybe_prefix,
+        field.stem,
+        span = field.ident.span()
+    );
     let set_docs = field_docs(
         &field.stem,
         field.doc_hint.as_deref(),

@@ -20,10 +20,13 @@ use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::{
     Attribute, DeriveInput, Error, Expr, ExprClosure, Field, Ident, LitStr, Pat, PatType, Result,
-    Token, Type, TypePath, Visibility, parse_str, parse2,
+    Token, Visibility, parse2,
 };
 
-use crate::attr::{named_fields, raw_stem, set_once, set_pair_once, skip_meta, unknown_option};
+use crate::attr::{
+    named_fields, parse_ident_lit, raw_stem, set_once, set_pair_once, skip_meta, unknown_option,
+};
+use crate::classify::option_inner;
 use crate::defaults::MacroDefaults;
 use crate::suggest;
 
@@ -100,24 +103,12 @@ impl DefaultsStructOptions {
             }
             "const_defaults" => set_once(&mut self.const_mode, span, "const_defaults")?,
             "const_name" => {
-                let lit: LitStr = meta.value()?.parse()?;
-                let parsed: Ident = parse_str(&lit.value()).map_err(|err| {
-                    Error::new(
-                        lit.span(),
-                        format!("`const_name` must be a valid Rust ident: {err}"),
-                    )
-                })?;
-                set_pair_once(&mut self.const_name, (parsed, lit.span()), "const_name")?;
+                let parsed = parse_ident_lit(meta, "const_name")?;
+                set_pair_once(&mut self.const_name, (parsed, span), "const_name")?;
             }
             "fn_name" => {
-                let lit: LitStr = meta.value()?.parse()?;
-                let parsed: Ident = parse_str(&lit.value()).map_err(|err| {
-                    Error::new(
-                        lit.span(),
-                        format!("`fn_name` must be a valid Rust ident: {err}"),
-                    )
-                })?;
-                set_pair_once(&mut self.fn_name, (parsed, lit.span()), "fn_name")?;
+                let parsed = parse_ident_lit(meta, "fn_name")?;
+                set_pair_once(&mut self.fn_name, (parsed, span), "fn_name")?;
             }
             "no_default_impl" => set_pair_once(
                 &mut self.default_impl,
@@ -133,11 +124,7 @@ impl DefaultsStructOptions {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")?;
             }
-            "into" | "exact" | "flag" | "bool_param" | "prefix" | "no_prefix" | "copy" | "ref"
-            | "deref" | "mut" | "no_mut" | "builder_name" | "state_mod" | "start_fn"
-            | "finish_fn" | "to_builder_fn" | "no_to_builder" | "overwritable" | "crate" => {
-                skip_meta(meta)?;
-            }
+            key if MacroDefaults::get().is_known_struct_opt(key) => skip_meta(meta)?,
             _ => {
                 return Err(unknown_option(
                     meta,
@@ -211,8 +198,7 @@ impl DefaultsFieldOptions {
                 };
                 set_pair_once(&mut self.fallback, (fallback, span), "default")?;
             }
-            "into" | "exact" | "flag" | "bool_param" | "iter" | "iter_into" | "rename" | "vis"
-            | "copy" | "ref" | "deref" | "mut" | "no_mut" | "overwritable" => skip_meta(meta)?,
+            key if MacroDefaults::get().is_known_field_opt(key) => skip_meta(meta)?,
             _ => {
                 return Err(unknown_option(
                     meta,
@@ -370,7 +356,7 @@ fn resolve_field_init(
         if field_opts.fallback.is_some() {
             return emit_fallback(field_opts, mode, field.span());
         }
-        if is_option_field(&field.ty) {
+        if option_inner(&field.ty).is_some() {
             return Ok(quote! { ::core::option::Option::None });
         }
         return Err(Error::new(
@@ -547,18 +533,4 @@ fn emit_impls(
         #ctor_block
         #default_impl
     }
-}
-
-fn is_option_field(ty: &Type) -> bool {
-    let Type::Path(TypePath {
-        qself: None,
-        path,
-        attrs: _,
-    }) = ty
-    else {
-        return false;
-    };
-    path.segments
-        .last()
-        .is_some_and(|segment| segment.ident == "Option")
 }

@@ -237,6 +237,11 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
         count: u8,
     }
 
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    struct WrapS {
+        inner: S,
+    }
+
     let cache = Cache::builder().set_store("mem").set_state(7).build();
     let Cache {
         store,
@@ -260,6 +265,9 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
 
     let concrete_s = S::builder().count(11).build();
     assert_eq!(concrete_s.count, 11);
+
+    let wrapped_s = WrapS::builder().inner(concrete_s).build();
+    assert_eq!(wrapped_s.inner.count, 11);
 }
 
 #[cfg(feature = "with")]

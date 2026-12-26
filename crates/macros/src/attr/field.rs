@@ -148,7 +148,7 @@ impl FieldOptions {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")
             }
-            "key" => skip_meta(meta),
+            _ if MacroDefaults::get().is_known_field_opt(key.as_str()) => skip_meta(meta),
             _ => Err(unknown_option(
                 meta,
                 "field",

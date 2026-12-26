@@ -88,7 +88,7 @@ pub(crate) struct FreeFnTarget {
 pub(crate) struct ImplMethodTarget {
     pub(crate) self_ty: Type,
     pub(crate) method_name: Ident,
-    pub(crate) helper_name: Ident,
+    pub(crate) call_fn_name: Ident,
     pub(crate) method_generics: Generics,
     pub(crate) receiver: Option<ReceiverSpec>,
     pub(crate) asyncness: Option<Async>,
@@ -184,11 +184,10 @@ impl BuilderSpec {
         let crate_path = resolve_crate_path(struct_opts.crate_path.clone(), span)?;
 
         let mut seen_slots = BTreeSet::new();
-        let mut fields = Vec::with_capacity(raw_fields.len());
-        for field in raw_fields {
-            let spec = build_field_spec(field, &struct_opts, &vis, &mut seen_slots)?;
-            fields.push(spec);
-        }
+        let fields = raw_fields
+            .iter()
+            .map(|field| build_field_spec(field, &struct_opts, &vis, &mut seen_slots))
+            .collect::<Result<Vec<_>>>()?;
 
         Ok(Self {
             target: BuilderTarget::Struct(StructTarget {
@@ -279,7 +278,7 @@ pub(crate) fn build_param_spec(
     seen_slots: &mut BTreeSet<String>,
 ) -> Result<BuilderFieldSpec> {
     let raw_name = raw_stem(&ident);
-    if matches!(raw_name.as_str(), "__bok_state" | "__bok_receiver") {
+    if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
         return Err(Error::new(
             ident.span(),
             format!("field name `{raw_name}` is reserved by `bok` builders"),

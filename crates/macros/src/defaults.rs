@@ -10,9 +10,7 @@ mod tests;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-use std::collections::BTreeMap;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -22,7 +20,13 @@ use toml_edit::{Document, Item};
 use crate::assets::DEFAULTS_TOML;
 
 /// Syntactic category of a non-generic leaf type name.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LeafClass {
     /// Rust `bool` primitive.
@@ -43,6 +47,15 @@ pub(crate) enum ContainerArity {
     Map,
 }
 
+/// Declarative duration unit entry loaded from `[durations].specs`.
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DurationSpec {
+    pub(crate) suffix: String,
+    pub(crate) ctor: String,
+    pub(crate) scale: u64,
+}
+
 /// Option vocabulary table read from `[options]` in `defaults.toml`.
 #[derive(Default)]
 pub(crate) struct OptionTables {
@@ -61,7 +74,23 @@ pub(crate) struct OptionTables {
         feature = "defaults-toml",
         feature = "defaults-yaml"
     ))]
+    struct_opt_set: BTreeSet<String>,
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     pub(crate) field_opts: Vec<String>,
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    field_opt_set: BTreeSet<String>,
     #[cfg(feature = "enum-str")]
     pub(crate) enum_opts: Vec<String>,
     #[cfg(feature = "enum-str")]
@@ -87,14 +116,24 @@ pub(crate) struct NamingDefaults {
     pub(crate) crate_path: String,
     #[cfg(feature = "with")]
     pub(crate) with_prefix: String,
+    #[cfg(any(feature = "with", feature = "builder"))]
+    pub(crate) clear_prefix: String,
+    #[cfg(any(feature = "with", feature = "builder"))]
+    pub(crate) maybe_prefix: String,
     #[cfg(feature = "getters")]
     pub(crate) getters_prefix: String,
+    #[cfg(feature = "getters")]
+    pub(crate) mut_suffix: String,
     #[cfg(feature = "builder")]
     pub(crate) builder_prefix: String,
     #[cfg(feature = "builder")]
     pub(crate) builder_suffix: String,
     #[cfg(feature = "builder")]
     pub(crate) state_mod_suffix: String,
+    #[cfg(feature = "builder")]
+    pub(crate) state_param: String,
+    #[cfg(feature = "builder")]
+    pub(crate) call_fn_prefix: String,
     #[cfg(feature = "builder")]
     pub(crate) start_fn: String,
     #[cfg(feature = "builder")]
@@ -112,18 +151,26 @@ pub(crate) struct NamingDefaults {
 /// Parsed declarative defaults loaded once from `src/assets/defaults.toml`.
 #[derive(Default)]
 pub(crate) struct MacroDefaults {
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     leaves: BTreeMap<String, LeafClass>,
     #[cfg(any(feature = "with", feature = "builder"))]
     containers: BTreeMap<String, ContainerArity>,
     #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
     reserved_bare: BTreeSet<String>,
+    #[cfg(feature = "builder")]
+    reserved_builder_fields: BTreeSet<String>,
     pub(crate) naming: NamingDefaults,
     pub(crate) options: OptionTables,
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     format_aliases: BTreeMap<String, String>,
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-    duration_units: Vec<String>,
+    duration_specs: Vec<DurationSpec>,
 }
 
 impl MacroDefaults {
@@ -133,7 +180,13 @@ impl MacroDefaults {
         &TABLE
     }
 
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     pub(crate) fn leaf_class(&self, name: &str) -> Option<LeafClass> {
         self.leaves.get(name).copied()
     }
@@ -148,14 +201,41 @@ impl MacroDefaults {
         self.reserved_bare.contains(name)
     }
 
+    #[cfg(feature = "builder")]
+    pub(crate) fn is_reserved_builder_field(&self, name: &str) -> bool {
+        self.reserved_builder_fields.contains(name)
+    }
+
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    pub(crate) fn is_known_struct_opt(&self, name: &str) -> bool {
+        self.options.struct_opt_set.contains(name)
+    }
+
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    pub(crate) fn is_known_field_opt(&self, name: &str) -> bool {
+        self.options.field_opt_set.contains(name)
+    }
+
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     pub(crate) fn format_canonical(&self, token: &str) -> Option<&str> {
         self.format_aliases.get(token).map(String::as_str)
     }
 
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-    pub(crate) fn duration_units(&self) -> &[String] {
-        &self.duration_units
+    pub(crate) fn duration_specs(&self) -> &[DurationSpec] {
+        &self.duration_specs
     }
 
     fn load() -> Self {
@@ -163,135 +243,227 @@ impl MacroDefaults {
             return Self::default();
         };
 
-        #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-        let leaves = load_leaves(&doc);
-        #[cfg(any(feature = "with", feature = "builder"))]
-        let containers = load_containers(&doc);
-        #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-        let reserved_bare = string_list(&doc, "identifiers", "reserved_bare")
-            .into_iter()
-            .collect();
-
-        let naming = NamingDefaults {
-            #[cfg(any(feature = "builder", feature = "enum-str"))]
-            crate_path: string_entry(&doc, "naming", "crate_path"),
-            #[cfg(feature = "with")]
-            with_prefix: string_entry(&doc, "naming", "with_prefix"),
-            #[cfg(feature = "getters")]
-            getters_prefix: string_entry(&doc, "naming", "getters_prefix"),
-            #[cfg(feature = "builder")]
-            builder_prefix: string_entry(&doc, "naming", "builder_prefix"),
-            #[cfg(feature = "builder")]
-            builder_suffix: string_entry(&doc, "naming", "builder_suffix"),
-            #[cfg(feature = "builder")]
-            state_mod_suffix: string_entry(&doc, "naming", "state_mod_suffix"),
-            #[cfg(feature = "builder")]
-            start_fn: string_entry(&doc, "naming", "start_fn"),
-            #[cfg(feature = "builder")]
-            finish_fn: string_entry(&doc, "naming", "finish_fn"),
-            #[cfg(feature = "builder")]
-            fn_finish_fn: string_entry(&doc, "naming", "fn_finish_fn"),
-            #[cfg(feature = "builder")]
-            to_builder_fn: string_entry(&doc, "naming", "to_builder_fn"),
-            #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            defaults_const: string_entry(&doc, "naming", "defaults_const"),
-            #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            defaults_fn: string_entry(&doc, "naming", "defaults_fn"),
-        };
-
-        let options = OptionTables {
-            #[cfg(any(
-                feature = "with",
-                feature = "getters",
-                feature = "builder",
-                feature = "defaults-toml",
-                feature = "defaults-yaml"
-            ))]
-            struct_opts: string_list(&doc, "options", "struct"),
-            #[cfg(any(
-                feature = "with",
-                feature = "getters",
-                feature = "builder",
-                feature = "defaults-toml",
-                feature = "defaults-yaml"
-            ))]
-            field_opts: string_list(&doc, "options", "field"),
-            #[cfg(feature = "enum-str")]
-            enum_opts: string_list(&doc, "options", "enum"),
-            #[cfg(feature = "enum-str")]
-            variant_opts: string_list(&doc, "options", "variant"),
-            #[cfg(feature = "builder")]
-            fn_builder_opts: string_list(&doc, "options", "fn_builder"),
-            #[cfg(feature = "enum-str")]
-            case_styles: string_list(&doc, "options", "case_styles"),
-        };
-
-        #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-        let format_aliases = load_format_aliases(&doc);
-        #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-        let duration_units = string_list(&doc, "durations", "units");
-
         Self {
-            #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-            leaves,
+            #[cfg(any(
+                feature = "with",
+                feature = "getters",
+                feature = "builder",
+                feature = "defaults-toml",
+                feature = "defaults-yaml"
+            ))]
+            leaves: load_leaves(&doc),
             #[cfg(any(feature = "with", feature = "builder"))]
-            containers,
+            containers: load_containers(&doc),
             #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-            reserved_bare,
-            naming,
-            options,
+            reserved_bare: string_list(&doc, "identifiers", "reserved_bare")
+                .into_iter()
+                .collect(),
+            #[cfg(feature = "builder")]
+            reserved_builder_fields: string_list(&doc, "identifiers", "reserved_builder_fields")
+                .into_iter()
+                .collect(),
+            naming: load_naming(&doc),
+            options: load_options(&doc),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            format_aliases,
+            format_aliases: load_format_aliases(&doc),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            duration_units,
+            duration_specs: load_duration_specs(&doc),
         }
     }
 }
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+fn load_naming(doc: &Document<&'static str>) -> NamingDefaults {
+    NamingDefaults {
+        #[cfg(any(feature = "builder", feature = "enum-str"))]
+        crate_path: string_entry(doc, "naming", "crate_path"),
+        #[cfg(feature = "with")]
+        with_prefix: string_entry(doc, "naming", "with_prefix"),
+        #[cfg(any(feature = "with", feature = "builder"))]
+        clear_prefix: string_entry(doc, "naming", "clear_prefix"),
+        #[cfg(any(feature = "with", feature = "builder"))]
+        maybe_prefix: string_entry(doc, "naming", "maybe_prefix"),
+        #[cfg(feature = "getters")]
+        getters_prefix: string_entry(doc, "naming", "getters_prefix"),
+        #[cfg(feature = "getters")]
+        mut_suffix: string_entry(doc, "naming", "mut_suffix"),
+        #[cfg(feature = "builder")]
+        builder_prefix: string_entry(doc, "naming", "builder_prefix"),
+        #[cfg(feature = "builder")]
+        builder_suffix: string_entry(doc, "naming", "builder_suffix"),
+        #[cfg(feature = "builder")]
+        state_mod_suffix: string_entry(doc, "naming", "state_mod_suffix"),
+        #[cfg(feature = "builder")]
+        state_param: string_entry(doc, "naming", "state_param"),
+        #[cfg(feature = "builder")]
+        call_fn_prefix: string_entry(doc, "naming", "call_fn_prefix"),
+        #[cfg(feature = "builder")]
+        start_fn: string_entry(doc, "naming", "start_fn"),
+        #[cfg(feature = "builder")]
+        finish_fn: string_entry(doc, "naming", "finish_fn"),
+        #[cfg(feature = "builder")]
+        fn_finish_fn: string_entry(doc, "naming", "fn_finish_fn"),
+        #[cfg(feature = "builder")]
+        to_builder_fn: string_entry(doc, "naming", "to_builder_fn"),
+        #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+        defaults_const: string_entry(doc, "naming", "defaults_const"),
+        #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+        defaults_fn: string_entry(doc, "naming", "defaults_fn"),
+    }
+}
+
+fn load_options(doc: &Document<&'static str>) -> OptionTables {
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    let struct_opts = string_list(doc, "options", "struct");
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    let struct_opt_set = struct_opts.iter().cloned().collect();
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    let field_opts = string_list(doc, "options", "field");
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    let field_opt_set = field_opts.iter().cloned().collect();
+
+    OptionTables {
+        #[cfg(any(
+            feature = "with",
+            feature = "getters",
+            feature = "builder",
+            feature = "defaults-toml",
+            feature = "defaults-yaml"
+        ))]
+        struct_opts,
+        #[cfg(any(
+            feature = "with",
+            feature = "getters",
+            feature = "builder",
+            feature = "defaults-toml",
+            feature = "defaults-yaml"
+        ))]
+        struct_opt_set,
+        #[cfg(any(
+            feature = "with",
+            feature = "getters",
+            feature = "builder",
+            feature = "defaults-toml",
+            feature = "defaults-yaml"
+        ))]
+        field_opts,
+        #[cfg(any(
+            feature = "with",
+            feature = "getters",
+            feature = "builder",
+            feature = "defaults-toml",
+            feature = "defaults-yaml"
+        ))]
+        field_opt_set,
+        #[cfg(feature = "enum-str")]
+        enum_opts: string_list(doc, "options", "enum"),
+        #[cfg(feature = "enum-str")]
+        variant_opts: string_list(doc, "options", "variant"),
+        #[cfg(feature = "builder")]
+        fn_builder_opts: string_list(doc, "options", "fn_builder"),
+        #[cfg(feature = "enum-str")]
+        case_styles: string_list(doc, "options", "case_styles"),
+    }
+}
+
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 fn load_leaves(doc: &Document<&'static str>) -> BTreeMap<String, LeafClass> {
-    let mut leaves = BTreeMap::new();
-    for (key, class) in [
+    [
         ("bool", LeafClass::Bool),
         ("copy", LeafClass::CopyPrim),
         ("owned_string", LeafClass::OwnedString),
         ("owned_path", LeafClass::OwnedPath),
-    ] {
-        for name in string_list(doc, "leaves", key) {
-            leaves.insert(name, class);
-        }
-    }
-    leaves
+    ]
+    .into_iter()
+    .flat_map(|(key, class)| {
+        string_list(doc, "leaves", key)
+            .into_iter()
+            .map(move |name| (name, class))
+    })
+    .collect()
 }
 
 #[cfg(any(feature = "with", feature = "builder"))]
 fn load_containers(doc: &Document<&'static str>) -> BTreeMap<String, ContainerArity> {
-    let mut containers = BTreeMap::new();
-    for (key, arity) in [
+    [
         ("sequence", ContainerArity::Sequence),
         ("map", ContainerArity::Map),
-    ] {
-        for name in string_list(doc, "containers", key) {
-            containers.insert(name, arity);
-        }
-    }
-    containers
+    ]
+    .into_iter()
+    .flat_map(|(key, arity)| {
+        string_list(doc, "containers", key)
+            .into_iter()
+            .map(move |name| (name, arity))
+    })
+    .collect()
 }
 
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 fn load_format_aliases(doc: &Document<&'static str>) -> BTreeMap<String, String> {
-    let mut map = BTreeMap::new();
-    let Some(table) = doc.get("formats").and_then(Item::as_table_like) else {
-        return map;
-    };
-    for (canonical, item) in table.iter() {
-        if let Some(array) = item.as_array() {
-            for alias in array.iter().filter_map(Value::as_str) {
-                map.insert(alias.to_owned(), canonical.to_owned());
-            }
-        }
-    }
-    map
+    doc.get("formats")
+        .and_then(Item::as_table_like)
+        .into_iter()
+        .flat_map(|table| table.iter())
+        .flat_map(|(canonical, item)| {
+            item.as_array().into_iter().flat_map(move |array| {
+                array
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(move |alias| (alias.to_owned(), canonical.to_owned()))
+            })
+        })
+        .collect()
+}
+
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+fn load_duration_specs(doc: &Document<&'static str>) -> Vec<DurationSpec> {
+    doc.get("durations")
+        .and_then(Item::as_table_like)
+        .and_then(|table| table.get("specs"))
+        .and_then(Item::as_array)
+        .into_iter()
+        .flat_map(|rows| rows.iter())
+        .filter_map(|row| {
+            let tuple = row.as_array()?;
+            let suffix = tuple.get(0)?.as_str()?.to_owned();
+            let ctor = tuple.get(1)?.as_str()?.to_owned();
+            let scale = u64::try_from(tuple.get(2)?.as_integer()?).ok()?;
+            Some(DurationSpec {
+                suffix,
+                ctor,
+                scale,
+            })
+        })
+        .collect()
 }
 
 fn string_entry(doc: &Document<&'static str>, section: &str, key: &str) -> String {
@@ -303,14 +475,12 @@ fn string_entry(doc: &Document<&'static str>, section: &str, key: &str) -> Strin
 }
 
 fn string_list(doc: &Document<&'static str>, section: &str, key: &str) -> Vec<String> {
-    let Some(table) = doc.get(section).and_then(Item::as_table_like) else {
-        return Vec::new();
-    };
-    let Some(array) = table.get(key).and_then(Item::as_array) else {
-        return Vec::new();
-    };
-    array
-        .iter()
+    doc.get(section)
+        .and_then(Item::as_table_like)
+        .and_then(|table| table.get(key))
+        .and_then(Item::as_array)
+        .into_iter()
+        .flat_map(|array| array.iter())
         .filter_map(|entry| entry.as_str().map(str::to_owned))
         .collect()
 }

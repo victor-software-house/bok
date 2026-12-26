@@ -172,7 +172,7 @@ fn expand_impl_block(mut item_impl: ItemImpl, base_opts: &StructOptions) -> Resu
     let impl_cfg_attrs: Vec<Attribute> = item_impl
         .attrs
         .iter()
-        .filter(|attr| is_cfg_attr(attr))
+        .filter(|attr| attr.path().is_ident("cfg"))
         .cloned()
         .collect();
     let self_ty = (*item_impl.self_ty).clone();
@@ -200,10 +200,10 @@ fn expand_impl_block(mut item_impl: ItemImpl, base_opts: &StructOptions) -> Resu
             continue;
         };
         found_builder = true;
-        let (ext, start_item, helper_item) = expand_impl_method(method, attr_index, &ctx)?;
+        let (ext, start_item, call_fn) = expand_impl_method(method, attr_index, &ctx)?;
         external_items.push(ext);
         new_items.push(ImplItem::Fn(start_item));
-        new_items.push(ImplItem::Fn(helper_item));
+        new_items.push(ImplItem::Fn(call_fn));
     }
 
     if !found_builder {
@@ -225,7 +225,7 @@ struct MethodNames {
     state_mod: Ident,
     start_fn: Ident,
     finish_fn: Ident,
-    helper_name: Ident,
+    call_fn_name: Ident,
     prefix: String,
     crate_path: Path,
 }
@@ -265,13 +265,13 @@ fn resolve_method_names(
         .unwrap_or_else(|| Ident::new(&naming.fn_finish_fn, span));
     let prefix = opts.prefix.resolve(&naming.builder_prefix).to_owned();
     let crate_path = resolve_crate_path(opts.crate_path.clone(), span)?;
-    let helper_name = format_ident!("__bok_call_{method_stem}", span = span);
+    let call_fn_name = format_ident!("{}{method_stem}", naming.call_fn_prefix, span = span);
     Ok(MethodNames {
         builder_name,
         state_mod,
         start_fn,
         finish_fn,
-        helper_name,
+        call_fn_name,
         prefix,
         crate_path,
     })
@@ -326,12 +326,12 @@ fn expand_impl_method(
     let mut all_cfg_attrs = ctx.impl_cfg_attrs.to_vec();
     all_cfg_attrs.extend(attrs.cfg_attrs.iter().cloned());
 
-    let helper_name = names.helper_name;
+    let call_fn_name = names.call_fn_name;
     let spec = BuilderSpec {
         target: BuilderTarget::ImplMethod(Box::new(ImplMethodTarget {
             self_ty: ctx.self_ty.clone(),
             method_name: method_ident.clone(),
-            helper_name: helper_name.clone(),
+            call_fn_name: call_fn_name.clone(),
             method_generics,
             receiver: receiver_spec,
             asyncness: method.sig.asyncness,
@@ -355,14 +355,14 @@ fn expand_impl_method(
 
     let (external, start_tokens) = emit_method_builder(&spec)?;
     let start_item: ImplItemFn = parse2(start_tokens)?;
-    let helper_item = build_helper_method(
+    let call_fn = build_call_fn(
         &method,
-        &helper_name,
+        &call_fn_name,
         &param_muts,
         &attrs.cfg_attrs,
         &attrs.body_attrs,
     )?;
-    Ok((external, start_item, helper_item))
+    Ok((external, start_item, call_fn))
 }
 
 fn parse_receiver(
@@ -460,9 +460,9 @@ fn collect_fn_params(
     Ok((fields, param_muts))
 }
 
-fn build_helper_method(
+fn build_call_fn(
     original: &ImplItemFn,
-    helper_name: &Ident,
+    call_fn_name: &Ident,
     param_muts: &[bool],
     cfg_attrs: &[Attribute],
     body_attrs: &[Attribute],
@@ -516,44 +516,39 @@ fn build_helper_method(
         #(#cfg_attrs)*
         #(#body_attrs)*
         #[doc(hidden)]
-        #asyncness #safety fn #helper_name #generics(#(#params),*) #output #where_clause #block
+        #asyncness #safety fn #call_fn_name #generics(#(#params),*) #output #where_clause #block
     };
     parse2(tokens)
 }
 
 fn merge_generics(impl_generics: &Generics, method_generics: &Generics) -> Generics {
     let mut merged = Generics::default();
+    let all_params = impl_generics.params.iter().chain(&method_generics.params);
 
-    for source in [impl_generics, method_generics] {
-        for param in &source.params {
-            if matches!(param, GenericParam::Lifetime(_)) {
-                merged.params.push(param.clone());
-            }
-        }
-    }
-    for source in [impl_generics, method_generics] {
-        for param in &source.params {
-            if matches!(param, GenericParam::Type(_)) {
-                merged.params.push(param.clone());
-            }
-        }
-    }
-    for source in [impl_generics, method_generics] {
-        for param in &source.params {
-            if matches!(param, GenericParam::Const(_)) {
-                merged.params.push(param.clone());
-            }
-        }
-    }
+    merged.params.extend(
+        all_params
+            .clone()
+            .filter(|param| matches!(param, GenericParam::Lifetime(_)))
+            .cloned(),
+    );
+    merged.params.extend(
+        all_params
+            .clone()
+            .filter(|param| matches!(param, GenericParam::Type(_)))
+            .cloned(),
+    );
+    merged.params.extend(
+        all_params
+            .filter(|param| matches!(param, GenericParam::Const(_)))
+            .cloned(),
+    );
 
-    let mut predicates = Punctuated::new();
-    for source in [impl_generics, method_generics] {
-        if let Some(clause) = &source.where_clause {
-            for pred in &clause.predicates {
-                predicates.push(pred.clone());
-            }
-        }
-    }
+    let predicates: Punctuated<_, Token![,]> = impl_generics
+        .where_clause
+        .iter()
+        .chain(&method_generics.where_clause)
+        .flat_map(|clause| clause.predicates.iter().cloned())
+        .collect();
     if !predicates.is_empty() {
         merged.where_clause = Some(WhereClause {
             where_token: Token![where](Span::call_site()),
@@ -572,10 +567,6 @@ struct FnAttrs {
     body_attrs: Vec<Attribute>,
 }
 
-fn is_cfg_attr(attr: &Attribute) -> bool {
-    attr.path().is_ident("cfg") || attr.path().is_ident("cfg_attr")
-}
-
 fn extract_fn_attrs(attrs: &[Attribute]) -> FnAttrs {
     let mut out = FnAttrs {
         docs: Vec::new(),
@@ -588,7 +579,7 @@ fn extract_fn_attrs(attrs: &[Attribute]) -> FnAttrs {
         match attr.path().get_ident().map(Ident::to_string).as_deref() {
             Some("doc") => out.docs.push(attr.clone()),
             Some("must_use") => out.must_use = Some(attr.clone()),
-            Some("cfg" | "cfg_attr") => out.cfg_attrs.push(attr.clone()),
+            Some("cfg") => out.cfg_attrs.push(attr.clone()),
             Some("deprecated") => out.start_attrs.push(attr.clone()),
             Some("bok") => {}
             _ if is_builder_method_attr(attr) => {}

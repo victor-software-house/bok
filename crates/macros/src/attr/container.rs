@@ -1,17 +1,19 @@
 //! Struct options for `#[bok(...)]`.
 
 use proc_macro2::Span;
+#[cfg(feature = "builder")]
+use syn::Ident;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
-use syn::{Attribute, Error, Ident, LitStr, Path, Result, Visibility, parse_str};
+use syn::{Attribute, LitStr, Path, Result, Visibility};
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 use super::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::{BoolPolicy, IntoPolicy};
 use super::{
-    DeriveTarget, matches_builder, matches_getters, matches_with, set_once, skip_meta,
-    unknown_option, validate_prefix,
+    DeriveTarget, matches_builder, matches_getters, matches_with, parse_ident_lit, set_once,
+    skip_meta, unknown_option, validate_prefix,
 };
 #[cfg(feature = "getters")]
 use super::{GetterReturn, MutPolicy};
@@ -149,8 +151,7 @@ impl StructOptions {
                 self.vis = Some(meta.value()?.parse()?);
                 Ok(())
             }
-            "file" | "format" | "section" | "const_defaults" | "const_name" | "fn_name"
-            | "no_default_impl" | "allow_unknown" => skip_meta(meta),
+            _ if MacroDefaults::get().is_known_struct_opt(key.as_str()) => skip_meta(meta),
             _ => Err(unknown_option(
                 meta,
                 "struct",
@@ -362,14 +363,4 @@ impl StructOptions {
         }
         Ok(())
     }
-}
-
-fn parse_ident_lit(meta: &ParseNestedMeta<'_>, name: &str) -> Result<Ident> {
-    let lit: LitStr = meta.value()?.parse()?;
-    parse_str(&lit.value()).map_err(|err| {
-        Error::new(
-            lit.span(),
-            format!("`{name}` must be a valid Rust identifier: {err}"),
-        )
-    })
 }

@@ -1,10 +1,19 @@
 use indoc::indoc;
-use insta::assert_snapshot;
+use insta::{Settings, assert_snapshot};
 use proc_macro2::TokenStream;
-use rstest::rstest;
+use rstest::{Context, rstest};
 use syn::{File, parse2};
 
 use super::expand_attr;
+
+fn case_settings(ctx: &Context) -> Settings {
+    let mut settings = Settings::clone_current();
+    if let Some(desc) = ctx.description {
+        settings.set_snapshot_suffix(desc);
+    }
+    settings.set_prepend_module_to_snapshot(false);
+    settings
+}
 
 fn render_attr(attr: &str, item: &str) -> String {
     let attr_tokens: TokenStream = attr.parse().expect("valid test attr tokens");
@@ -208,7 +217,11 @@ fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
     "",
     "impl Client { #[builder] pub fn pair(&self, other: Option<(Self, &[Self])>) -> Option<(Self, &Self)> where Self: Clone { let _ = other; None } }"
 )]
-fn expands_additional_fn_options_and_nested_type_rewrites(#[case] attr: &str, #[case] item: &str) {
+fn expands_additional_fn_options_and_nested_type_rewrites(
+    #[context] ctx: Context,
+    #[case] attr: &str,
+    #[case] item: &str,
+) {
     let rendered = render_attr(attr, item);
-    assert_ne!(rendered, "");
+    case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }

@@ -28,8 +28,16 @@ impl ParseEnumFormatter for CatalogFormatter<'_> {
     }
 }
 
+const fn assert_send_sync_copy<T: Send + Sync + Copy + Unpin>() {}
+
 #[test]
 fn captures_structured_metadata_truncation_and_custom_formatters() {
+    assert_send_sync_copy::<ParseEnumError>();
+    assert_send_sync_copy::<ParseEnumReason>();
+    assert_send_sync_copy::<CaseSensitivity>();
+    assert_send_sync_copy::<DefaultEnumFormatter>();
+    assert_send_sync_copy::<UserEnumFormatter>();
+
     let err = ParseEnumError::for_input(
         "Format",
         "jsno",

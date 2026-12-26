@@ -19,6 +19,7 @@ fn block_on<F: Future + Send>(future: F) -> F::Output {
 }
 
 #[bok::builder]
+#[cfg_attr(all(), inline)]
 #[must_use]
 fn connect(
     host: String,
@@ -216,7 +217,7 @@ impl AssocOutput for S {
 #[bok::builder]
 impl S {
     #[builder]
-    #[inline]
+    #[cfg_attr(all(), inline)]
     fn with_added(&self, delta: u8) -> Self {
         Self {
             count: self.count + delta,

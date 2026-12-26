@@ -12,6 +12,7 @@ use super::spec::{
     ReceiverSpec, StructTarget,
 };
 use super::state_mod::emit_state_mod;
+use crate::defaults::MacroDefaults;
 
 /// Emits the full builder for a struct or free function.
 pub(crate) fn emit_builder(spec: &BuilderSpec) -> Result<TokenStream> {
@@ -70,35 +71,12 @@ pub(crate) struct SplitGenerics {
     pub(crate) where_clause: Option<WhereClause>,
 }
 
-#[derive(Clone, Copy)]
-enum StateIdentPolicy {
-    PreferShort,
-    AlwaysReserved,
-}
-
 impl SplitGenerics {
     pub(crate) fn for_spec(spec: &BuilderSpec) -> Self {
-        let (policy, extra_used) = match &spec.target {
-            BuilderTarget::Struct(target) => (
-                StateIdentPolicy::PreferShort,
-                Some(target.target_name.to_string()),
-            ),
-            BuilderTarget::FreeFn(_) | BuilderTarget::ImplMethod(_) => {
-                (StateIdentPolicy::AlwaysReserved, None)
-            }
-        };
-        Self::from_generics_with_policy(&spec.generics, policy, extra_used.as_deref())
+        Self::from_generics(&spec.generics)
     }
 
     pub(crate) fn from_generics(generics: &Generics) -> Self {
-        Self::from_generics_with_policy(generics, StateIdentPolicy::PreferShort, None)
-    }
-
-    fn from_generics_with_policy(
-        generics: &Generics,
-        policy: StateIdentPolicy,
-        extra_used: Option<&str>,
-    ) -> Self {
         let mut lifetimes = Vec::new();
         let mut type_params_with_bounds = Vec::new();
         let mut const_params = Vec::new();
@@ -106,9 +84,6 @@ impl SplitGenerics {
         let mut type_args = Vec::new();
         let mut const_args = Vec::new();
         let mut used_names = BTreeSet::new();
-        if let Some(name) = extra_used {
-            used_names.insert(name.to_owned());
-        }
 
         for param in &generics.params {
             match param {
@@ -140,7 +115,7 @@ impl SplitGenerics {
             }
         }
 
-        let state_ident = pick_state_ident(&used_names, policy);
+        let state_ident = pick_state_ident(&used_names);
 
         Self {
             lifetimes,
@@ -217,16 +192,14 @@ impl SplitGenerics {
     }
 }
 
-fn pick_state_ident(used: &BTreeSet<String>, policy: StateIdentPolicy) -> Ident {
-    if matches!(policy, StateIdentPolicy::PreferShort) && !used.contains("S") {
-        return Ident::new("S", Span::call_site());
-    }
-    if !used.contains("__BokState") {
-        return Ident::new("__BokState", Span::call_site());
+fn pick_state_ident(used: &BTreeSet<String>) -> Ident {
+    let base = MacroDefaults::get().naming.state_param.as_str();
+    if !used.contains(base) {
+        return Ident::new(base, Span::call_site());
     }
     let mut index = 1_usize;
     loop {
-        let candidate = format!("__BokState{index}");
+        let candidate = format!("{base}{index}");
         if !used.contains(&candidate) {
             return Ident::new(&candidate, Span::call_site());
         }
@@ -587,7 +560,7 @@ fn emit_impl_method_finish(
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
     let self_ty = &target.self_ty;
-    let helper_name = &target.helper_name;
+    let call_fn_name = &target.call_fn_name;
     let doc = format!(
         " Calls `{}` with the configured arguments.",
         target.method_name
@@ -634,7 +607,7 @@ fn emit_impl_method_finish(
             #[doc = #doc]
             #must_use
             #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> {
-                <#self_ty>::#helper_name #turbofish (#(#call_args),*)
+                <#self_ty>::#call_fn_name #turbofish (#(#call_args),*)
             }
         }
     } else {
@@ -642,7 +615,7 @@ fn emit_impl_method_finish(
             #[doc = #doc]
             #must_use
             #vis #safety fn #finish_fn(self) #return_ty {
-                <#self_ty>::#helper_name #turbofish (#(#call_args),*)
+                <#self_ty>::#call_fn_name #turbofish (#(#call_args),*)
             }
         }
     }

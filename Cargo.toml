@@ -13,7 +13,7 @@ readme = "README.md"
 [workspace.dependencies]
 bok-macros = { path = "crates/macros", version = "=0.0.1-rc.1", default-features = false }
 indoc = "2.0.8"
-insta = { version = "1.49.0", default-features = false }
+insta = { version = "=1.49.0", default-features = false }
 prettyplease = "0.3.0"
 proc-macro2 = { version = "1.0.107", default-features = false, features = ["proc-macro"] }
 quote = { version = "1.0.47", default-features = false, features = ["proc-macro"] }

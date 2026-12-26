@@ -21,11 +21,13 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Getters)?;
     let fields = named_fields(&parsed, "Getters")?;
 
-    let mut methods = Vec::with_capacity(fields.len());
-    for field in fields {
-        let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Getters)?;
-        methods.push(expand_field(field, &struct_opts, &field_opts, &parsed.vis)?);
-    }
+    let methods: Vec<TokenStream> = fields
+        .iter()
+        .map(|field| {
+            let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Getters)?;
+            expand_field(field, &struct_opts, &field_opts, &parsed.vis)
+        })
+        .collect::<Result<_>>()?;
 
     let name = &parsed.ident;
     let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
@@ -73,7 +75,8 @@ fn expand_field(
         .rename
         .as_ref()
         .map_or_else(|| raw_stem(ident), |(name, _)| name.clone());
-    let default_prefix = MacroDefaults::get().naming.getters_prefix.as_str();
+    let naming = &MacroDefaults::get().naming;
+    let default_prefix = naming.getters_prefix.as_str();
     let prefix = struct_opts.prefix.resolve(default_prefix);
     let doc_hint = first_doc_line(&field.attrs);
 
@@ -91,7 +94,8 @@ fn expand_field(
     let mut_getter = match mut_policy {
         MutPolicy::ReadOnly => TokenStream::new(),
         MutPolicy::WithMut => {
-            let mut_name = format_ident!("{prefix}{stem}_mut", span = ident.span());
+            let mut_name =
+                format_ident!("{prefix}{stem}{}", naming.mut_suffix, span = ident.span());
             let mut_docs = field_docs(
                 &stem,
                 doc_hint.as_deref(),
