@@ -48,8 +48,18 @@
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+#[cfg(feature = "enum-str")]
+pub mod enum_str;
 #[cfg(feature = "builder")]
 pub mod state;
 
+#[cfg(feature = "enum-str")]
+pub use bok_macros::EnumStr;
 #[cfg(feature = "with")]
 pub use bok_macros::With;
+
+#[cfg(feature = "enum-str")]
+pub use crate::enum_str::{
+    CaseSensitivity, DefaultEnumFormatter, ParseEnumError, ParseEnumFormatter, ParseEnumReason,
+    UserEnumFormatter,
+};

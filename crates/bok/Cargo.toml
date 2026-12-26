@@ -24,7 +24,7 @@ default = ["builder", "with", "getters", "enum-str", "std"]
 builder = []
 with = ["dep:bok-macros", "bok-macros?/with"]
 getters = []
-enum-str = []
+enum-str = ["dep:bok-macros", "bok-macros?/enum-str"]
 alloc = []
 std = ["alloc"]
 

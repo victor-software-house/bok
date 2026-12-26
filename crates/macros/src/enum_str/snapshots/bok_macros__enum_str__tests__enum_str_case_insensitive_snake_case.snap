@@ -1,0 +1,44 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl LogLevel {
+    /// All variants of `LogLevel` in declaration order.
+    pub(crate) const VARIANTS: &'static [Self] = &[Self::Warning, Self::HTTPTrace];
+    /// Canonical string names of every `LogLevel` variant.
+    pub(crate) const NAMES: &'static [&'static str] = &["warning", "http_trace"];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub(crate) const fn as_str(&self) -> &'static str {
+        match *self {
+            Self::Warning => "warning",
+            Self::HTTPTrace => "http_trace",
+        }
+    }
+}
+impl ::core::convert::AsRef<str> for LogLevel {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+impl ::core::str::FromStr for LogLevel {
+    type Err = my_bok::ParseEnumError;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "warning")
+            || ::core::primitive::str::eq_ignore_ascii_case(input, "warn")
+        {
+            return ::core::result::Result::Ok(Self::Warning);
+        }
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "http_trace") {
+            return ::core::result::Result::Ok(Self::HTTPTrace);
+        }
+        ::core::result::Result::Err(
+            my_bok::ParseEnumError::for_input(
+                ::core::stringify!(LogLevel),
+                input,
+                Self::NAMES,
+                my_bok::CaseSensitivity::Insensitive,
+            ),
+        )
+    }
+}

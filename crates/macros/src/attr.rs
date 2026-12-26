@@ -5,6 +5,32 @@ use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::{Attribute, Error, Expr, ExprClosure, Ident, Lit, LitStr, Meta, Result, Visibility};
 
+use crate::suggest;
+
+const STRUCT_OPTIONS: &[&str] = &[
+    "into",
+    "exact",
+    "flag",
+    "bool_param",
+    "prefix",
+    "no_prefix",
+    "vis",
+];
+
+const FIELD_OPTIONS: &[&str] = &[
+    "skip",
+    "into",
+    "exact",
+    "flag",
+    "bool_param",
+    "nested",
+    "iter",
+    "iter_into",
+    "with",
+    "rename",
+    "vis",
+];
+
 /// Controls whether fields default to `impl Into<T>` or take exact types.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum IntoPolicy {
@@ -101,7 +127,7 @@ impl StructOptions {
             attr.parse_nested_meta(|meta| {
                 let span = meta.path.span();
                 let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "struct"));
+                    return Err(unknown_option(&meta, "struct", STRUCT_OPTIONS));
                 };
                 match ident.to_string().as_str() {
                     "into" => {
@@ -139,7 +165,7 @@ impl StructOptions {
                         set_once(&mut vis_span, span, "vis")?;
                         options.vis = Some(meta.value()?.parse()?);
                     }
-                    _ => return Err(unknown_option(&meta, "struct")),
+                    _ => return Err(unknown_option(&meta, "struct", STRUCT_OPTIONS)),
                 }
                 Ok(())
             })?;
@@ -162,7 +188,7 @@ impl FieldOptions {
     fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(meta, "field"));
+            return Err(unknown_option(meta, "field", FIELD_OPTIONS));
         };
         match ident.to_string().as_str() {
             "skip" => set_once(&mut self.skip, span, "skip")?,
@@ -195,7 +221,7 @@ impl FieldOptions {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")?;
             }
-            _ => return Err(unknown_option(meta, "field")),
+            _ => return Err(unknown_option(meta, "field", FIELD_OPTIONS)),
         }
         Ok(())
     }
@@ -317,13 +343,14 @@ fn set_mode_once(slot: &mut Option<(FieldMode, Span)>, mode: FieldMode, span: Sp
     Ok(())
 }
 
-fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str) -> Error {
+fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str, allowed: &[&str]) -> Error {
     let name = meta
         .path
         .get_ident()
         .map_or_else(|| "option".to_owned(), Ident::to_string);
+    let hint = suggest::suffix(&name, allowed);
     Error::new(
         meta.path.span(),
-        format!("unknown `#[bok({name})]` option on {target}"),
+        format!("unknown `#[bok({name})]` option on {target}{hint}"),
     )
 }

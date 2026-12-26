@@ -11,6 +11,8 @@ Rust struct and enum ergonomics between `bon` and Lombok.
 - `Getters`: idiomatic readers (`foo()`, `foo_mut()`) without `get_` prefixes.
 - `EnumStr`: `const fn as_str`, `Display`, and `FromStr` for unit enums.
 
+See [the API reference](docs/api.md) for defaults, attributes, and examples.
+
 ## Workspace layout
 
 - `crates/bok`: `no_std` public facade crate and compile-time typestate markers.
