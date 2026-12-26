@@ -1,79 +1,70 @@
-//! Field-level `#[bok(...)]` parsing shared across derives.
+//! Field options for `#[bok(...)]`.
 
 use proc_macro2::Span;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
-use syn::{Attribute, Error, ExprClosure, LitStr, Result, Token, Visibility};
+use syn::{Attribute, Error, Expr, ExprClosure, LitStr, Result, Token, Visibility};
 
-#[cfg(feature = "with")]
+#[cfg(any(feature = "with", feature = "builder"))]
 use super::{BoolPolicy, IntoPolicy};
 use super::{
-    DeriveTarget, matches_getters, matches_with, set_once, set_pair_once, skip_meta,
-    unknown_option, validate_stem,
+    DeriveTarget, matches_builder, matches_getters, matches_with, set_once, set_pair_once,
+    skip_meta, unknown_option, validate_stem,
 };
 #[cfg(feature = "getters")]
 use super::{GetterReturn, MutPolicy};
+use crate::defaults::MacroDefaults;
 
-const FIELD_OPTIONS: &[&str] = &[
-    "skip",
-    "into",
-    "exact",
-    "flag",
-    "bool_param",
-    "nested",
-    "iter",
-    "iter_into",
-    "with",
-    "rename",
-    "vis",
-    "copy",
-    "ref",
-    "deref",
-    "mut",
-    "no_mut",
-    "getters",
-    "builder",
-    "defaults",
-    "key",
-    "default",
-];
-
-/// Controls collection conversion for `#[bok(iter)]` and `#[bok(iter_into)]`.
-#[cfg(feature = "with")]
+/// How `#[bok(iter)]` or `#[bok(iter_into)]` reads items.
+#[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IterMode {
-    /// Accept `impl IntoIterator<Item = Elem>`.
+    /// Take `impl IntoIterator<Item = Elem>`.
     Exact,
-    /// Accept `impl IntoIterator<Item = impl Into<Elem>>` (or pair of `Into`).
+    /// Take `impl IntoIterator<Item = impl Into<Elem>>`.
     Into,
 }
 
-/// Mutually exclusive setter override modes on a single field.
-#[cfg(feature = "with")]
+/// Custom setter mode on a field.
+#[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
 pub(crate) enum FieldMode {
-    /// Transform a nested struct (or `Option<Nested>`) via `FnOnce(T) -> T`.
+    /// Update a nested field with `FnOnce(T) -> T`.
     Nested,
-    /// Replace a collection from `IntoIterator`.
+    /// Build a list or map from `IntoIterator`.
     Iter(IterMode),
-    /// Transform explicit parameters into the field value via a user closure.
+    /// Turn typed args into the field value with a closure.
     CustomWith(ExprClosure),
 }
 
-/// Field-level `#[bok(...)]` configuration for a specific derive target.
+/// Fallback used when a builder field is not set.
+#[cfg(feature = "builder")]
+#[derive(Clone)]
+pub(crate) enum DefaultFallback {
+    /// Use `Default::default()`.
+    TraitDefault,
+    /// Run a Rust expr when unset.
+    Expr(Box<Expr>),
+}
+
+/// Parsed field options for one derive.
 #[derive(Clone, Default)]
 pub(crate) struct FieldOptions {
     pub(crate) skip: Option<Span>,
-    #[cfg(feature = "with")]
+    #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) into: Option<(IntoPolicy, Span)>,
-    #[cfg(feature = "with")]
+    #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) bool_policy: Option<(BoolPolicy, Span)>,
-    #[cfg(feature = "with")]
+    #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) mode: Option<(FieldMode, Span)>,
     #[cfg(feature = "getters")]
     pub(crate) getter_return: Option<(GetterReturn, Span)>,
     #[cfg(feature = "getters")]
     pub(crate) mut_policy: Option<(MutPolicy, Span)>,
+    #[cfg(feature = "builder")]
+    pub(crate) overwritable: Option<Span>,
+    #[cfg(feature = "builder")]
+    pub(crate) default: Option<(DefaultFallback, Span)>,
     pub(crate) rename: Option<(String, Span)>,
     pub(crate) vis: Option<(Visibility, Span)>,
 }
@@ -85,6 +76,8 @@ struct FieldSpans {
     mode: Option<Span>,
     getter_return: Option<Span>,
     mut_policy: Option<Span>,
+    overwritable: Option<Span>,
+    default: Option<Span>,
 }
 
 impl FieldOptions {
@@ -107,7 +100,11 @@ impl FieldOptions {
     ) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(meta, "field", FIELD_OPTIONS));
+            return Err(unknown_option(
+                meta,
+                "field",
+                &MacroDefaults::get().options.field_opts,
+            ));
         };
         let key = ident.to_string();
         match key.as_str() {
@@ -115,11 +112,11 @@ impl FieldOptions {
             "with" if meta.input.peek(Token![=]) => {
                 let closure: ExprClosure = meta.value()?.parse()?;
                 set_mode_span(&mut spans.mode, span)?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.mode = Some((FieldMode::CustomWith(closure), span));
                 }
-                #[cfg(not(feature = "with"))]
+                #[cfg(not(any(feature = "with", feature = "builder")))]
                 let _ = closure;
                 Ok(())
             }
@@ -132,6 +129,15 @@ impl FieldOptions {
             "copy" | "ref" | "deref" | "mut" | "no_mut" => {
                 self.apply_getter_option(key.as_str(), span, spans)
             }
+            "overwritable" => {
+                set_once(&mut spans.overwritable, span, "overwritable")?;
+                #[cfg(feature = "builder")]
+                {
+                    self.overwritable = Some(span);
+                }
+                Ok(())
+            }
+            "default" => self.apply_default_option(meta, span, spans),
             "rename" => {
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
@@ -142,9 +148,37 @@ impl FieldOptions {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")
             }
-            "key" | "default" => skip_meta(meta),
-            _ => Err(unknown_option(meta, "field", FIELD_OPTIONS)),
+            "key" => skip_meta(meta),
+            _ => Err(unknown_option(
+                meta,
+                "field",
+                &MacroDefaults::get().options.field_opts,
+            )),
         }
+    }
+
+    fn apply_default_option(
+        &mut self,
+        meta: &ParseNestedMeta<'_>,
+        span: Span,
+        spans: &mut FieldSpans,
+    ) -> Result<()> {
+        set_once(&mut spans.default, span, "default")?;
+        if meta.input.peek(Token![=]) {
+            let expr: Expr = meta.value()?.parse()?;
+            #[cfg(feature = "builder")]
+            {
+                self.default = Some((DefaultFallback::Expr(Box::new(expr)), span));
+            }
+            #[cfg(not(feature = "builder"))]
+            let _ = expr;
+        } else {
+            #[cfg(feature = "builder")]
+            {
+                self.default = Some((DefaultFallback::TraitDefault, span));
+            }
+        }
+        Ok(())
     }
 
     fn apply_scope(
@@ -157,6 +191,7 @@ impl FieldOptions {
         let active = match scope {
             "with" => matches_with(target),
             "getters" => matches_getters(target),
+            "builder" => matches_builder(target),
             _ => false,
         };
         meta.parse_nested_meta(|nested| {
@@ -178,14 +213,14 @@ impl FieldOptions {
         match key {
             "into" => {
                 set_once(&mut spans.into, span, "into/exact")?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.into = Some((IntoPolicy::Into, span));
                 }
             }
             "exact" => {
                 set_once(&mut spans.into, span, "into/exact")?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.into = Some((IntoPolicy::Exact, span));
                 }
@@ -199,35 +234,35 @@ impl FieldOptions {
             }
             "flag" => {
                 set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.bool_policy = Some((BoolPolicy::Flag, span));
                 }
             }
             "bool_param" => {
                 set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.bool_policy = Some((BoolPolicy::Param, span));
                 }
             }
             "nested" => {
                 set_mode_span(&mut spans.mode, span)?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.mode = Some((FieldMode::Nested, span));
                 }
             }
             "iter" => {
                 set_mode_span(&mut spans.mode, span)?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.mode = Some((FieldMode::Iter(IterMode::Exact), span));
                 }
             }
             "iter_into" => {
                 set_mode_span(&mut spans.mode, span)?;
-                #[cfg(feature = "with")]
+                #[cfg(any(feature = "with", feature = "builder"))]
                 {
                     self.mode = Some((FieldMode::Iter(IterMode::Into), span));
                 }
@@ -279,7 +314,7 @@ impl FieldOptions {
         Ok(())
     }
 
-    #[cfg(feature = "with")]
+    #[cfg(any(feature = "with", feature = "builder"))]
     fn validate(&self) -> Result<()> {
         if let (Some((mode, span)), Some(_)) = (&self.mode, self.into) {
             let message = match mode {
@@ -302,10 +337,10 @@ impl FieldOptions {
         Ok(())
     }
 
-    #[cfg(not(feature = "with"))]
+    #[cfg(not(any(feature = "with", feature = "builder")))]
     #[expect(
         clippy::unnecessary_wraps,
-        reason = "shares uniform fallible signature with the `with`-enabled validator"
+        reason = "shares uniform fallible signature with the setter validator"
     )]
     fn validate(&self) -> Result<()> {
         Ok(())

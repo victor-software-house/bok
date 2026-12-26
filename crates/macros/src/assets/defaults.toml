@@ -1,4 +1,4 @@
-# Default type and name lists for `bok-macros`.
+# Default type, option, format, and naming tables for `bok-macros`.
 #
 # Loaded at compile time from `src/assets.rs` so no list lives in Rust code.
 
@@ -57,3 +57,101 @@ map = ["BTreeMap", "HashMap", "IndexMap"]
 
 [identifiers]
 reserved_bare = ["self", "Self", "super", "crate", "_"]
+
+[naming]
+crate_path = "::bok"
+with_prefix = "with_"
+getters_prefix = ""
+builder_suffix = "Builder"
+state_mod_suffix = "_builder"
+start_fn = "builder"
+finish_fn = "build"
+to_builder_fn = "to_builder"
+defaults_const = "DEFAULTS"
+defaults_fn = "defaults"
+
+[options]
+struct = [
+  "into",
+  "exact",
+  "flag",
+  "bool_param",
+  "prefix",
+  "no_prefix",
+  "vis",
+  "copy",
+  "ref",
+  "deref",
+  "mut",
+  "no_mut",
+  "builder_name",
+  "state_mod",
+  "start_fn",
+  "finish_fn",
+  "to_builder_fn",
+  "no_to_builder",
+  "overwritable",
+  "crate",
+  "with",
+  "getters",
+  "builder",
+  "defaults",
+  "file",
+  "format",
+  "section",
+  "const_defaults",
+  "const_name",
+  "fn_name",
+  "no_default_impl",
+  "allow_unknown",
+]
+field = [
+  "skip",
+  "into",
+  "exact",
+  "flag",
+  "bool_param",
+  "nested",
+  "iter",
+  "iter_into",
+  "with",
+  "rename",
+  "vis",
+  "copy",
+  "ref",
+  "deref",
+  "mut",
+  "no_mut",
+  "overwritable",
+  "default",
+  "getters",
+  "builder",
+  "defaults",
+  "key",
+]
+enum = [
+  "rename_all",
+  "case_insensitive",
+  "no_display",
+  "no_from_str",
+  "vis",
+  "crate",
+]
+variant = ["rename", "alias"]
+case_styles = [
+  "kebab-case",
+  "snake_case",
+  "SCREAMING_SNAKE_CASE",
+  "SCREAMING-KEBAB-CASE",
+  "camelCase",
+  "PascalCase",
+  "lowercase",
+  "UPPERCASE",
+]
+
+[formats]
+toml = ["toml"]
+yaml = ["yaml", "yml", "json"]
+
+[durations]
+units = ["ns", "us", "ms", "s", "m", "h"]

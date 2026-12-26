@@ -4,12 +4,13 @@
 const MAX_LEN: usize = 48;
 
 /// Returns the closest candidate name when `input` looks like a short typo.
-pub(crate) fn closest<'a>(input: &str, candidates: &[&'a str]) -> Option<&'a str> {
+pub(crate) fn closest<'a, S: AsRef<str>>(input: &str, candidates: &'a [S]) -> Option<&'a str> {
     if input.is_empty() {
         return None;
     }
     let mut best: Option<(&'a str, u8)> = None;
-    for &candidate in candidates {
+    for candidate_entry in candidates {
+        let candidate = candidate_entry.as_ref();
         let Some(distance) = bounded_osa(input, candidate) else {
             continue;
         };
@@ -23,7 +24,7 @@ pub(crate) fn closest<'a>(input: &str, candidates: &[&'a str]) -> Option<&'a str
 }
 
 /// Formats a did-you-mean suffix when a close match exists.
-pub(crate) fn suffix(input: &str, candidates: &[&str]) -> String {
+pub(crate) fn suffix<S: AsRef<str>>(input: &str, candidates: &[S]) -> String {
     closest(input, candidates).map_or_else(String::new, |candidate| {
         format!("; did you mean `{candidate}`?")
     })

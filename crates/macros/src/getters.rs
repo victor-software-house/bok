@@ -6,19 +6,20 @@ mod tests;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::spanned::Spanned;
-use syn::{Data, DeriveInput, Error, Field, Fields, Ident, Result, Type, Visibility, parse2};
+use syn::{DeriveInput, Error, Field, Ident, Result, Type, Visibility, parse2};
 
 use crate::attr::{
     DeriveTarget, FieldOptions, GetterReturn, MutPolicy, StructOptions, field_docs, first_doc_line,
-    prefixed_ident, raw_stem,
+    named_fields, prefixed_ident, raw_stem,
 };
 use crate::classify::{FieldShape, classify};
+use crate::defaults::MacroDefaults;
 
 /// Expands `#[derive(Getters)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let parsed: DeriveInput = parse2(input)?;
     let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Getters)?;
-    let fields = named_fields(&parsed)?;
+    let fields = named_fields(&parsed, "Getters")?;
 
     let mut methods = Vec::with_capacity(fields.len());
     for field in fields {
@@ -34,30 +35,6 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
             #(#methods)*
         }
     })
-}
-
-fn named_fields(input: &DeriveInput) -> Result<Vec<&Field>> {
-    match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(named) => Ok(named.named.iter().collect()),
-            Fields::Unnamed(_) => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(Getters)]` requires a struct with named fields; tuple structs are not supported",
-            )),
-            Fields::Unit => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(Getters)]` requires a struct with named fields; unit structs have no fields",
-            )),
-        },
-        Data::Enum(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(Getters)]` only supports structs with named fields, not enums",
-        )),
-        Data::Union(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(Getters)]` only supports structs with named fields, not unions",
-        )),
-    }
 }
 
 enum GetterView<'a> {
@@ -96,7 +73,8 @@ fn expand_field(
         .rename
         .as_ref()
         .map_or_else(|| raw_stem(ident), |(name, _)| name.clone());
-    let prefix = struct_opts.prefix.resolve("");
+    let default_prefix = MacroDefaults::get().naming.getters_prefix.as_str();
+    let prefix = struct_opts.prefix.resolve(default_prefix);
     let doc_hint = first_doc_line(&field.attrs);
 
     let mode = field_opts

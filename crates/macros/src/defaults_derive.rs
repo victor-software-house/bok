@@ -18,64 +18,14 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
-use syn::token::Paren;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, ExprClosure, Field, Fields, Ident, LitStr, Pat,
-    PatType, Result, Token, Type, TypePath, Visibility, parse_str, parse2,
+    Attribute, DeriveInput, Error, Expr, ExprClosure, Field, Ident, LitStr, Pat, PatType, Result,
+    Token, Type, TypePath, Visibility, parse_str, parse2,
 };
 
+use crate::attr::{named_fields, raw_stem, set_once, set_pair_once, skip_meta, unknown_option};
+use crate::defaults::MacroDefaults;
 use crate::suggest;
-
-const STRUCT_OPTIONS: &[&str] = &[
-    "file",
-    "format",
-    "section",
-    "const_defaults",
-    "const_name",
-    "fn_name",
-    "no_default_impl",
-    "allow_unknown",
-    "vis",
-    "defaults",
-    "with",
-    "getters",
-    "builder",
-    "into",
-    "exact",
-    "flag",
-    "bool_param",
-    "prefix",
-    "no_prefix",
-    "copy",
-    "ref",
-    "deref",
-    "mut",
-    "no_mut",
-];
-
-const FIELD_OPTIONS: &[&str] = &[
-    "key",
-    "nested",
-    "default",
-    "skip",
-    "with",
-    "defaults",
-    "getters",
-    "builder",
-    "into",
-    "exact",
-    "flag",
-    "bool_param",
-    "iter",
-    "iter_into",
-    "rename",
-    "vis",
-    "copy",
-    "ref",
-    "deref",
-    "mut",
-    "no_mut",
-];
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum UnknownPolicy {
@@ -116,7 +66,11 @@ impl DefaultsStructOptions {
     fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(meta, "struct", STRUCT_OPTIONS));
+            return Err(unknown_option(
+                meta,
+                "struct",
+                &MacroDefaults::get().options.struct_opts,
+            ));
         };
         match ident.to_string().as_str() {
             "defaults" => meta.parse_nested_meta(|nested| self.apply_meta(&nested))?,
@@ -180,8 +134,17 @@ impl DefaultsStructOptions {
                 set_pair_once(&mut self.vis, (vis, span), "vis")?;
             }
             "into" | "exact" | "flag" | "bool_param" | "prefix" | "no_prefix" | "copy" | "ref"
-            | "deref" | "mut" | "no_mut" => skip_meta(meta)?,
-            _ => return Err(unknown_option(meta, "struct", STRUCT_OPTIONS)),
+            | "deref" | "mut" | "no_mut" | "builder_name" | "state_mod" | "start_fn"
+            | "finish_fn" | "to_builder_fn" | "no_to_builder" | "overwritable" | "crate" => {
+                skip_meta(meta)?;
+            }
+            _ => {
+                return Err(unknown_option(
+                    meta,
+                    "struct",
+                    &MacroDefaults::get().options.struct_opts,
+                ));
+            }
         }
         Ok(())
     }
@@ -213,7 +176,11 @@ impl DefaultsFieldOptions {
     fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(meta, "field", FIELD_OPTIONS));
+            return Err(unknown_option(
+                meta,
+                "field",
+                &MacroDefaults::get().options.field_opts,
+            ));
         };
         match ident.to_string().as_str() {
             "defaults" => meta.parse_nested_meta(|nested| self.apply_meta(&nested))?,
@@ -245,8 +212,14 @@ impl DefaultsFieldOptions {
                 set_pair_once(&mut self.fallback, (fallback, span), "default")?;
             }
             "into" | "exact" | "flag" | "bool_param" | "iter" | "iter_into" | "rename" | "vis"
-            | "copy" | "ref" | "deref" | "mut" | "no_mut" => skip_meta(meta)?,
-            _ => return Err(unknown_option(meta, "field", FIELD_OPTIONS)),
+            | "copy" | "ref" | "deref" | "mut" | "no_mut" | "overwritable" => skip_meta(meta)?,
+            _ => {
+                return Err(unknown_option(
+                    meta,
+                    "field",
+                    &MacroDefaults::get().options.field_opts,
+                ));
+            }
         }
         Ok(())
     }
@@ -292,7 +265,7 @@ fn expand_from_source(
     raw: &str,
     format: SourceFormat,
 ) -> Result<TokenStream> {
-    let fields = named_fields(parsed)?;
+    let fields = named_fields(parsed, "Defaults")?;
     let root = parse_source(raw, format, file_rel, file_span)?;
     let section = match &struct_opts.section {
         Some((path, span)) => root.lookup_dot_path(path).ok_or_else(|| {
@@ -487,48 +460,57 @@ fn emit_impls(
         );
     };
 
+    let naming = &MacroDefaults::get().naming;
     let const_name = struct_opts.const_name.as_ref().map_or_else(
-        || Ident::new("DEFAULTS", Span::call_site()),
+        || Ident::new(&naming.defaults_const, Span::call_site()),
         |(id, _)| id.clone(),
     );
     let fn_name = struct_opts.fn_name.as_ref().map_or_else(
-        || Ident::new("defaults", Span::call_site()),
+        || Ident::new(&naming.defaults_fn, Span::call_site()),
         |(id, _)| id.clone(),
     );
     let default_impl_policy = struct_opts
         .default_impl
         .map_or(DefaultImplPolicy::Emit, |(policy, _)| policy);
 
-    let ctor_block = if mode == ConstMode::Const {
-        let const_doc = format!(" Compile-time defaults loaded from `{file_rel}`.");
-        let fn_doc = format!(" Returns compile-time defaults loaded from `{file_rel}`.");
-        quote! {
-            impl #impl_generics #name #ty_generics #where_clause {
-                #[doc = #const_doc]
-                #vis const #const_name: Self = Self {
-                    #(#field_inits,)*
-                };
+    let emit_runtime_fn = default_impl_policy == DefaultImplPolicy::Skip
+        || struct_opts.fn_name.is_some()
+        || struct_opts.vis.is_some();
 
-                #[doc = #fn_doc]
-                #[must_use]
-                #vis const fn #fn_name() -> Self {
-                    Self::#const_name
-                }
-            }
-        }
-    } else {
-        let fn_doc = format!(" Returns defaults loaded from `{file_rel}`.");
-        quote! {
-            impl #impl_generics #name #ty_generics #where_clause {
-                #[doc = #fn_doc]
-                #[must_use]
-                #vis fn #fn_name() -> Self {
-                    Self {
+    let ctor_block = match (mode, emit_runtime_fn) {
+        (ConstMode::Const, _) => {
+            let const_doc = format!(" Compile-time defaults loaded from `{file_rel}`.");
+            let fn_doc = format!(" Returns compile-time defaults loaded from `{file_rel}`.");
+            quote! {
+                impl #impl_generics #name #ty_generics #where_clause {
+                    #[doc = #const_doc]
+                    #vis const #const_name: Self = Self {
                         #(#field_inits,)*
+                    };
+
+                    #[doc = #fn_doc]
+                    #[must_use]
+                    #vis const fn #fn_name() -> Self {
+                        Self::#const_name
                     }
                 }
             }
         }
+        (ConstMode::Runtime, true) => {
+            let fn_doc = format!(" Returns defaults loaded from `{file_rel}`.");
+            quote! {
+                impl #impl_generics #name #ty_generics #where_clause {
+                    #[doc = #fn_doc]
+                    #[must_use]
+                    #vis fn #fn_name() -> Self {
+                        Self {
+                            #(#field_inits,)*
+                        }
+                    }
+                }
+            }
+        }
+        (ConstMode::Runtime, false) => TokenStream::new(),
     };
 
     let default_impl = match (default_impl_policy, mode) {
@@ -539,10 +521,19 @@ fn emit_impls(
                 }
             }
         },
-        (DefaultImplPolicy::Emit, ConstMode::Runtime) => quote! {
+        (DefaultImplPolicy::Emit, ConstMode::Runtime) if emit_runtime_fn => quote! {
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
                     Self::#fn_name()
+                }
+            }
+        },
+        (DefaultImplPolicy::Emit, ConstMode::Runtime) => quote! {
+            impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
+                fn default() -> Self {
+                    Self {
+                        #(#field_inits,)*
+                    }
                 }
             }
         },
@@ -558,30 +549,6 @@ fn emit_impls(
     }
 }
 
-fn named_fields(input: &DeriveInput) -> Result<Vec<&Field>> {
-    match &input.data {
-        Data::Struct(data) => match &data.fields {
-            Fields::Named(named) => Ok(named.named.iter().collect()),
-            Fields::Unnamed(_) => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(Defaults)]` requires a struct with named fields; tuple structs are not supported",
-            )),
-            Fields::Unit => Err(Error::new(
-                input.ident.span(),
-                "`#[derive(Defaults)]` requires a struct with named fields; unit structs have no fields",
-            )),
-        },
-        Data::Enum(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(Defaults)]` only supports structs with named fields, not enums",
-        )),
-        Data::Union(_) => Err(Error::new(
-            input.ident.span(),
-            "`#[derive(Defaults)]` only supports structs with named fields, not unions",
-        )),
-    }
-}
-
 fn is_option_field(ty: &Type) -> bool {
     let Type::Path(TypePath {
         qself: None,
@@ -594,52 +561,4 @@ fn is_option_field(ty: &Type) -> bool {
     path.segments
         .last()
         .is_some_and(|segment| segment.ident == "Option")
-}
-
-fn raw_stem(ident: &Ident) -> String {
-    let text = ident.to_string();
-    text.strip_prefix("r#").unwrap_or(&text).to_owned()
-}
-
-fn skip_meta(meta: &ParseNestedMeta<'_>) -> Result<()> {
-    if meta.input.peek(Token![=]) {
-        let _: Expr = meta.value()?.parse()?;
-    } else if meta.input.peek(Paren) {
-        meta.parse_nested_meta(|nested| skip_meta(&nested))?;
-    }
-    Ok(())
-}
-
-fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {
-    if slot.is_some() {
-        return Err(Error::new(
-            span,
-            format!("duplicate `#[bok({group})]` option"),
-        ));
-    }
-    *slot = Some(span);
-    Ok(())
-}
-
-fn set_pair_once<T>(slot: &mut Option<(T, Span)>, next: (T, Span), group: &str) -> Result<()> {
-    if slot.is_some() {
-        return Err(Error::new(
-            next.1,
-            format!("duplicate `#[bok({group})]` option"),
-        ));
-    }
-    *slot = Some(next);
-    Ok(())
-}
-
-fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str, allowed: &[&str]) -> Error {
-    let name = meta
-        .path
-        .get_ident()
-        .map_or_else(|| "option".to_owned(), Ident::to_string);
-    let hint = suggest::suffix(&name, allowed);
-    Error::new(
-        meta.path.span(),
-        format!("unknown `#[bok({name})]` option on {target}{hint}"),
-    )
 }

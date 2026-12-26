@@ -4,40 +4,21 @@
 mod tests;
 
 use std::collections::BTreeMap;
-use std::{iter, mem};
+use std::iter;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::{
     Attribute, Data, DeriveInput, Error, Fields, Ident, LitStr, Path, Result, Variant, Visibility,
-    parse_quote, parse2,
+    parse_quote, parse_str, parse2,
 };
 
+use crate::attr::{set_once, unknown_option};
+use crate::case::{capitalize, split_words};
+use crate::defaults::MacroDefaults;
 use crate::suggest;
 
-const CASE_NAMES: &[&str] = &[
-    "kebab-case",
-    "snake_case",
-    "SCREAMING_SNAKE_CASE",
-    "SCREAMING-KEBAB-CASE",
-    "camelCase",
-    "PascalCase",
-    "lowercase",
-    "UPPERCASE",
-];
-
-const ENUM_OPTIONS: &[&str] = &[
-    "rename_all",
-    "case_insensitive",
-    "no_display",
-    "no_from_str",
-    "vis",
-    "crate",
-];
-
-const VARIANT_OPTIONS: &[&str] = &["rename", "alias"];
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum CaseRule {
     #[default]
@@ -63,12 +44,12 @@ impl CaseRule {
             "lowercase" => Ok(Self::Lower),
             "UPPERCASE" => Ok(Self::Upper),
             _ => {
-                let hint = suggest::suffix(raw, CASE_NAMES);
+                let styles = &MacroDefaults::get().options.case_styles;
+                let hint = suggest::suffix(raw, styles);
+                let expected = styles.join(", ");
                 Err(Error::new(
                     span,
-                    format!(
-                        "unknown `rename_all` case `{raw}`{hint}; expected one of: kebab-case, snake_case, SCREAMING_SNAKE_CASE, SCREAMING-KEBAB-CASE, camelCase, PascalCase, lowercase, UPPERCASE"
-                    ),
+                    format!("unknown `rename_all` case `{raw}`{hint}; expected one of: {expected}"),
                 ))
             }
         }
@@ -126,13 +107,15 @@ struct EnumOptions {
 
 impl Default for EnumOptions {
     fn default() -> Self {
+        let crate_path = parse_str(&MacroDefaults::get().naming.crate_path)
+            .unwrap_or_else(|_| parse_quote!(::bok));
         Self {
             rename_all: CaseRule::default(),
             match_mode: MatchMode::default(),
             display: EmitToggle::default(),
             from_str: EmitToggle::default(),
             vis: None,
-            crate_path: parse_quote!(::bok),
+            crate_path,
         }
     }
 }
@@ -146,12 +129,13 @@ impl EnumOptions {
         let mut from_str_span: Option<Span> = None;
         let mut vis_span: Option<Span> = None;
         let mut crate_span: Option<Span> = None;
+        let allowed = &MacroDefaults::get().options.enum_opts;
 
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
             attr.parse_nested_meta(|meta| {
                 let span = meta.path.span();
                 let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "enum", ENUM_OPTIONS));
+                    return Err(unknown_option(&meta, "enum", allowed));
                 };
                 match ident.to_string().as_str() {
                     "rename_all" => {
@@ -179,7 +163,7 @@ impl EnumOptions {
                         set_once(&mut crate_span, span, "crate")?;
                         options.crate_path = meta.value()?.parse()?;
                     }
-                    _ => return Err(unknown_option(&meta, "enum", ENUM_OPTIONS)),
+                    _ => return Err(unknown_option(&meta, "enum", allowed)),
                 }
                 Ok(())
             })?;
@@ -197,11 +181,12 @@ struct VariantOptions {
 impl VariantOptions {
     fn parse(attrs: &[Attribute]) -> Result<Self> {
         let mut options = Self::default();
+        let allowed = &MacroDefaults::get().options.variant_opts;
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
             attr.parse_nested_meta(|meta| {
                 let span = meta.path.span();
                 let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "variant", VARIANT_OPTIONS));
+                    return Err(unknown_option(&meta, "variant", allowed));
                 };
                 match ident.to_string().as_str() {
                     "rename" => {
@@ -223,7 +208,7 @@ impl VariantOptions {
                         }
                         options.aliases.push((text, lit.span()));
                     }
-                    _ => return Err(unknown_option(&meta, "variant", VARIANT_OPTIONS)),
+                    _ => return Err(unknown_option(&meta, "variant", allowed)),
                 }
                 Ok(())
             })?;
@@ -457,85 +442,4 @@ fn emit_from_str(
             }
         }
     }
-}
-
-#[derive(Clone, Copy)]
-enum CharClass {
-    Upper,
-    Lower,
-    Digit,
-}
-
-fn split_words(ident: &str) -> Vec<String> {
-    let mut words = Vec::new();
-    let mut current = String::new();
-    let mut prev: Option<CharClass> = None;
-    let mut chars = ident.chars().peekable();
-
-    while let Some(ch) = chars.next() {
-        if ch == '_' {
-            if !current.is_empty() {
-                words.push(mem::take(&mut current));
-            }
-            prev = None;
-            continue;
-        }
-        let next_is_lower = chars.peek().is_some_and(char::is_ascii_lowercase);
-        if ch.is_ascii_uppercase() {
-            let starts_new_word = match prev {
-                Some(CharClass::Lower | CharClass::Digit) => true,
-                Some(CharClass::Upper) => next_is_lower,
-                None => false,
-            };
-            if starts_new_word && !current.is_empty() {
-                words.push(mem::take(&mut current));
-            }
-            current.push(ch.to_ascii_lowercase());
-            prev = Some(CharClass::Upper);
-        } else if ch.is_ascii_digit() {
-            current.push(ch);
-            prev = Some(CharClass::Digit);
-        } else {
-            current.push(ch.to_ascii_lowercase());
-            prev = Some(CharClass::Lower);
-        }
-    }
-    if !current.is_empty() {
-        words.push(current);
-    }
-    words
-}
-
-fn capitalize(word: &str) -> String {
-    let mut chars = word.chars();
-    let Some(first) = chars.next() else {
-        return String::new();
-    };
-    let mut out = String::with_capacity(word.len());
-    out.push(first.to_ascii_uppercase());
-    out.extend(chars);
-    out
-}
-
-fn set_once(slot: &mut Option<Span>, span: Span, name: &str) -> Result<()> {
-    if slot.is_some() {
-        return Err(Error::new(
-            span,
-            format!("duplicate `#[bok({name})]` option"),
-        ));
-    }
-    *slot = Some(span);
-    Ok(())
-}
-
-fn unknown_option(meta: &ParseNestedMeta<'_>, target: &str, allowed: &[&str]) -> Error {
-    let name = meta
-        .path
-        .get_ident()
-        .map_or_else(|| "option".to_owned(), Ident::to_string);
-    let hint = suggest::suffix(&name, allowed);
-    Error::new(
-        meta.path.span(),
-        format!("unknown `#[bok({name})]` option on {target}{hint}"),
-    )
 }

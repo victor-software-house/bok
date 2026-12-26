@@ -76,7 +76,7 @@ fn expands_nested_custom_prefix_and_generics() {
 )]
 #[case::unit_struct_rejected(
     "pub struct Marker;",
-    "`#[derive(With)]` requires a struct with named fields; unit structs have no fields to update"
+    "`#[derive(With)]` requires a struct with named fields; unit structs have no fields"
 )]
 #[case::union_rejected(
     "pub union Raw { a: u32 }",
@@ -92,7 +92,7 @@ fn expands_nested_custom_prefix_and_generics() {
 )]
 #[case::flag_on_non_bool(
     "pub struct Bad { #[bok(flag)] pub count: u32 }",
-    "`flag` and `bool_param` only apply to `bool` fields"
+    "`#[bok(flag)]` and `#[bok(bool_param)]` are only valid on `bool` fields"
 )]
 #[case::nested_and_iter_conflict(
     "pub struct Bad { #[bok(nested, iter)] pub items: Vec<u32> }",
@@ -100,7 +100,7 @@ fn expands_nested_custom_prefix_and_generics() {
 )]
 #[case::iter_on_non_collection(
     "pub struct Bad { #[bok(iter)] pub count: u32 }",
-    "`#[bok(iter)]` and `#[bok(iter_into)]` require a standard collection type such as `Vec<T>`, `BTreeSet<T>`, or `BTreeMap<K, V>`"
+    "`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)"
 )]
 #[case::unknown_field_option(
     "pub struct Bad { #[bok(bogus)] pub count: u32 }",
@@ -136,7 +136,7 @@ fn expands_nested_custom_prefix_and_generics() {
 )]
 #[case::custom_with_untyped_param(
     "pub struct Bad { #[bok(with = |x| x)] pub count: u32 }",
-    "`#[bok(with = |param: Type| ...)]` requires explicit parameter types"
+    "`#[bok(with = |...| ...)]` requires explicit parameter types (e.g. `|a: T, b: U| ...`)"
 )]
 #[case::no_prefix_reserved_self(
     r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#,

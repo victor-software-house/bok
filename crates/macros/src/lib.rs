@@ -5,13 +5,38 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 mod assets;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 mod attr;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(feature = "builder")]
+mod builder;
+#[cfg(any(feature = "enum-str", feature = "builder"))]
+mod case;
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 mod classify;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 mod defaults;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 mod defaults_derive;
@@ -19,9 +44,12 @@ mod defaults_derive;
 mod enum_str;
 #[cfg(feature = "getters")]
 mod getters;
+#[cfg(any(feature = "with", feature = "builder"))]
+mod setter;
 #[cfg(any(
     feature = "with",
     feature = "getters",
+    feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
     feature = "defaults-yaml"
@@ -33,11 +61,23 @@ mod with;
 #[cfg(any(
     feature = "with",
     feature = "getters",
+    feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
 use syn::Error;
+
+/// Derives a typestate builder and `.to_builder()` for named-field structs.
+///
+/// Configure defaults at the struct or field level with `#[bok(...)]`.
+#[cfg(feature = "builder")]
+#[proc_macro_derive(Builder, attributes(bok))]
+pub fn derive_builder(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    builder::expand_derive(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// Derives fluent consuming `with_*` update methods for named-field structs.
 ///

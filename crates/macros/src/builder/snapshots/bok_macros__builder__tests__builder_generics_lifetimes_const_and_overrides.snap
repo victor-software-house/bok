@@ -1,0 +1,480 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`FrameBuilder`].
+pub(crate) mod frame_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub(crate) trait State: private::Sealed {
+        /// Typestate slot for `label`.
+        type Label: ::bok::state::FieldSlot;
+        /// Typestate slot for `tag`.
+        type Tag: ::bok::state::FieldSlot;
+        /// Typestate slot for `active`.
+        type Active: ::bok::state::FieldSlot;
+        /// Typestate slot for `range`.
+        type Range: ::bok::state::FieldSlot;
+        /// Typestate slot for `items`.
+        type Items: ::bok::state::FieldSlot;
+        /// Typestate slot for `extra`.
+        type Extra: ::bok::state::FieldSlot;
+        /// Typestate slot for `fixed`.
+        type Fixed: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Label = ::bok::state::Unset;
+        type Tag = ::bok::state::Unset;
+        type Active = ::bok::state::Unset;
+        type Range = ::bok::state::Unset;
+        type Items = ::bok::state::Unset;
+        type Extra = ::bok::state::Unset;
+        type Fixed = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct AllSet;
+    impl private::Sealed for AllSet {}
+    impl State for AllSet {
+        type Label = ::bok::state::PreSet<members::Label>;
+        type Tag = ::bok::state::PreSet<members::Tag>;
+        type Active = ::bok::state::PreSet<members::Active>;
+        type Range = ::bok::state::PreSet<members::Range>;
+        type Items = ::bok::state::PreSet<members::Items>;
+        type Extra = ::bok::state::PreSet<members::Extra>;
+        type Fixed = ::bok::state::PreSet<members::Fixed>;
+    }
+    /// Transition marking `label` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetLabel<S> {}
+    impl<S: State> State for SetLabel<S> {
+        type Label = ::bok::state::Set<members::Label>;
+        type Tag = S::Tag;
+        type Active = S::Active;
+        type Range = S::Range;
+        type Items = S::Items;
+        type Extra = S::Extra;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `tag` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetTag<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTag<S> {}
+    impl<S: State> State for SetTag<S> {
+        type Label = S::Label;
+        type Tag = ::bok::state::Set<members::Tag>;
+        type Active = S::Active;
+        type Range = S::Range;
+        type Items = S::Items;
+        type Extra = S::Extra;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `active` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetActive<S: State = Empty>(
+        ::core::marker::PhantomData<fn() -> S>,
+    );
+    impl<S: State> private::Sealed for SetActive<S> {}
+    impl<S: State> State for SetActive<S> {
+        type Label = S::Label;
+        type Tag = S::Tag;
+        type Active = ::bok::state::Set<members::Active>;
+        type Range = S::Range;
+        type Items = S::Items;
+        type Extra = S::Extra;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `range` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetRange<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetRange<S> {}
+    impl<S: State> State for SetRange<S> {
+        type Label = S::Label;
+        type Tag = S::Tag;
+        type Active = S::Active;
+        type Range = ::bok::state::Set<members::Range>;
+        type Items = S::Items;
+        type Extra = S::Extra;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `items` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetItems<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetItems<S> {}
+    impl<S: State> State for SetItems<S> {
+        type Label = S::Label;
+        type Tag = S::Tag;
+        type Active = S::Active;
+        type Range = S::Range;
+        type Items = ::bok::state::Set<members::Items>;
+        type Extra = S::Extra;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `extra` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetExtra<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetExtra<S> {}
+    impl<S: State> State for SetExtra<S> {
+        type Label = S::Label;
+        type Tag = S::Tag;
+        type Active = S::Active;
+        type Range = S::Range;
+        type Items = S::Items;
+        type Extra = ::bok::state::Set<members::Extra>;
+        type Fixed = S::Fixed;
+    }
+    /// Transition marking `fixed` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub(crate) struct SetFixed<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetFixed<S> {}
+    impl<S: State> State for SetFixed<S> {
+        type Label = S::Label;
+        type Tag = S::Tag;
+        type Active = S::Active;
+        type Range = S::Range;
+        type Items = S::Items;
+        type Extra = S::Extra;
+        type Fixed = ::bok::state::Set<members::Fixed>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub(crate) trait IsComplete: State<
+            Label: ::bok::state::AssignedSlot,
+            Tag: ::bok::state::AssignedSlot,
+            Active: ::bok::state::AssignedSlot,
+            Range: ::bok::state::AssignedSlot,
+            Items: ::bok::state::AssignedSlot,
+        > {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Label: ::bok::state::AssignedSlot,
+        S::Tag: ::bok::state::AssignedSlot,
+        S::Active: ::bok::state::AssignedSlot,
+        S::Range: ::bok::state::AssignedSlot,
+        S::Items: ::bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub(crate) mod members {
+        /// Field marker for `label`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Label;
+        /// Field marker for `tag`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Tag;
+        /// Field marker for `active`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Active;
+        /// Field marker for `range`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Range;
+        /// Field marker for `items`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Items;
+        /// Field marker for `extra`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Extra;
+        /// Field marker for `fixed`.
+        #[derive(Clone, Copy, Debug)]
+        pub(crate) struct Fixed;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`Frame`].
+#[must_use]
+pub(crate) struct FrameBuilder<'a, T: Clone, S: frame_builder::State, const N: usize>
+where
+    T: Send,
+{
+    label: <S::Label as ::bok::state::FieldSlot>::Storage<&'a str>,
+    tag: <S::Tag as ::bok::state::FieldSlot>::Storage<String>,
+    active: <S::Active as ::bok::state::FieldSlot>::Storage<bool>,
+    range: <S::Range as ::bok::state::FieldSlot>::Storage<(u16, u16)>,
+    items: <S::Items as ::bok::state::FieldSlot>::Storage<Vec<T>>,
+    extra: <S::Extra as ::bok::state::FieldSlot>::Storage<Option<Extra>>,
+    fixed: <S::Fixed as ::bok::state::FieldSlot>::Storage<[u8; N]>,
+    _state: ::core::marker::PhantomData<fn() -> S>,
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> ::core::fmt::Debug
+for FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(FrameBuilder))
+            .field(
+                ::core::stringify!(label),
+                &::bok::state::SlotDebug::<S::Label, &'a str>::new(&self.label),
+            )
+            .field(
+                ::core::stringify!(tag),
+                &::bok::state::SlotDebug::<S::Tag, String>::new(&self.tag),
+            )
+            .field(
+                ::core::stringify!(active),
+                &::bok::state::SlotDebug::<S::Active, bool>::new(&self.active),
+            )
+            .field(
+                ::core::stringify!(range),
+                &::bok::state::SlotDebug::<S::Range, (u16, u16)>::new(&self.range),
+            )
+            .field(
+                ::core::stringify!(items),
+                &::bok::state::SlotDebug::<S::Items, Vec<T>>::new(&self.items),
+            )
+            .field(
+                ::core::stringify!(extra),
+                &::bok::state::SlotDebug::<S::Extra, Option<Extra>>::new(&self.extra),
+            )
+            .field(
+                ::core::stringify!(fixed),
+                &::bok::state::SlotDebug::<S::Fixed, [u8; N]>::new(&self.fixed),
+            )
+            .finish()
+    }
+}
+impl<'a, T: Clone, const N: usize> Frame<'a, T, N>
+where
+    T: Send,
+{
+    /// Starts a new [`FrameBuilder`] for [`Frame`].
+    #[must_use]
+    pub(crate) fn builder() -> FrameBuilder<'a, T, frame_builder::Empty, N> {
+        FrameBuilder {
+            label: (),
+            tag: (),
+            active: (),
+            range: (),
+            items: (),
+            extra: (),
+            fixed: (),
+            _state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`FrameBuilder`].
+    #[must_use]
+    pub(crate) fn to_builder(self) -> FrameBuilder<'a, T, frame_builder::AllSet, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `label`.
+    #[must_use]
+    pub(crate) fn label(
+        self,
+        value: &'a str,
+    ) -> FrameBuilder<'a, T, frame_builder::SetLabel<S>, N> {
+        FrameBuilder {
+            label: value,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `tag`.
+    #[must_use]
+    pub(crate) fn tag(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> FrameBuilder<'a, T, frame_builder::SetTag<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: ::core::convert::Into::into(value),
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `active`.
+    #[must_use]
+    pub(crate) fn active(
+        self,
+        value: bool,
+    ) -> FrameBuilder<'a, T, frame_builder::SetActive<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: value,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `range` using its custom conversion.
+    #[must_use]
+    pub(crate) fn range(
+        self,
+        a: u16,
+        b: u16,
+    ) -> FrameBuilder<'a, T, frame_builder::SetRange<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
+            items: self.items,
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `items` from an iterator.
+    #[must_use]
+    pub(crate) fn items(
+        self,
+        items: impl ::core::iter::IntoIterator<Item = T>,
+    ) -> FrameBuilder<'a, T, frame_builder::SetItems<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: ::core::iter::Iterator::collect(
+                ::core::iter::IntoIterator::into_iter(items),
+            ),
+            extra: self.extra,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Configures `extra` via a closure, initializing from `Default` when absent.
+    #[must_use]
+    pub(crate) fn extra(
+        self,
+        f: impl ::core::ops::FnOnce(Extra) -> Extra,
+    ) -> FrameBuilder<'a, T, frame_builder::SetExtra<S>, N>
+    where
+        Extra: ::core::default::Default,
+    {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: ::core::option::Option::Some(
+                f(
+                    <S::Extra as ::bok::state::FieldSlot>::into_option(self.extra)
+                        .flatten()
+                        .unwrap_or_default(),
+                ),
+            ),
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `extra` to `None`.
+    #[must_use]
+    pub(crate) fn without_extra(
+        self,
+    ) -> FrameBuilder<'a, T, frame_builder::SetExtra<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: ::core::option::Option::None,
+            fixed: self.fixed,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'a, T: Clone, S: frame_builder::State, const N: usize> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Sets `fixed`.
+    #[must_use]
+    pub(crate) fn fixed(
+        self,
+        value: [u8; N],
+    ) -> FrameBuilder<'a, T, frame_builder::SetFixed<S>, N> {
+        FrameBuilder {
+            label: self.label,
+            tag: self.tag,
+            active: self.active,
+            range: self.range,
+            items: self.items,
+            extra: self.extra,
+            fixed: value,
+            _state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    'a,
+    T: Clone,
+    S: frame_builder::IsComplete,
+    const N: usize,
+> FrameBuilder<'a, T, S, N>
+where
+    T: Send,
+{
+    /// Builds [`Frame`].
+    #[must_use]
+    pub(crate) fn build(self) -> Frame<'a, T, N> {
+        Frame {
+            label: <S::Label as ::bok::state::AssignedSlot>::into_value(self.label),
+            tag: <S::Tag as ::bok::state::AssignedSlot>::into_value(self.tag),
+            active: <S::Active as ::bok::state::AssignedSlot>::into_value(self.active),
+            range: <S::Range as ::bok::state::AssignedSlot>::into_value(self.range),
+            items: <S::Items as ::bok::state::AssignedSlot>::into_value(self.items),
+            extra: <S::Extra as ::bok::state::FieldSlot>::into_option(self.extra)
+                .flatten(),
+            fixed: <S::Fixed as ::bok::state::FieldSlot>::into_option(self.fixed)
+                .unwrap_or_default(),
+        }
+    }
+}

@@ -277,6 +277,11 @@ fn expands_const_nested_and_explicit_const_fallback() {
     "ratio = 1e39",
     "float `1000000000000000000000000000000000000000` for field `ratio` is out of range for `f32`"
 )]
+#[case::f32_underflow(
+    r#"#[bok(file = "defaults.toml")] pub struct Bad { pub ratio: f32 }"#,
+    "ratio = 1e-50",
+    "float `0.00000000000000000000000000000000000000000000000001` for field `ratio` underflows `f32`"
+)]
 #[case::type_mismatch_map(
     r#"#[bok(file = "defaults.toml")] pub struct Bad { pub m: BTreeMap<String, u8> }"#,
     "m = [1, 2]",
@@ -395,12 +400,12 @@ fn expands_const_nested_and_explicit_const_fallback() {
 #[case::duplicate_file(
     r#"#[bok(file = "a.toml", file = "b.toml")] pub struct Bad { pub port: u16 }"#,
     "",
-    "duplicate `#[bok(file)]` option"
+    "duplicate or conflicting `#[bok(file)]` option"
 )]
 #[case::duplicate_const_defaults(
     r#"#[bok(file = "a.toml", const_defaults, const_defaults)] pub struct Bad { pub port: u16 }"#,
     "",
-    "duplicate `#[bok(const_defaults)]` option"
+    "duplicate or conflicting `#[bok(const_defaults)]` option"
 )]
 #[case::unknown_struct_option_suggests(
     r#"#[bok(file = "a.toml", sectoin = "x")] pub struct Bad { pub port: u16 }"#,

@@ -9,6 +9,7 @@ use syn::{
 };
 
 use super::node::ConfigNode;
+use crate::defaults::MacroDefaults;
 
 /// Whether the emitted initializer must be valid in a `const` context.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -304,18 +305,20 @@ fn emit_float(
     }
     let lit = if ty_name == "f32" {
         let text = value.to_string();
-        let parsed = text.parse::<f32>().map_err(|err| {
-            Error::new(
-                span,
-                format!(
-                    "float `{value}` for field `{field_name}` is out of range for `f32`: {err}"
-                ),
-            )
-        })?;
-        if !parsed.is_finite() {
+        let parsed = text
+            .parse::<f32>()
+            .ok()
+            .filter(|candidate| candidate.is_finite())
+            .ok_or_else(|| {
+                Error::new(
+                    span,
+                    format!("float `{value}` for field `{field_name}` is out of range for `f32`"),
+                )
+            })?;
+        if value != 0.0 && parsed == 0.0 {
             return Err(Error::new(
                 span,
-                format!("float `{value}` for field `{field_name}` is out of range for `f32`"),
+                format!("float `{value}` for field `{field_name}` underflows `f32`"),
             ));
         }
         Literal::f32_suffixed(parsed)
@@ -405,12 +408,12 @@ fn emit_duration(node: &ConfigNode, field_name: &str, span: Span) -> Result<Toke
 }
 
 fn split_duration(text: &str) -> Option<(&str, &str)> {
-    for suffix in ["ns", "us", "ms", "s", "m", "h"] {
-        if let Some(digits) = text.strip_suffix(suffix)
+    for unit in MacroDefaults::get().duration_units() {
+        if let Some(digits) = text.strip_suffix(unit.as_str())
             && !digits.is_empty()
             && digits.chars().all(|ch| ch.is_ascii_digit())
         {
-            return Some((digits, suffix));
+            return Some((digits, unit.as_str()));
         }
     }
     None

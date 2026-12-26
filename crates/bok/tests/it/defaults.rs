@@ -147,4 +147,27 @@ mod yaml_defaults {
         assert_eq!(preset.optional_banner, None);
         assert_eq!(preset.read_timeout, Duration::from_millis(500));
     }
+
+    #[derive(Clone, Debug, PartialEq, Eq, Defaults)]
+    #[bok(
+        file = "tests/fixtures/defaults.yaml",
+        section = "http",
+        allow_unknown,
+        fn_name = "preset",
+        vis = pub(crate)
+    )]
+    struct RuntimeNamedDefault {
+        host: String,
+        port: u16,
+    }
+
+    #[test]
+    fn emits_named_runtime_constructor_alongside_default_impl() {
+        assert_eq!(
+            RuntimeNamedDefault::preset(),
+            RuntimeNamedDefault::default()
+        );
+        assert_eq!(RuntimeNamedDefault::preset().host, "yaml.example.com");
+        assert_eq!(RuntimeNamedDefault::preset().port, 9090);
+    }
 }
