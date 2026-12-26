@@ -127,7 +127,7 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 
 - `pub const VARIANTS: &'static [Self]` in declaration order.
 - `pub const NAMES: &'static [&'static str]` of canonical names.
-- `pub const fn as_str(&self) -> &'static str`.
+- `pub const fn as_str(&self) -> &'static str` (or `as_str(self)` with `#[bok(copy)]`).
 - `AsRef<str>`, `Display` (unless `no_display`), and `FromStr<Err = bok::ParseEnumError>` (unless `no_from_str`).
 - Compile-time rejection of duplicate canonical names and conflicting aliases.
 
@@ -137,6 +137,7 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 |:--|:--|
 | `rename_all = "..."` | Case style: `kebab-case` (default), `snake_case`, `SCREAMING_SNAKE_CASE`, `SCREAMING-KEBAB-CASE`, `camelCase`, `PascalCase`, `lowercase`, `UPPERCASE` |
 | `case_insensitive` | Match ASCII case-insensitively in `FromStr` |
+| `copy` | Emit `pub const fn as_str(self)` by value for `Copy` enums |
 | `no_display` | Skip generating `Display` |
 | `no_from_str` | Skip generating `FromStr` |
 | `vis = pub(crate)` | Override visibility of `VARIANTS`, `NAMES`, and `as_str` |
@@ -331,7 +332,7 @@ cfg.headers_mut().insert(String::from("accept"), String::from("application/json"
 | `copy` | Return `T` by value (for custom `Copy` types) |
 | `ref` / `exact` | Return exact `&T` instead of a deref or copy view |
 | `deref` | Return `&<T as Deref>::Target` |
-| `mut` / `no_mut` | Emit or suppress `<field>_mut(&mut self) -> &mut T` |
+| `mut` / `no_mut` | Emit or suppress `const fn <field>_mut(&mut self) -> &mut T` |
 | `prefix = "get_"` | Add a custom prefix (default is no prefix) |
 | `rename = "stem"` | Change the getter and `<stem>_mut` method name |
 | `vis = pub(crate)` | Override generated method visibility |
@@ -437,6 +438,7 @@ assert_eq!(staged.generation, 1);
 | `rename = "stem"` | Override setter method name |
 | `vis = pub(crate)` | Override visibility of this field's setters |
 | `skip` | Omit setters; uses `default` on `builder()` and preserves value on `to_builder()` |
+| `field` / `field = expr` | Keep a private mutable builder-local field with no typestate slot or setter (defaults to `Default::default()` or `expr`) |
 
 ## `#[bok::builder]`
 

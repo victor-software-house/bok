@@ -175,3 +175,23 @@ fn borrows_mutable_reference_fields_without_moving_out_of_self() {
     assert_eq!(&**primary_ref, &[1, 2, 3]);
     assert_eq!(secondary_ref.map(|slice| &**slice), Some(&[4, 5][..]));
 }
+
+#[test]
+fn exposes_const_copy_ref_and_mut_getters() {
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Getters)]
+    #[bok(mut)]
+    struct Counter {
+        count: u16,
+        #[bok(ref)]
+        tag: u8,
+    }
+
+    const fn bump_and_read() -> (u16, u8) {
+        let mut counter = Counter { count: 10, tag: 3 };
+        *counter.count_mut() += 5;
+        (counter.count(), *counter.tag())
+    }
+
+    const RESULT: (u16, u8) = bump_and_read();
+    assert_eq!(RESULT, (15, 3));
+}

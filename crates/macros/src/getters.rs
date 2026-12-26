@@ -106,7 +106,7 @@ fn expand_field(
             quote! {
                 #(#[doc = #mut_docs])*
                 #[must_use]
-                #vis fn #mut_name(&mut self) -> &mut #ty {
+                #vis const fn #mut_name(&mut self) -> &mut #ty {
                     &mut self.#ident
                 }
             }

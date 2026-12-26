@@ -62,7 +62,7 @@ impl<'a> Config<'a> {
     }
     /// Returns a mutable reference to `headers`.
     #[must_use]
-    pub fn headers_mut(&mut self) -> &mut BTreeMap<String, String> {
+    pub const fn headers_mut(&mut self) -> &mut BTreeMap<String, String> {
         &mut self.headers
     }
 }

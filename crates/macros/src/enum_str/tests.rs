@@ -50,6 +50,19 @@ fn expands_case_insensitive_custom_crate_and_snake_case() {
     assert_snapshot!("enum_str_case_insensitive_snake_case", output);
 }
 
+#[test]
+fn expands_copy_receiver_for_as_str() {
+    let output = render_expansion(indoc! {r#"
+        #[derive(EnumStr)]
+        #[bok(rename_all = "lowercase", copy, no_from_str)]
+        pub enum Provider {
+            Exa,
+            DuckDuckGo,
+        }
+    "#});
+    assert_snapshot!("enum_str_copy_receiver", output);
+}
+
 #[rstest]
 #[case::struct_rejected(
     "pub struct NotAnEnum { pub a: u32 }",

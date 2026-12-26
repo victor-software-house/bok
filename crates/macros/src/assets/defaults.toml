@@ -142,6 +142,7 @@ field = [
 enum = [
   "rename_all",
   "case_insensitive",
+  "copy",
   "no_display",
   "no_from_str",
   "vis",

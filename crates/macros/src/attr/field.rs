@@ -141,7 +141,10 @@ impl FieldOptions {
                 Ok(())
             }
             "default" => self.apply_default_option(meta, span, spans),
-            "field" => self.apply_builder_field_option(meta, span, spans),
+            "field" if matches_builder(target) => {
+                self.apply_builder_field_option(meta, span, spans)
+            }
+            "field" => skip_meta(meta),
             "rename" => {
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
