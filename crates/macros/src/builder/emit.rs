@@ -8,10 +8,11 @@ use syn::{GenericParam, Generics, Ident, Result, ReturnType, WhereClause};
 
 use super::setters::emit_field_setter_block;
 use super::spec::{
-    BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement, FreeFnTarget, ImplMethodTarget,
-    ReceiverSpec, StructTarget,
+    BuilderFieldSpec, BuilderSpec, BuilderTarget, DirectFieldSpec, FieldRequirement, FreeFnTarget,
+    ImplMethodTarget, ReceiverSpec, StructTarget,
 };
 use super::state_mod::emit_state_mod;
+use crate::attr::DefaultFallback;
 use crate::defaults::MacroDefaults;
 
 /// Emits the full builder for a struct or free function.
@@ -228,6 +229,12 @@ fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
         quote! { __bok_receiver: #recv_ty, }
     });
 
+    let direct_fields = spec.direct_fields.iter().map(|field| {
+        let ident = &field.ident;
+        let ty = &field.ty;
+        quote! { #ident: #ty }
+    });
+
     let fields = spec.fields.iter().map(|field| {
         let storage = &field.storage_ident;
         let slot = &field.slot_ident;
@@ -243,6 +250,7 @@ fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
         #[must_use]
         #vis struct #builder_name #header #where_clause {
             #receiver_field
+            #(#direct_fields,)*
             #(#fields,)*
             __bok_state: ::core::marker::PhantomData<#phantom_ty>,
         }
@@ -266,6 +274,13 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
         .receiver()
         .map(|_| quote! { .field("self", &"<receiver>") });
 
+    let direct_debug_fields = spec.direct_fields.iter().map(|field| {
+        let ident = &field.ident;
+        quote! {
+            .field_with(::core::stringify!(#ident), |f| f.write_str("<field>"))
+        }
+    });
+
     let debug_fields = spec.fields.iter().map(|field| {
         let ident = &field.ident;
         let storage = &field.storage_ident;
@@ -284,6 +299,7 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                 f.debug_struct(::core::stringify!(#builder_name))
                     #receiver_debug
+                    #(#direct_debug_fields)*
                     #(#debug_fields)*
                     .finish()
             }
@@ -300,6 +316,11 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
     let start_fn = &spec.start_fn;
     let empty_state = quote! { #state_mod::Empty };
     let empty_args = split.builder_args(&empty_state);
+    let direct_inits: Vec<TokenStream> = spec
+        .direct_fields
+        .iter()
+        .map(emit_direct_field_init)
+        .collect();
     let empty_inits: Vec<TokenStream> = spec
         .fields
         .iter()
@@ -317,6 +338,10 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
             let to_builder_method = target.to_builder_fn.as_ref().map(|to_builder_fn| {
                 let all_set_state = quote! { #state_mod::AllSet };
                 let all_set_args = split.builder_args(&all_set_state);
+                let direct_move_inits = spec.direct_fields.iter().map(|field| {
+                    let ident = &field.ident;
+                    quote! { #ident: self.#ident }
+                });
                 let move_inits = spec.fields.iter().map(|field| {
                     let ident = &field.ident;
                     let storage = &field.storage_ident;
@@ -328,6 +353,7 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
                     #[must_use]
                     #vis fn #to_builder_fn(self) -> #builder_name #all_set_args {
                         #builder_name {
+                            #(#direct_move_inits,)*
                             #(#move_inits,)*
                             __bok_state: ::core::marker::PhantomData,
                         }
@@ -341,6 +367,7 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
                     #[must_use]
                     #vis fn #start_fn() -> #builder_name #empty_args {
                         #builder_name {
+                            #(#direct_inits,)*
                             #(#empty_inits,)*
                             __bok_state: ::core::marker::PhantomData,
                         }
@@ -510,6 +537,10 @@ fn emit_struct_finish(
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
     let doc = format!(" Builds [`{target_name}`].");
+    let direct_extracts = spec.direct_fields.iter().map(|field| {
+        let ident = &field.ident;
+        quote! { #ident: self.#ident }
+    });
     let field_extracts = spec.fields.iter().map(|field| {
         let ident = &field.ident;
         let expr = extract_field_expr(spec, field, st);
@@ -520,9 +551,18 @@ fn emit_struct_finish(
         #[must_use]
         #vis fn #finish_fn(self) -> #target_name #ty_generics #finish_where {
             #target_name {
+                #(#direct_extracts,)*
                 #(#field_extracts,)*
             }
         }
+    }
+}
+
+fn emit_direct_field_init(field: &DirectFieldSpec) -> TokenStream {
+    let ident = &field.ident;
+    match &field.init {
+        DefaultFallback::TraitDefault => quote! { #ident: ::core::default::Default::default() },
+        DefaultFallback::Expr(expr) => quote! { #ident: #expr },
     }
 }
 

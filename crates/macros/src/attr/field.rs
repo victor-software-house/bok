@@ -65,6 +65,8 @@ pub(crate) struct FieldOptions {
     pub(crate) overwritable: Option<Span>,
     #[cfg(feature = "builder")]
     pub(crate) default: Option<(DefaultFallback, Span)>,
+    #[cfg(feature = "builder")]
+    pub(crate) builder_field: Option<(DefaultFallback, Span)>,
     pub(crate) rename: Option<(String, Span)>,
     pub(crate) vis: Option<(Visibility, Span)>,
 }
@@ -78,6 +80,7 @@ struct FieldSpans {
     mut_policy: Option<Span>,
     overwritable: Option<Span>,
     default: Option<Span>,
+    builder_field: Option<Span>,
 }
 
 impl FieldOptions {
@@ -138,6 +141,7 @@ impl FieldOptions {
                 Ok(())
             }
             "default" => self.apply_default_option(meta, span, spans),
+            "field" => self.apply_builder_field_option(meta, span, spans),
             "rename" => {
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
@@ -164,20 +168,30 @@ impl FieldOptions {
         spans: &mut FieldSpans,
     ) -> Result<()> {
         set_once(&mut spans.default, span, "default")?;
-        if meta.input.peek(Token![=]) {
-            let expr: Expr = meta.value()?.parse()?;
-            #[cfg(feature = "builder")]
-            {
-                self.default = Some((DefaultFallback::Expr(Box::new(expr)), span));
-            }
-            #[cfg(not(feature = "builder"))]
-            let _ = expr;
-        } else {
-            #[cfg(feature = "builder")]
-            {
-                self.default = Some((DefaultFallback::TraitDefault, span));
-            }
+        let fallback = parse_optional_fallback(meta)?;
+        #[cfg(feature = "builder")]
+        {
+            self.default = Some((fallback, span));
         }
+        #[cfg(not(feature = "builder"))]
+        let _ = fallback;
+        Ok(())
+    }
+
+    fn apply_builder_field_option(
+        &mut self,
+        meta: &ParseNestedMeta<'_>,
+        span: Span,
+        spans: &mut FieldSpans,
+    ) -> Result<()> {
+        set_once(&mut spans.builder_field, span, "field")?;
+        let fallback = parse_optional_fallback(meta)?;
+        #[cfg(feature = "builder")]
+        {
+            self.builder_field = Some((fallback, span));
+        }
+        #[cfg(not(feature = "builder"))]
+        let _ = fallback;
         Ok(())
     }
 
@@ -334,6 +348,34 @@ impl FieldOptions {
                 "`flag` and `bool_param` cannot be combined with `nested`, `iter`/`iter_into`, or `with = ...`",
             ));
         }
+        #[cfg(feature = "builder")]
+        self.validate_builder_field()?;
+        Ok(())
+    }
+
+    #[cfg(feature = "builder")]
+    fn validate_builder_field(&self) -> Result<()> {
+        let Some((_, field_span)) = &self.builder_field else {
+            return Ok(());
+        };
+        let conflict = [
+            (self.skip.is_some(), "skip"),
+            (self.default.is_some(), "default"),
+            (self.overwritable.is_some(), "overwritable"),
+            (self.into.is_some(), "into`/`exact"),
+            (self.bool_policy.is_some(), "flag`/`bool_param"),
+            (self.mode.is_some(), "nested`/`iter`/`with"),
+            (self.rename.is_some(), "rename"),
+            (self.vis.is_some(), "vis"),
+        ]
+        .into_iter()
+        .find_map(|(present, label)| present.then_some(label));
+        if let Some(label) = conflict {
+            return Err(Error::new(
+                *field_span,
+                format!("`#[bok(field)]` cannot be combined with `{label}`"),
+            ));
+        }
         Ok(())
     }
 
@@ -355,5 +397,23 @@ fn set_mode_span(slot: &mut Option<Span>, span: Span) -> Result<()> {
         ));
     }
     *slot = Some(span);
+    Ok(())
+}
+
+#[cfg(feature = "builder")]
+fn parse_optional_fallback(meta: &ParseNestedMeta<'_>) -> Result<DefaultFallback> {
+    if meta.input.peek(Token![=]) {
+        let expr: Expr = meta.value()?.parse()?;
+        Ok(DefaultFallback::Expr(Box::new(expr)))
+    } else {
+        Ok(DefaultFallback::TraitDefault)
+    }
+}
+
+#[cfg(not(feature = "builder"))]
+fn parse_optional_fallback(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    if meta.input.peek(Token![=]) {
+        let _expr: Expr = meta.value()?.parse()?;
+    }
     Ok(())
 }

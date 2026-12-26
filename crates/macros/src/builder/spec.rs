@@ -7,8 +7,8 @@ use quote::{format_ident, quote};
 use syn::spanned::Spanned;
 use syn::token::Async;
 use syn::{
-    Attribute, DeriveInput, Error, Expr, Field, Generics, Ident, Lifetime, Path, Result,
-    ReturnType, Safety, Stmt, Type, Visibility, parse_str,
+    Attribute, DeriveInput, Error, Expr, Generics, Ident, Lifetime, Path, Result, ReturnType,
+    Safety, Stmt, Type, Visibility, parse_str,
 };
 
 use crate::attr::{
@@ -131,6 +131,13 @@ impl BuilderFieldSpec {
     }
 }
 
+/// Private mutable builder-local field declared with `#[bok(field)]`.
+pub(crate) struct DirectFieldSpec {
+    pub(crate) ident: Ident,
+    pub(crate) ty: Type,
+    pub(crate) init: DefaultFallback,
+}
+
 /// Tracks generated slot and storage identifiers so distinct fields never
 /// collide.
 #[derive(Default)]
@@ -151,6 +158,7 @@ pub(crate) struct BuilderSpec {
     pub(crate) cfg_attrs: Vec<Attribute>,
     pub(crate) generics: Generics,
     pub(crate) crate_path: Path,
+    pub(crate) direct_fields: Vec<DirectFieldSpec>,
     pub(crate) fields: Vec<BuilderFieldSpec>,
 }
 
@@ -193,10 +201,49 @@ impl BuilderSpec {
         let crate_path = resolve_crate_path(struct_opts.crate_path.clone(), span)?;
 
         let mut names = BuilderNameTracker::default();
-        let fields = raw_fields
-            .iter()
-            .map(|field| build_field_spec(field, &struct_opts, &vis, &mut names))
-            .collect::<Result<Vec<_>>>()?;
+        let mut parsed_fields = Vec::with_capacity(raw_fields.len());
+        let storage_prefix = &naming.field_storage_prefix;
+        for field in raw_fields {
+            let Some(ident) = field.ident.as_ref() else {
+                return Err(Error::new(field.span(), "expected a named struct field"));
+            };
+            let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)?;
+            if field_opts.builder_field.is_some()
+                && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix)
+            {
+                names.storage.insert(stripped.to_owned());
+            }
+            parsed_fields.push((field, ident, field_opts));
+        }
+
+        let mut direct_fields = Vec::new();
+        let mut fields = Vec::new();
+        for (field, ident, field_opts) in parsed_fields {
+            if let Some((init, _)) = &field_opts.builder_field {
+                let raw_name = raw_stem(ident);
+                if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
+                    return Err(Error::new(
+                        ident.span(),
+                        format!("field name `{raw_name}` is reserved by `bok` builders"),
+                    ));
+                }
+                direct_fields.push(DirectFieldSpec {
+                    ident: ident.clone(),
+                    ty: field.ty.clone(),
+                    init: init.clone(),
+                });
+            } else {
+                fields.push(build_param_spec(
+                    ident.clone(),
+                    field.ty.clone(),
+                    &field.attrs,
+                    &struct_opts,
+                    &field_opts,
+                    &vis,
+                    &mut names,
+                )?);
+            }
+        }
 
         Ok(Self {
             target: BuilderTarget::Struct(StructTarget {
@@ -212,6 +259,7 @@ impl BuilderSpec {
             cfg_attrs: Vec::new(),
             generics: parsed.generics.clone(),
             crate_path,
+            direct_fields,
             fields,
         })
     }
@@ -256,27 +304,6 @@ pub(crate) fn resolve_crate_path(override_path: Option<Path>, span: Span) -> Res
     )
 }
 
-fn build_field_spec(
-    field: &Field,
-    struct_opts: &StructOptions,
-    default_vis: &Visibility,
-    names: &mut BuilderNameTracker,
-) -> Result<BuilderFieldSpec> {
-    let Some(ident) = field.ident.as_ref() else {
-        return Err(Error::new(field.span(), "expected a named struct field"));
-    };
-    let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)?;
-    build_param_spec(
-        ident.clone(),
-        field.ty.clone(),
-        &field.attrs,
-        struct_opts,
-        &field_opts,
-        default_vis,
-        names,
-    )
-}
-
 pub(crate) fn build_param_spec(
     ident: Ident,
     ty: Type,
@@ -286,6 +313,12 @@ pub(crate) fn build_param_spec(
     default_vis: &Visibility,
     names: &mut BuilderNameTracker,
 ) -> Result<BuilderFieldSpec> {
+    if let Some((_, span)) = &field_opts.builder_field {
+        return Err(Error::new(
+            *span,
+            "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs",
+        ));
+    }
     let raw_name = raw_stem(&ident);
     if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
         return Err(Error::new(

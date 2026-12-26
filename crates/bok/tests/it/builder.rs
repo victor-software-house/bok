@@ -300,3 +300,65 @@ fn avoids_storage_field_collisions_for_similar_snake_case_names() {
     assert_eq!(pairs.a_b, 1);
     assert_eq!(pairs.ab, 2);
 }
+
+#[test]
+fn supports_direct_builder_fields_with_custom_helpers_and_to_builder() {
+    type Transform = Box<dyn Fn(&str) -> String>;
+
+    #[derive(Builder)]
+    struct Pipeline {
+        #[bok(field)]
+        envs: Vec<(String, String)>,
+        #[bok(field = vec![String::from("default-tag")])]
+        tags: Vec<String>,
+        #[bok(field)]
+        transforms: Vec<Transform>,
+        target: String,
+    }
+
+    impl<S: pipeline_builder::State> PipelineBuilder<S> {
+        fn env(mut self, key: impl Into<String>, val: impl Into<String>) -> Self {
+            self.envs.push((key.into(), val.into()));
+            self
+        }
+
+        fn tag(mut self, tag: impl Into<String>) -> Self {
+            self.tags.push(tag.into());
+            self
+        }
+
+        fn transform(mut self, f: impl Fn(&str) -> String + 'static) -> Self {
+            self.transforms.push(Box::new(f));
+            self
+        }
+    }
+
+    let partial = Pipeline::builder()
+        .env("RUST_LOG", "debug")
+        .tag("canary")
+        .transform(str::to_uppercase);
+    assert_snapshot!(
+        format!("{partial:?}"),
+        @"PipelineBuilder { envs: <field>, tags: <field>, transforms: <field>, target: <unset> }"
+    );
+
+    let built = partial.target("api").build();
+    assert_eq!(built.target, "api");
+    assert_eq!(
+        built.envs,
+        vec![(String::from("RUST_LOG"), String::from("debug"))]
+    );
+    assert_eq!(built.tags, vec!["default-tag", "canary"]);
+    assert_eq!(built.transforms.len(), 1);
+    assert_eq!((built.transforms[0])("ok"), "OK");
+
+    let rebuilt = built
+        .to_builder()
+        .env("MODE", "strict")
+        .target("prod")
+        .build();
+    assert_eq!(rebuilt.target, "prod");
+    assert_eq!(rebuilt.envs.len(), 2);
+    assert_eq!(rebuilt.tags, vec!["default-tag", "canary"]);
+    assert_eq!(rebuilt.transforms.len(), 1);
+}

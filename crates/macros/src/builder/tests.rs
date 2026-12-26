@@ -175,6 +175,22 @@ fn computes_exact_child_visibility(
     "pub struct Bad { pub __bok_state: u8 }",
     "field name `__bok_state` is reserved by `bok` builders"
 )]
+#[case::reserved_direct_field(
+    "pub struct Bad { #[bok(field)] pub __bok_state: u8 }",
+    "field name `__bok_state` is reserved by `bok` builders"
+)]
+#[case::direct_field_with_default(
+    "pub struct Bad { #[bok(field, default)] pub items: Vec<u8> }",
+    "`#[bok(field)]` cannot be combined with `default`"
+)]
+#[case::direct_field_with_skip(
+    "pub struct Bad { #[bok(field, skip)] pub items: Vec<u8> }",
+    "`#[bok(field)]` cannot be combined with `skip`"
+)]
+#[case::direct_field_with_into(
+    "pub struct Bad { #[bok(field, into)] pub items: Vec<u8> }",
+    "`#[bok(field)]` cannot be combined with `into`/`exact`"
+)]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
     assert_eq!(expand_error(source), expected);
 }
