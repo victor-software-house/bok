@@ -37,6 +37,7 @@ bok-macros = { workspace = true, optional = true }
 [dev-dependencies]
 insta.workspace = true
 rstest.workspace = true
+trybuild.workspace = true
 
 [lints]
 workspace = true

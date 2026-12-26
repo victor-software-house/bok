@@ -107,16 +107,16 @@ pub mod connect_builder {
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<
-            Host: ::bok::state::AssignedSlot,
-            Port: ::bok::state::AssignedSlot,
-            Prefix: ::bok::state::AssignedSlot,
+            Host: ::bok::state::AssignedSlot<members::Host>,
+            Port: ::bok::state::AssignedSlot<members::Port>,
+            Prefix: ::bok::state::AssignedSlot<members::Prefix>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Host: ::bok::state::AssignedSlot,
-        S::Port: ::bok::state::AssignedSlot,
-        S::Prefix: ::bok::state::AssignedSlot,
+        S::Host: ::bok::state::AssignedSlot<members::Host>,
+        S::Port: ::bok::state::AssignedSlot<members::Port>,
+        S::Prefix: ::bok::state::AssignedSlot<members::Prefix>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -149,14 +149,18 @@ pub struct ConnectBuilder<
     '__bok_0,
     __BokState: connect_builder::State = connect_builder::Empty,
 > {
-    host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
-    port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
-    allow_insecure: <__BokState::AllowInsecure as ::bok::state::FieldSlot>::Storage<
+    __bok_field_host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
+    __bok_field_port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
+    __bok_field_allow_insecure: <__BokState::AllowInsecure as ::bok::state::FieldSlot>::Storage<
         bool,
     >,
-    prefix: <__BokState::Prefix as ::bok::state::FieldSlot>::Storage<&'__bok_0 str>,
-    retries: <__BokState::Retries as ::bok::state::FieldSlot>::Storage<u8>,
-    tag: <__BokState::Tag as ::bok::state::FieldSlot>::Storage<Option<String>>,
+    __bok_field_prefix: <__BokState::Prefix as ::bok::state::FieldSlot>::Storage<
+        &'__bok_0 str,
+    >,
+    __bok_field_retries: <__BokState::Retries as ::bok::state::FieldSlot>::Storage<u8>,
+    __bok_field_tag: <__BokState::Tag as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >,
     __bok_state: ::core::marker::PhantomData<fn() -> (&'__bok_0 (), __BokState)>,
 }
 impl<'__bok_0, __BokState: connect_builder::State> ::core::fmt::Debug
@@ -168,7 +172,7 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::Host as ::bok::state::FieldSlot>::fmt_slot::<
                         String,
-                    >(&self.host, f)
+                    >(&self.__bok_field_host, f)
                 },
             )
             .field_with(
@@ -176,7 +180,7 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::Port as ::bok::state::FieldSlot>::fmt_slot::<
                         u16,
-                    >(&self.port, f)
+                    >(&self.__bok_field_port, f)
                 },
             )
             .field_with(
@@ -184,7 +188,7 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::AllowInsecure as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.allow_insecure, f)
+                    >(&self.__bok_field_allow_insecure, f)
                 },
             )
             .field_with(
@@ -192,7 +196,7 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::Prefix as ::bok::state::FieldSlot>::fmt_slot::<
                         &'__bok_0 str,
-                    >(&self.prefix, f)
+                    >(&self.__bok_field_prefix, f)
                 },
             )
             .field_with(
@@ -200,7 +204,7 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::Retries as ::bok::state::FieldSlot>::fmt_slot::<
                         u8,
-                    >(&self.retries, f)
+                    >(&self.__bok_field_retries, f)
                 },
             )
             .field_with(
@@ -208,16 +212,13 @@ for ConnectBuilder<'__bok_0, __BokState> {
                 |f| {
                     <__BokState::Tag as ::bok::state::FieldSlot>::fmt_slot::<
                         Option<String>,
-                    >(&self.tag, f)
+                    >(&self.__bok_field_tag, f)
                 },
             )
             .finish()
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::Host: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `host`.
     ///
     /// Remote host.
@@ -225,55 +226,60 @@ where
     pub fn host(
         self,
         value: impl ::core::convert::Into<String>,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetHost<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetHost<__BokState>>
+    where
+        __BokState::Host: ::bok::state::CanAssign<connect_builder::members::Host>,
+    {
         ConnectBuilder {
-            host: ::core::convert::Into::into(value),
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: self.tag,
+            __bok_field_host: ::core::convert::Into::into(value),
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::Port: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `port`.
     #[must_use]
     pub fn port(
         self,
         value: u16,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPort<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPort<__BokState>>
+    where
+        __BokState::Port: ::bok::state::CanAssign<connect_builder::members::Port>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: value,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: self.tag,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: value,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::AllowInsecure: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `allow_insecure` to `true`.
     #[must_use]
     pub fn allow_insecure(
         self,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>>
+    where
+        __BokState::AllowInsecure: ::bok::state::CanAssign<
+            connect_builder::members::AllowInsecure,
+        >,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: true,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: self.tag,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: true,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -281,77 +287,84 @@ where
     #[must_use]
     pub fn without_allow_insecure(
         self,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>>
+    where
+        __BokState::AllowInsecure: ::bok::state::CanAssign<
+            connect_builder::members::AllowInsecure,
+        >,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: false,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: self.tag,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: false,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::Prefix: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `prefix`.
     #[must_use]
     pub fn prefix(
         self,
         value: &'__bok_0 str,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPrefix<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPrefix<__BokState>>
+    where
+        __BokState::Prefix: ::bok::state::CanAssign<connect_builder::members::Prefix>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: value,
-            retries: self.retries,
-            tag: self.tag,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: value,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::Retries: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `retries`.
     #[must_use]
     pub fn retries(
         self,
         value: u8,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetRetries<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetRetries<__BokState>>
+    where
+        __BokState::Retries: ::bok::state::CanAssign<connect_builder::members::Retries>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: value,
-            tag: self.tag,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: value,
+            __bok_field_tag: self.__bok_field_tag,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
-where
-    __BokState::Tag: ::bok::state::CanAssign,
-{
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Sets `tag` to `Some(...)`.
     #[must_use]
     pub fn tag(
         self,
         value: impl ::core::convert::Into<String>,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<connect_builder::members::Tag>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: ::core::option::Option::Some(::core::convert::Into::into(value)),
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -359,14 +372,17 @@ where
     #[must_use]
     pub fn without_tag(
         self,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<connect_builder::members::Tag>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: ::core::option::Option::None,
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: ::core::option::Option::None,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -375,44 +391,52 @@ where
     pub fn maybe_tag(
         self,
         value: ::core::option::Option<impl ::core::convert::Into<String>>,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<connect_builder::members::Tag>,
+    {
         ConnectBuilder {
-            host: self.host,
-            port: self.port,
-            allow_insecure: self.allow_insecure,
-            prefix: self.prefix,
-            retries: self.retries,
-            tag: ::core::option::Option::map(value, ::core::convert::Into::into),
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_insecure: self.__bok_field_allow_insecure,
+            __bok_field_prefix: self.__bok_field_prefix,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tag: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<
-    '__bok_0,
-    __BokState: connect_builder::IsComplete,
-> ConnectBuilder<'__bok_0, __BokState> {
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState> {
     /// Calls `connect` with the configured arguments.
     #[must_use]
-    pub fn call(self) -> &'__bok_0 str {
-        let host: String = <__BokState::Host as ::bok::state::AssignedSlot>::into_value(
-            self.host,
-        );
-        let mut port: u16 = <__BokState::Port as ::bok::state::AssignedSlot>::into_value(
-            self.port,
-        );
+    pub fn call(self) -> &'__bok_0 str
+    where
+        __BokState::Host: ::bok::state::AssignedSlot<connect_builder::members::Host>,
+        __BokState::Port: ::bok::state::AssignedSlot<connect_builder::members::Port>,
+        __BokState::Prefix: ::bok::state::AssignedSlot<connect_builder::members::Prefix>,
+    {
+        let host: String = <__BokState::Host as ::bok::state::AssignedSlot<
+            connect_builder::members::Host,
+        >>::into_value(self.__bok_field_host);
+        let mut port: u16 = <__BokState::Port as ::bok::state::AssignedSlot<
+            connect_builder::members::Port,
+        >>::into_value(self.__bok_field_port);
         let allow_insecure: bool = <__BokState::AllowInsecure as ::bok::state::FieldSlot>::into_option(
-                self.allow_insecure,
+                self.__bok_field_allow_insecure,
             )
             .unwrap_or(false);
-        let prefix: &'__bok_0 str = <__BokState::Prefix as ::bok::state::AssignedSlot>::into_value(
-            self.prefix,
-        );
+        let prefix: &'__bok_0 str = <__BokState::Prefix as ::bok::state::AssignedSlot<
+            connect_builder::members::Prefix,
+        >>::into_value(self.__bok_field_prefix);
         let retries: u8 = <__BokState::Retries as ::bok::state::FieldSlot>::into_option(
-                self.retries,
+                self.__bok_field_retries,
             )
             .unwrap_or_else(|| 3_u8);
         let tag: Option<String> = <__BokState::Tag as ::bok::state::FieldSlot>::into_option(
-                self.tag,
+                self.__bok_field_tag,
             )
             .flatten();
         let _ = (host, &mut port, allow_insecure, retries, tag);
@@ -423,12 +447,12 @@ impl<
 #[must_use]
 pub fn connect<'__bok_0>() -> ConnectBuilder<'__bok_0, connect_builder::Empty> {
     ConnectBuilder {
-        host: (),
-        port: (),
-        allow_insecure: (),
-        prefix: (),
-        retries: (),
-        tag: (),
+        __bok_field_host: (),
+        __bok_field_port: (),
+        __bok_field_allow_insecure: (),
+        __bok_field_prefix: (),
+        __bok_field_retries: (),
+        __bok_field_tag: (),
         __bok_state: ::core::marker::PhantomData,
     }
 }

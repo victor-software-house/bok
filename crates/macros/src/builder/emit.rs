@@ -229,11 +229,11 @@ fn emit_builder_struct(spec: &BuilderSpec) -> TokenStream {
     });
 
     let fields = spec.fields.iter().map(|field| {
-        let ident = &field.ident;
+        let storage = &field.storage_ident;
         let slot = &field.slot_ident;
         let ty = &field.ty;
         quote! {
-            #ident: <#st::#slot as #crate_path::state::FieldSlot>::Storage<#ty>
+            #storage: <#st::#slot as #crate_path::state::FieldSlot>::Storage<#ty>
         }
     });
 
@@ -268,11 +268,12 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
 
     let debug_fields = spec.fields.iter().map(|field| {
         let ident = &field.ident;
+        let storage = &field.storage_ident;
         let slot = &field.slot_ident;
         let ty = &field.ty;
         quote! {
             .field_with(::core::stringify!(#ident), |f| {
-                <#st::#slot as #crate_path::state::FieldSlot>::fmt_slot::<#ty>(&self.#ident, f)
+                <#st::#slot as #crate_path::state::FieldSlot>::fmt_slot::<#ty>(&self.#storage, f)
             })
         }
     });
@@ -303,8 +304,8 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
         .fields
         .iter()
         .map(|field| {
-            let ident = &field.ident;
-            quote! { #ident: () }
+            let storage = &field.storage_ident;
+            quote! { #storage: () }
         })
         .collect();
 
@@ -318,7 +319,8 @@ fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
                 let all_set_args = split.builder_args(&all_set_state);
                 let move_inits = spec.fields.iter().map(|field| {
                     let ident = &field.ident;
-                    quote! { #ident: self.#ident }
+                    let storage = &field.storage_ident;
+                    quote! { #storage: self.#ident }
                 });
                 let doc = format!(" Converts `self` into a pre-populated [`{builder_name}`].");
                 quote! {
@@ -399,8 +401,8 @@ fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
         .as_ref()
         .map(|_| quote! { __bok_receiver: self, });
     let empty_inits = spec.fields.iter().map(|field| {
-        let ident = &field.ident;
-        quote! { #ident: () }
+        let storage = &field.storage_ident;
+        quote! { #storage: () }
     });
     let fn_docs = &method.fn_docs;
     let docs = if fn_docs.is_empty() {
@@ -426,24 +428,29 @@ fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
 }
 
 fn extract_field_expr(spec: &BuilderSpec, field: &BuilderFieldSpec, st: &Ident) -> TokenStream {
-    let ident = &field.ident;
+    let storage = &field.storage_ident;
     let slot = &field.slot_ident;
+    let state_mod = &spec.state_mod;
     let crate_path = &spec.crate_path;
     match &field.requirement {
         FieldRequirement::Required => quote! {
-            <#st::#slot as #crate_path::state::AssignedSlot>::into_value(self.#ident)
+            <#st::#slot as #crate_path::state::AssignedSlot<#state_mod::members::#slot>>::into_value(
+                self.#storage
+            )
         },
         FieldRequirement::OptionNone => quote! {
-            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).flatten()
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage).flatten()
         },
         FieldRequirement::BoolFalse => quote! {
-            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).unwrap_or(false)
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
+                .unwrap_or(false)
         },
         FieldRequirement::TraitDefault => quote! {
-            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident).unwrap_or_default()
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
+                .unwrap_or_default()
         },
         FieldRequirement::DefaultExpr(fallback) => quote! {
-            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#ident)
+            <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
                 .unwrap_or_else(|| #fallback)
         },
     }
@@ -452,19 +459,36 @@ fn extract_field_expr(spec: &BuilderSpec, field: &BuilderFieldSpec, st: &Ident) 
 fn emit_finish_block(spec: &BuilderSpec) -> TokenStream {
     let split = SplitGenerics::for_spec(spec);
     let state_mod = &spec.state_mod;
-    let complete_bound = quote! { #state_mod::IsComplete };
-    let impl_header = split.impl_header(&complete_bound);
+    let state_bound = quote! { #state_mod::State };
+    let impl_header = split.impl_header(&state_bound);
     let st = split.state_ident();
     let cur_state = quote! { #st };
     let builder_args = split.builder_args(&cur_state);
     let where_clause = &split.where_clause;
     let builder_name = &spec.builder_name;
     let cfg_attrs = &spec.cfg_attrs;
+    let crate_path = &spec.crate_path;
+    let required_bounds: Vec<TokenStream> = spec
+        .fields
+        .iter()
+        .filter(|field| field.is_required())
+        .map(|field| {
+            let slot = &field.slot_ident;
+            quote! { #st::#slot: #crate_path::state::AssignedSlot<#state_mod::members::#slot> }
+        })
+        .collect();
+    let finish_where = if required_bounds.is_empty() {
+        TokenStream::new()
+    } else {
+        quote! { where #(#required_bounds,)* }
+    };
 
     let method_body = match &spec.target {
-        BuilderTarget::Struct(target) => emit_struct_finish(spec, target, st),
-        BuilderTarget::FreeFn(target) => emit_free_fn_finish(spec, target, st),
-        BuilderTarget::ImplMethod(target) => emit_impl_method_finish(spec, target, st),
+        BuilderTarget::Struct(target) => emit_struct_finish(spec, target, st, &finish_where),
+        BuilderTarget::FreeFn(target) => emit_free_fn_finish(spec, target, st, &finish_where),
+        BuilderTarget::ImplMethod(target) => {
+            emit_impl_method_finish(spec, target, st, &finish_where)
+        }
     };
 
     quote! {
@@ -475,7 +499,12 @@ fn emit_finish_block(spec: &BuilderSpec) -> TokenStream {
     }
 }
 
-fn emit_struct_finish(spec: &BuilderSpec, target: &StructTarget, st: &Ident) -> TokenStream {
+fn emit_struct_finish(
+    spec: &BuilderSpec,
+    target: &StructTarget,
+    st: &Ident,
+    finish_where: &TokenStream,
+) -> TokenStream {
     let target_name = &target.target_name;
     let (_, ty_generics, _) = spec.generics.split_for_impl();
     let finish_fn = &spec.finish_fn;
@@ -489,7 +518,7 @@ fn emit_struct_finish(spec: &BuilderSpec, target: &StructTarget, st: &Ident) -> 
     quote! {
         #[doc = #doc]
         #[must_use]
-        #vis fn #finish_fn(self) -> #target_name #ty_generics {
+        #vis fn #finish_fn(self) -> #target_name #ty_generics #finish_where {
             #target_name {
                 #(#field_extracts,)*
             }
@@ -504,7 +533,12 @@ fn return_output_tokens(return_ty: &ReturnType) -> TokenStream {
     }
 }
 
-fn emit_free_fn_finish(spec: &BuilderSpec, target: &FreeFnTarget, st: &Ident) -> TokenStream {
+fn emit_free_fn_finish(
+    spec: &BuilderSpec,
+    target: &FreeFnTarget,
+    st: &Ident,
+    finish_where: &TokenStream,
+) -> TokenStream {
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
     let doc = format!(" Calls `{}` with the configured arguments.", target.fn_name);
@@ -531,7 +565,7 @@ fn emit_free_fn_finish(spec: &BuilderSpec, target: &FreeFnTarget, st: &Ident) ->
             #[doc = #doc]
             #(#body_attrs)*
             #must_use
-            #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> {
+            #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> #finish_where {
                 #(#bindings)*
                 async move {
                     #(#body_stmts)*
@@ -543,7 +577,7 @@ fn emit_free_fn_finish(spec: &BuilderSpec, target: &FreeFnTarget, st: &Ident) ->
             #[doc = #doc]
             #(#body_attrs)*
             #must_use
-            #vis #safety fn #finish_fn(self) #return_ty {
+            #vis #safety fn #finish_fn(self) #return_ty #finish_where {
                 #(#bindings)*
                 #(#body_stmts)*
             }
@@ -555,6 +589,7 @@ fn emit_impl_method_finish(
     spec: &BuilderSpec,
     target: &ImplMethodTarget,
     st: &Ident,
+    finish_where: &TokenStream,
 ) -> TokenStream {
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
@@ -605,7 +640,7 @@ fn emit_impl_method_finish(
         quote! {
             #[doc = #doc]
             #must_use
-            #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> {
+            #vis #safety fn #finish_fn(self) -> impl ::core::future::Future<Output = #output_ty> #finish_where {
                 <#self_ty>::#call_fn_name #turbofish (#(#call_args),*)
             }
         }
@@ -613,7 +648,7 @@ fn emit_impl_method_finish(
         quote! {
             #[doc = #doc]
             #must_use
-            #vis #safety fn #finish_fn(self) #return_ty {
+            #vis #safety fn #finish_fn(self) #return_ty #finish_where {
                 <#self_ty>::#call_fn_name #turbofish (#(#call_args),*)
             }
         }

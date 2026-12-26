@@ -10,8 +10,8 @@ where
     #[must_use]
     pub fn new() -> ClientNewBuilder<T, client_new_builder::Empty> {
         ClientNewBuilder {
-            base_url: (),
-            item: (),
+            __bok_field_base_url: (),
+            __bok_field_item: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -26,8 +26,8 @@ where
     ) -> ClientRequestBuilder<'__bok_self, 'a, T, client_request_builder::Empty> {
         ClientRequestBuilder {
             __bok_receiver: self,
-            path: (),
-            follow: (),
+            __bok_field_path: (),
+            __bok_field_follow: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -48,7 +48,7 @@ where
     > {
         ClientSetLabelBuilder {
             __bok_receiver: self,
-            label: (),
+            __bok_field_label: (),
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -109,14 +109,14 @@ pub mod client_new_builder {
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<
-            BaseUrl: ::bok::state::AssignedSlot,
-            Item: ::bok::state::AssignedSlot,
+            BaseUrl: ::bok::state::AssignedSlot<members::BaseUrl>,
+            Item: ::bok::state::AssignedSlot<members::Item>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::BaseUrl: ::bok::state::AssignedSlot,
-        S::Item: ::bok::state::AssignedSlot,
+        S::BaseUrl: ::bok::state::AssignedSlot<members::BaseUrl>,
+        S::Item: ::bok::state::AssignedSlot<members::Item>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -140,8 +140,10 @@ pub struct ClientNewBuilder<
 where
     T: Send,
 {
-    base_url: <__BokState::BaseUrl as ::bok::state::FieldSlot>::Storage<String>,
-    item: <__BokState::Item as ::bok::state::FieldSlot>::Storage<T>,
+    __bok_field_base_url: <__BokState::BaseUrl as ::bok::state::FieldSlot>::Storage<
+        String,
+    >,
+    __bok_field_item: <__BokState::Item as ::bok::state::FieldSlot>::Storage<T>,
     __bok_state: ::core::marker::PhantomData<fn() -> (*const T, __BokState)>,
 }
 impl<T: Clone, __BokState: client_new_builder::State> ::core::fmt::Debug
@@ -156,7 +158,7 @@ where
                 |f| {
                     <__BokState::BaseUrl as ::bok::state::FieldSlot>::fmt_slot::<
                         String,
-                    >(&self.base_url, f)
+                    >(&self.__bok_field_base_url, f)
                 },
             )
             .field_with(
@@ -164,7 +166,7 @@ where
                 |f| {
                     <__BokState::Item as ::bok::state::FieldSlot>::fmt_slot::<
                         T,
-                    >(&self.item, f)
+                    >(&self.__bok_field_item, f)
                 },
             )
             .finish()
@@ -173,17 +175,21 @@ where
 impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
 where
     T: Send,
-    __BokState::BaseUrl: ::bok::state::CanAssign,
 {
     /// Sets `base_url`.
     #[must_use]
     pub fn base_url(
         self,
         value: impl ::core::convert::Into<String>,
-    ) -> ClientNewBuilder<T, client_new_builder::SetBaseUrl<__BokState>> {
+    ) -> ClientNewBuilder<T, client_new_builder::SetBaseUrl<__BokState>>
+    where
+        __BokState::BaseUrl: ::bok::state::CanAssign<
+            client_new_builder::members::BaseUrl,
+        >,
+    {
         ClientNewBuilder {
-            base_url: ::core::convert::Into::into(value),
-            item: self.item,
+            __bok_field_base_url: ::core::convert::Into::into(value),
+            __bok_field_item: self.__bok_field_item,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -191,37 +197,44 @@ where
 impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
 where
     T: Send,
-    __BokState::Item: ::bok::state::CanAssign,
 {
     /// Sets `item`.
     #[must_use]
     pub fn item(
         self,
         value: T,
-    ) -> ClientNewBuilder<T, client_new_builder::SetItem<__BokState>> {
+    ) -> ClientNewBuilder<T, client_new_builder::SetItem<__BokState>>
+    where
+        __BokState::Item: ::bok::state::CanAssign<client_new_builder::members::Item>,
+    {
         ClientNewBuilder {
-            base_url: self.base_url,
-            item: value,
+            __bok_field_base_url: self.__bok_field_base_url,
+            __bok_field_item: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<
-    T: Clone,
-    __BokState: client_new_builder::IsComplete,
-> ClientNewBuilder<T, __BokState>
+impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
 where
     T: Send,
 {
     /// Calls `new` with the configured arguments.
-    pub fn connect(self) -> Client<T> {
+    pub fn connect(self) -> Client<T>
+    where
+        __BokState::BaseUrl: ::bok::state::AssignedSlot<
+            client_new_builder::members::BaseUrl,
+        >,
+        __BokState::Item: ::bok::state::AssignedSlot<client_new_builder::members::Item>,
+    {
         <Client<
             T,
         >>::__bok_call_new((
-            <__BokState::BaseUrl as ::bok::state::AssignedSlot>::into_value(
-                self.base_url,
-            ),
-            <__BokState::Item as ::bok::state::AssignedSlot>::into_value(self.item),
+            <__BokState::BaseUrl as ::bok::state::AssignedSlot<
+                client_new_builder::members::BaseUrl,
+            >>::into_value(self.__bok_field_base_url),
+            <__BokState::Item as ::bok::state::AssignedSlot<
+                client_new_builder::members::Item,
+            >>::into_value(self.__bok_field_item),
         ))
     }
 }
@@ -259,11 +272,11 @@ pub mod client_request_builder {
         type Follow = ::bok::state::Set<members::Follow>;
     }
     /// State bound satisfied once every required field is set.
-    pub trait IsComplete: State<Path: ::bok::state::AssignedSlot> {}
+    pub trait IsComplete: State<Path: ::bok::state::AssignedSlot<members::Path>> {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Path: ::bok::state::AssignedSlot,
+        S::Path: ::bok::state::AssignedSlot<members::Path>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -290,8 +303,8 @@ where
     T: Send,
 {
     __bok_receiver: &'__bok_self Client<T>,
-    path: <__BokState::Path as ::bok::state::FieldSlot>::Storage<&'a str>,
-    follow: <__BokState::Follow as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_field_path: <__BokState::Path as ::bok::state::FieldSlot>::Storage<&'a str>,
+    __bok_field_follow: <__BokState::Follow as ::bok::state::FieldSlot>::Storage<bool>,
     __bok_state: ::core::marker::PhantomData<
         fn() -> (&'__bok_self (), &'a (), *const T, __BokState),
     >,
@@ -313,7 +326,7 @@ where
                 |f| {
                     <__BokState::Path as ::bok::state::FieldSlot>::fmt_slot::<
                         &'a str,
-                    >(&self.path, f)
+                    >(&self.__bok_field_path, f)
                 },
             )
             .field_with(
@@ -321,7 +334,7 @@ where
                 |f| {
                     <__BokState::Follow as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.follow, f)
+                    >(&self.__bok_field_follow, f)
                 },
             )
             .finish()
@@ -349,8 +362,8 @@ where
     > {
         ClientRequestBuilder {
             __bok_receiver: self.__bok_receiver,
-            path: value,
-            follow: self.follow,
+            __bok_field_path: value,
+            __bok_field_follow: self.__bok_field_follow,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -376,8 +389,8 @@ where
     > {
         ClientRequestBuilder {
             __bok_receiver: self.__bok_receiver,
-            path: self.path,
-            follow: true,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_follow: true,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -393,8 +406,8 @@ where
     > {
         ClientRequestBuilder {
             __bok_receiver: self.__bok_receiver,
-            path: self.path,
-            follow: false,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_follow: false,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -403,20 +416,29 @@ impl<
     '__bok_self,
     'a,
     T: Clone,
-    __BokState: client_request_builder::IsComplete,
+    __BokState: client_request_builder::State,
 > ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
 where
     T: Send,
 {
     /// Calls `request` with the configured arguments.
-    pub fn call(self) -> impl ::core::future::Future<Output = &'__bok_self str> {
+    pub fn call(self) -> impl ::core::future::Future<Output = &'__bok_self str>
+    where
+        __BokState::Path: ::bok::state::AssignedSlot<
+            client_request_builder::members::Path,
+        >,
+    {
         <Client<
             T,
         >>::__bok_call_request(
             self.__bok_receiver,
             (
-                <__BokState::Path as ::bok::state::AssignedSlot>::into_value(self.path),
-                <__BokState::Follow as ::bok::state::FieldSlot>::into_option(self.follow)
+                <__BokState::Path as ::bok::state::AssignedSlot<
+                    client_request_builder::members::Path,
+                >>::into_value(self.__bok_field_path),
+                <__BokState::Follow as ::bok::state::FieldSlot>::into_option(
+                        self.__bok_field_follow,
+                    )
                     .unwrap_or(false),
             ),
         )
@@ -444,11 +466,11 @@ pub mod client_set_label_builder {
         type Label = ::bok::state::Set<members::Label>;
     }
     /// State bound satisfied once every required field is set.
-    pub trait IsComplete: State<Label: ::bok::state::AssignedSlot> {}
+    pub trait IsComplete: State<Label: ::bok::state::AssignedSlot<members::Label>> {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Label: ::bok::state::AssignedSlot,
+        S::Label: ::bok::state::AssignedSlot<members::Label>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -472,7 +494,9 @@ where
     T: Send,
 {
     __bok_receiver: &'__bok_self mut Client<T>,
-    label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<&'__bok_0 str>,
+    __bok_field_label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<
+        &'__bok_0 str,
+    >,
     __bok_state: ::core::marker::PhantomData<
         fn() -> (&'__bok_self (), &'__bok_0 (), *const T, __BokState),
     >,
@@ -494,7 +518,7 @@ where
                 |f| {
                     <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
                         &'__bok_0 str,
-                    >(&self.label, f)
+                    >(&self.__bok_field_label, f)
                 },
             )
             .finish()
@@ -508,7 +532,6 @@ impl<
 > ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
 where
     T: Send,
-    __BokState::Label: ::bok::state::CanAssign,
 {
     /// Sets `label`.
     #[must_use]
@@ -520,10 +543,15 @@ where
         '__bok_0,
         T,
         client_set_label_builder::SetLabel<__BokState>,
-    > {
+    >
+    where
+        __BokState::Label: ::bok::state::CanAssign<
+            client_set_label_builder::members::Label,
+        >,
+    {
         ClientSetLabelBuilder {
             __bok_receiver: self.__bok_receiver,
-            label: value,
+            __bok_field_label: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -532,18 +560,27 @@ impl<
     '__bok_self,
     '__bok_0,
     T: Clone,
-    __BokState: client_set_label_builder::IsComplete,
+    __BokState: client_set_label_builder::State,
 > ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
 where
     T: Send,
 {
     /// Calls `set_label` with the configured arguments.
-    pub fn call(self) {
+    pub fn call(self)
+    where
+        __BokState::Label: ::bok::state::AssignedSlot<
+            client_set_label_builder::members::Label,
+        >,
+    {
         <Client<
             T,
         >>::__bok_call_set_label(
             self.__bok_receiver,
-            (<__BokState::Label as ::bok::state::AssignedSlot>::into_value(self.label),),
+            (
+                <__BokState::Label as ::bok::state::AssignedSlot<
+                    client_set_label_builder::members::Label,
+                >>::into_value(self.__bok_field_label),
+            ),
         )
     }
 }
@@ -590,7 +627,7 @@ where
 }
 impl<
     T: Clone,
-    __BokState: client_into_inner_builder::IsComplete,
+    __BokState: client_into_inner_builder::State,
 > ClientIntoInnerBuilder<T, __BokState>
 where
     T: Send,

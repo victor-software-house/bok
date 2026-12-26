@@ -287,3 +287,16 @@ fn unscoped_prefix_applies_to_with_without_renaming_builder_setters() {
     assert_eq!(updated.host, "api.example.com");
     assert_eq!(updated.port, 8443);
 }
+
+#[test]
+fn avoids_storage_field_collisions_for_similar_snake_case_names() {
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    struct Pairs {
+        a_b: u8,
+        ab: u8,
+    }
+
+    let pairs = Pairs::builder().a_b(1).ab(2).build();
+    assert_eq!(pairs.a_b, 1);
+    assert_eq!(pairs.ab, 2);
+}

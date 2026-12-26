@@ -67,16 +67,16 @@ pub mod fetch_state {
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<
-            Label: my_bok::state::AssignedSlot,
-            Headers: my_bok::state::AssignedSlot,
-            Range: my_bok::state::AssignedSlot,
+            Label: my_bok::state::AssignedSlot<members::Label>,
+            Headers: my_bok::state::AssignedSlot<members::Headers>,
+            Range: my_bok::state::AssignedSlot<members::Range>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::Label: my_bok::state::AssignedSlot,
-        S::Headers: my_bok::state::AssignedSlot,
-        S::Range: my_bok::state::AssignedSlot,
+        S::Label: my_bok::state::AssignedSlot<members::Label>,
+        S::Headers: my_bok::state::AssignedSlot<members::Headers>,
+        S::Range: my_bok::state::AssignedSlot<members::Range>,
     {}
     /// Field marker types for readable compiler errors.
     pub mod members {
@@ -103,12 +103,14 @@ pub struct FetchOp<'a, T: Clone, __BokState: fetch_state::State, const N: usize>
 where
     T: Send,
 {
-    label: <__BokState::Label as my_bok::state::FieldSlot>::Storage<&'a str>,
-    headers: <__BokState::Headers as my_bok::state::FieldSlot>::Storage<
+    __bok_field_label: <__BokState::Label as my_bok::state::FieldSlot>::Storage<&'a str>,
+    __bok_field_headers: <__BokState::Headers as my_bok::state::FieldSlot>::Storage<
         BTreeMap<String, String>,
     >,
-    range: <__BokState::Range as my_bok::state::FieldSlot>::Storage<(u16, u16)>,
-    fixed: <__BokState::Fixed as my_bok::state::FieldSlot>::Storage<[T; N]>,
+    __bok_field_range: <__BokState::Range as my_bok::state::FieldSlot>::Storage<
+        (u16, u16),
+    >,
+    __bok_field_fixed: <__BokState::Fixed as my_bok::state::FieldSlot>::Storage<[T; N]>,
     __bok_state: ::core::marker::PhantomData<fn() -> (&'a (), *const T, __BokState)>,
 }
 impl<'a, T: Clone, __BokState: fetch_state::State, const N: usize> ::core::fmt::Debug
@@ -123,7 +125,7 @@ where
                 |f| {
                     <__BokState::Label as my_bok::state::FieldSlot>::fmt_slot::<
                         &'a str,
-                    >(&self.label, f)
+                    >(&self.__bok_field_label, f)
                 },
             )
             .field_with(
@@ -131,7 +133,7 @@ where
                 |f| {
                     <__BokState::Headers as my_bok::state::FieldSlot>::fmt_slot::<
                         BTreeMap<String, String>,
-                    >(&self.headers, f)
+                    >(&self.__bok_field_headers, f)
                 },
             )
             .field_with(
@@ -139,7 +141,7 @@ where
                 |f| {
                     <__BokState::Range as my_bok::state::FieldSlot>::fmt_slot::<
                         (u16, u16),
-                    >(&self.range, f)
+                    >(&self.__bok_field_range, f)
                 },
             )
             .field_with(
@@ -147,7 +149,7 @@ where
                 |f| {
                     <__BokState::Fixed as my_bok::state::FieldSlot>::fmt_slot::<
                         [T; N],
-                    >(&self.fixed, f)
+                    >(&self.__bok_field_fixed, f)
                 },
             )
             .finish()
@@ -169,10 +171,10 @@ where
         value: &'a str,
     ) -> FetchOp<'a, T, fetch_state::SetLabel<__BokState>, N> {
         FetchOp {
-            label: value,
-            headers: self.headers,
-            range: self.range,
-            fixed: self.fixed,
+            __bok_field_label: value,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -198,8 +200,8 @@ where
         >,
     ) -> FetchOp<'a, T, fetch_state::SetHeaders<__BokState>, N> {
         FetchOp {
-            label: self.label,
-            headers: ::core::iter::Iterator::collect(
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_headers: ::core::iter::Iterator::collect(
                 ::core::iter::Iterator::map(
                     ::core::iter::IntoIterator::into_iter(items),
                     |(key, val)| (
@@ -208,8 +210,8 @@ where
                     ),
                 ),
             ),
-            range: self.range,
-            fixed: self.fixed,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -231,10 +233,10 @@ where
         b: u16,
     ) -> FetchOp<'a, T, fetch_state::SetRange<__BokState>, N> {
         FetchOp {
-            label: self.label,
-            headers: self.headers,
-            range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
-            fixed: self.fixed,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_range: ::core::convert::identity(|a: u16, b: u16| (a, b))(a, b),
+            __bok_field_fixed: self.__bok_field_fixed,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -255,10 +257,10 @@ where
         value: [T; N],
     ) -> FetchOp<'a, T, fetch_state::SetFixed<__BokState>, N> {
         FetchOp {
-            label: self.label,
-            headers: self.headers,
-            range: self.range,
-            fixed: value,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_range: self.__bok_field_range,
+            __bok_field_fixed: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -266,25 +268,30 @@ where
 impl<
     'a,
     T: Clone,
-    __BokState: fetch_state::IsComplete,
+    __BokState: fetch_state::State,
     const N: usize,
 > FetchOp<'a, T, __BokState, N>
 where
     T: Send,
 {
     /// Calls `fetch` with the configured arguments.
-    pub fn send(self) -> impl ::core::future::Future<Output = usize> {
-        let label: &'a str = <__BokState::Label as my_bok::state::AssignedSlot>::into_value(
-            self.label,
-        );
-        let headers: BTreeMap<String, String> = <__BokState::Headers as my_bok::state::AssignedSlot>::into_value(
-            self.headers,
-        );
-        let range: (u16, u16) = <__BokState::Range as my_bok::state::AssignedSlot>::into_value(
-            self.range,
-        );
+    pub fn send(self) -> impl ::core::future::Future<Output = usize>
+    where
+        __BokState::Label: my_bok::state::AssignedSlot<fetch_state::members::Label>,
+        __BokState::Headers: my_bok::state::AssignedSlot<fetch_state::members::Headers>,
+        __BokState::Range: my_bok::state::AssignedSlot<fetch_state::members::Range>,
+    {
+        let label: &'a str = <__BokState::Label as my_bok::state::AssignedSlot<
+            fetch_state::members::Label,
+        >>::into_value(self.__bok_field_label);
+        let headers: BTreeMap<String, String> = <__BokState::Headers as my_bok::state::AssignedSlot<
+            fetch_state::members::Headers,
+        >>::into_value(self.__bok_field_headers);
+        let range: (u16, u16) = <__BokState::Range as my_bok::state::AssignedSlot<
+            fetch_state::members::Range,
+        >>::into_value(self.__bok_field_range);
         let fixed: [T; N] = <__BokState::Fixed as my_bok::state::FieldSlot>::into_option(
-                self.fixed,
+                self.__bok_field_fixed,
             )
             .unwrap_or_default();
         async move {
@@ -305,10 +312,10 @@ where
     T: Send,
 {
     FetchOp {
-        label: (),
-        headers: (),
-        range: (),
-        fixed: (),
+        __bok_field_label: (),
+        __bok_field_headers: (),
+        __bok_field_range: (),
+        __bok_field_fixed: (),
         __bok_state: ::core::marker::PhantomData,
     }
 }

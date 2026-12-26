@@ -178,3 +178,25 @@ fn computes_exact_child_visibility(
 fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
     assert_eq!(expand_error(source), expected);
 }
+
+#[rstest]
+#[case::acronym_pair(&["a_b", "ab"], &["__bok_field_a_b", "__bok_field_ab"])]
+#[case::leading_underscore_and_collision(
+    &["_state", "state"],
+    &["__bok_field_state", "__bok_field_state_2"]
+)]
+#[case::underscores_only(&["__", "field"], &["__bok_field_field", "__bok_field_field_2"])]
+fn generates_unique_snake_case_storage_idents(#[case] inputs: &[&str], #[case] expected: &[&str]) {
+    use std::collections::BTreeSet;
+
+    use proc_macro2::Span;
+
+    use super::spec::unique_storage_ident;
+
+    let mut seen = BTreeSet::new();
+    let actual: Vec<String> = inputs
+        .iter()
+        .map(|name| unique_storage_ident(name, &mut seen, Span::call_site()).to_string())
+        .collect();
+    assert_eq!(actual, expected);
+}

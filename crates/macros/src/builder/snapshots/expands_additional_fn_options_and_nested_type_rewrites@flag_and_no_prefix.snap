@@ -54,8 +54,8 @@ mod f_builder {
 /// Typestate builder for `f`.
 #[must_use]
 struct FBuilder<'__bok_0, '__bok_1, __BokState: f_builder::State = f_builder::Empty> {
-    a: <__BokState::A as ::bok::state::FieldSlot>::Storage<bool>,
-    b: <__BokState::B as ::bok::state::FieldSlot>::Storage<
+    __bok_field_a: <__BokState::A as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_field_b: <__BokState::B as ::bok::state::FieldSlot>::Storage<
         Option<(&'__bok_0 str, [&'__bok_1 str; 2])>,
     >,
     __bok_state: ::core::marker::PhantomData<
@@ -71,7 +71,7 @@ for FBuilder<'__bok_0, '__bok_1, __BokState> {
                 |f| {
                     <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
                         bool,
-                    >(&self.a, f)
+                    >(&self.__bok_field_a, f)
                 },
             )
             .field_with(
@@ -79,7 +79,7 @@ for FBuilder<'__bok_0, '__bok_1, __BokState> {
                 |f| {
                     <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
                         Option<(&'__bok_0 str, [&'__bok_1 str; 2])>,
-                    >(&self.b, f)
+                    >(&self.__bok_field_b, f)
                 },
             )
             .finish()
@@ -89,25 +89,28 @@ impl<
     '__bok_0,
     '__bok_1,
     __BokState: f_builder::State,
-> FBuilder<'__bok_0, '__bok_1, __BokState>
-where
-    __BokState::A: ::bok::state::CanAssign,
-{
+> FBuilder<'__bok_0, '__bok_1, __BokState> {
     /// Sets `a` to `true`.
     #[must_use]
-    fn a(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetA<__BokState>> {
+    fn a(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetA<__BokState>>
+    where
+        __BokState::A: ::bok::state::CanAssign<f_builder::members::A>,
+    {
         FBuilder {
-            a: true,
-            b: self.b,
+            __bok_field_a: true,
+            __bok_field_b: self.__bok_field_b,
             __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Sets `a` to `false`.
     #[must_use]
-    fn without_a(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetA<__BokState>> {
+    fn without_a(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetA<__BokState>>
+    where
+        __BokState::A: ::bok::state::CanAssign<f_builder::members::A>,
+    {
         FBuilder {
-            a: false,
-            b: self.b,
+            __bok_field_a: false,
+            __bok_field_b: self.__bok_field_b,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -116,28 +119,31 @@ impl<
     '__bok_0,
     '__bok_1,
     __BokState: f_builder::State,
-> FBuilder<'__bok_0, '__bok_1, __BokState>
-where
-    __BokState::B: ::bok::state::CanAssign,
-{
+> FBuilder<'__bok_0, '__bok_1, __BokState> {
     /// Sets `b` to `Some(...)`.
     #[must_use]
     fn b(
         self,
         value: (&'__bok_0 str, [&'__bok_1 str; 2]),
-    ) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>> {
+    ) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>>
+    where
+        __BokState::B: ::bok::state::CanAssign<f_builder::members::B>,
+    {
         FBuilder {
-            a: self.a,
-            b: ::core::option::Option::Some(value),
+            __bok_field_a: self.__bok_field_a,
+            __bok_field_b: ::core::option::Option::Some(value),
             __bok_state: ::core::marker::PhantomData,
         }
     }
     /// Clears `b` to `None`.
     #[must_use]
-    fn without_b(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>> {
+    fn without_b(self) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>>
+    where
+        __BokState::B: ::bok::state::CanAssign<f_builder::members::B>,
+    {
         FBuilder {
-            a: self.a,
-            b: ::core::option::Option::None,
+            __bok_field_a: self.__bok_field_a,
+            __bok_field_b: ::core::option::Option::None,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -146,10 +152,13 @@ where
     fn maybe_b(
         self,
         value: ::core::option::Option<(&'__bok_0 str, [&'__bok_1 str; 2])>,
-    ) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>> {
+    ) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetB<__BokState>>
+    where
+        __BokState::B: ::bok::state::CanAssign<f_builder::members::B>,
+    {
         FBuilder {
-            a: self.a,
-            b: value,
+            __bok_field_a: self.__bok_field_a,
+            __bok_field_b: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
@@ -157,14 +166,16 @@ where
 impl<
     '__bok_0,
     '__bok_1,
-    __BokState: f_builder::IsComplete,
+    __BokState: f_builder::State,
 > FBuilder<'__bok_0, '__bok_1, __BokState> {
     /// Calls `f` with the configured arguments.
     fn call(self) -> Option<&str> {
-        let a: bool = <__BokState::A as ::bok::state::FieldSlot>::into_option(self.a)
+        let a: bool = <__BokState::A as ::bok::state::FieldSlot>::into_option(
+                self.__bok_field_a,
+            )
             .unwrap_or(false);
         let b: Option<(&'__bok_0 str, [&'__bok_1 str; 2])> = <__BokState::B as ::bok::state::FieldSlot>::into_option(
-                self.b,
+                self.__bok_field_b,
             )
             .flatten();
         let _ = (a, b);
@@ -175,8 +186,8 @@ impl<
 #[must_use]
 fn f<'__bok_0, '__bok_1>() -> FBuilder<'__bok_0, '__bok_1, f_builder::Empty> {
     FBuilder {
-        a: (),
-        b: (),
+        __bok_field_a: (),
+        __bok_field_b: (),
         __bok_state: ::core::marker::PhantomData,
     }
 }

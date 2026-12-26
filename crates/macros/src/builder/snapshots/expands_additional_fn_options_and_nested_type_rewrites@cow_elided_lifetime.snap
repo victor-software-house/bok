@@ -37,14 +37,14 @@ mod f_builder {
     }
     /// State bound satisfied once every required field is set.
     pub(super) trait IsComplete: State<
-            A: ::bok::state::AssignedSlot,
-            B: ::bok::state::AssignedSlot,
+            A: ::bok::state::AssignedSlot<members::A>,
+            B: ::bok::state::AssignedSlot<members::B>,
         > {}
     impl<S> IsComplete for S
     where
         S: State,
-        S::A: ::bok::state::AssignedSlot,
-        S::B: ::bok::state::AssignedSlot,
+        S::A: ::bok::state::AssignedSlot<members::A>,
+        S::B: ::bok::state::AssignedSlot<members::B>,
     {}
     /// Field marker types for readable compiler errors.
     pub(super) mod members {
@@ -62,10 +62,10 @@ mod f_builder {
 /// Typestate builder for `f`.
 #[must_use]
 struct FBuilder<'__bok_0, 'a, __BokState: f_builder::State = f_builder::Empty> {
-    a: <__BokState::A as ::bok::state::FieldSlot>::Storage<
+    __bok_field_a: <__BokState::A as ::bok::state::FieldSlot>::Storage<
         std::borrow::Cow<'__bok_0, str>,
     >,
-    b: <__BokState::B as ::bok::state::FieldSlot>::Storage<&'a [u8]>,
+    __bok_field_b: <__BokState::B as ::bok::state::FieldSlot>::Storage<&'a [u8]>,
     __bok_state: ::core::marker::PhantomData<fn() -> (&'__bok_0 (), &'a (), __BokState)>,
 }
 impl<'__bok_0, 'a, __BokState: f_builder::State> ::core::fmt::Debug
@@ -77,7 +77,7 @@ for FBuilder<'__bok_0, 'a, __BokState> {
                 |f| {
                     <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
                         std::borrow::Cow<'__bok_0, str>,
-                    >(&self.a, f)
+                    >(&self.__bok_field_a, f)
                 },
             )
             .field_with(
@@ -85,56 +85,56 @@ for FBuilder<'__bok_0, 'a, __BokState> {
                 |f| {
                     <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
                         &'a [u8],
-                    >(&self.b, f)
+                    >(&self.__bok_field_b, f)
                 },
             )
             .finish()
     }
 }
-impl<'__bok_0, 'a, __BokState: f_builder::State> FBuilder<'__bok_0, 'a, __BokState>
-where
-    __BokState::A: ::bok::state::CanAssign,
-{
+impl<'__bok_0, 'a, __BokState: f_builder::State> FBuilder<'__bok_0, 'a, __BokState> {
     /// Sets `a`.
     #[must_use]
     fn a(
         self,
         value: std::borrow::Cow<'__bok_0, str>,
-    ) -> FBuilder<'__bok_0, 'a, f_builder::SetA<__BokState>> {
+    ) -> FBuilder<'__bok_0, 'a, f_builder::SetA<__BokState>>
+    where
+        __BokState::A: ::bok::state::CanAssign<f_builder::members::A>,
+    {
         FBuilder {
-            a: value,
-            b: self.b,
+            __bok_field_a: value,
+            __bok_field_b: self.__bok_field_b,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<'__bok_0, 'a, __BokState: f_builder::State> FBuilder<'__bok_0, 'a, __BokState>
-where
-    __BokState::B: ::bok::state::CanAssign,
-{
+impl<'__bok_0, 'a, __BokState: f_builder::State> FBuilder<'__bok_0, 'a, __BokState> {
     /// Sets `b`.
     #[must_use]
-    fn b(self, value: &'a [u8]) -> FBuilder<'__bok_0, 'a, f_builder::SetB<__BokState>> {
+    fn b(self, value: &'a [u8]) -> FBuilder<'__bok_0, 'a, f_builder::SetB<__BokState>>
+    where
+        __BokState::B: ::bok::state::CanAssign<f_builder::members::B>,
+    {
         FBuilder {
-            a: self.a,
-            b: value,
+            __bok_field_a: self.__bok_field_a,
+            __bok_field_b: value,
             __bok_state: ::core::marker::PhantomData,
         }
     }
 }
-impl<
-    '__bok_0,
-    'a,
-    __BokState: f_builder::IsComplete,
-> FBuilder<'__bok_0, 'a, __BokState> {
+impl<'__bok_0, 'a, __BokState: f_builder::State> FBuilder<'__bok_0, 'a, __BokState> {
     /// Calls `f` with the configured arguments.
-    fn call(self) -> std::borrow::Cow<'_, str> {
-        let a: std::borrow::Cow<'__bok_0, str> = <__BokState::A as ::bok::state::AssignedSlot>::into_value(
-            self.a,
-        );
-        let b: &'a [u8] = <__BokState::B as ::bok::state::AssignedSlot>::into_value(
-            self.b,
-        );
+    fn call(self) -> std::borrow::Cow<'_, str>
+    where
+        __BokState::A: ::bok::state::AssignedSlot<f_builder::members::A>,
+        __BokState::B: ::bok::state::AssignedSlot<f_builder::members::B>,
+    {
+        let a: std::borrow::Cow<'__bok_0, str> = <__BokState::A as ::bok::state::AssignedSlot<
+            f_builder::members::A,
+        >>::into_value(self.__bok_field_a);
+        let b: &'a [u8] = <__BokState::B as ::bok::state::AssignedSlot<
+            f_builder::members::B,
+        >>::into_value(self.__bok_field_b);
         let _ = b;
         a
     }
@@ -143,8 +143,8 @@ impl<
 #[must_use]
 fn f<'__bok_0, 'a>() -> FBuilder<'__bok_0, 'a, f_builder::Empty> {
     FBuilder {
-        a: (),
-        b: (),
+        __bok_field_a: (),
+        __bok_field_b: (),
         __bok_state: ::core::marker::PhantomData,
     }
 }
