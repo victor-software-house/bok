@@ -1,0 +1,27 @@
+[service]
+name = "bok-service"
+port = 8080
+enabled = true
+delimiter = ","
+timeout = "15s"
+max_conns = 64
+allowed_hosts = ["localhost", "127.0.0.1"]
+ports = [80, 443]
+ratio = 0.75
+
+[http]
+host = "api.example.com"
+ca_bundle = "/etc/ssl/cert.pem"
+tags = ["fast", "typed"]
+extra_note = "ignored by allow_unknown"
+
+[http.timeouts]
+connect = "250ms"
+
+[http.headers]
+accept = "application/json"
+x-client = "bok"
+
+[http.tls]
+allow_insecure = false
+min_version = "1.3"

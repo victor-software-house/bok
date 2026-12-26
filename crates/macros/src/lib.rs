@@ -1,23 +1,38 @@
-//! Procedural macros for the `bok` crate.
+//! Proc macros for `bok`.
 //!
-//! Consumers should depend on `bok` directly instead of calling `bok-macros`.
-//! Each macro family is gated behind its own additive feature (`builder`,
-//! `with`, `getters`, `enum-str`).
+//! Depend on `bok` directly instead of calling `bok-macros`.
+//! Each derive lives behind its own additive feature.
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
 #[cfg(feature = "with")]
+mod assets;
+#[cfg(feature = "with")]
 mod attr;
 #[cfg(feature = "with")]
 mod classify;
+#[cfg(feature = "with")]
+mod defaults;
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+mod defaults_derive;
 #[cfg(feature = "enum-str")]
 mod enum_str;
-#[cfg(any(feature = "with", feature = "enum-str"))]
+#[cfg(any(
+    feature = "with",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 mod suggest;
 #[cfg(feature = "with")]
 mod with;
 
-#[cfg(any(feature = "with", feature = "enum-str"))]
+#[cfg(any(
+    feature = "with",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 use syn::Error;
 
 /// Derives fluent consuming `with_*` update methods for named-field structs.
@@ -39,6 +54,18 @@ pub fn derive_with(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 #[proc_macro_derive(EnumStr, attributes(bok))]
 pub fn derive_enum_str(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     enum_str::expand(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// Derives compile-time defaults from a TOML or YAML file.
+///
+/// Parses the file at build time using `defaults-toml` or `defaults-yaml`.
+/// Emits pure Rust `Default` or `const` values with no parser at run time.
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+#[proc_macro_derive(Defaults, attributes(bok))]
+pub fn derive_defaults(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    defaults_derive::expand(input.into())
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

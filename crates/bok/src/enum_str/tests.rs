@@ -93,13 +93,13 @@ fn captures_metadata_suggestions_truncation_and_custom_formatters() {
         );
         let bidi = ParseEnumError::for_input(
             "Format",
-            "a\u{202E}\u{200B}\u{2066}b\u{FEFF}",
+            "a\u{202E}\u{200B}\u{2066}b\u{FEFF}\u{2028}\u{2029}'c",
             &["json"],
             CaseSensitivity::Sensitive,
         );
         assert_eq!(
             alloc::format!("{bidi}"),
-            r#"invalid Format "a\u{202e}\u{200b}\u{2066}b\u{feff}"; expected one of: json"#
+            r#"invalid Format "a\u{202e}\u{200b}\u{2066}b\u{feff}\u{2028}\u{2029}'c"; expected one of: json"#
         );
         assert_eq!(alloc::format!("{bare}"), "invalid Never");
         assert!(alloc::format!("{clipped}").contains(r#"...""#));

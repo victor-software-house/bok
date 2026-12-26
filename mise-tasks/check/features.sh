@@ -8,11 +8,11 @@ set -euo pipefail
 
 cargo check --locked --workspace --all-targets --no-default-features
 
-for feature in builder with getters enum-str alloc std; do
+for feature in builder with getters enum-str defaults defaults-toml defaults-yaml alloc std; do
   cargo check --locked --package bok --no-default-features --features "$feature"
 done
 
-for feature in builder with getters enum-str; do
+for feature in builder with getters enum-str defaults defaults-toml defaults-yaml; do
   cargo check --locked --package bok-macros --no-default-features --features "$feature"
 done
 

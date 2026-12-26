@@ -1,0 +1,150 @@
+#[cfg(feature = "defaults-toml")]
+mod toml_defaults {
+    use std::borrow::Cow;
+    use std::collections::{BTreeMap, BTreeSet};
+    use std::num::NonZeroU16;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use bok::{Defaults, With};
+
+    #[derive(Clone, Copy, Debug, PartialEq, Defaults)]
+    #[bok(
+        file = "tests/fixtures/defaults.toml",
+        section = "service",
+        const_defaults
+    )]
+    struct ServiceDefaults {
+        name: &'static str,
+        port: u16,
+        enabled: bool,
+        delimiter: char,
+        timeout: Duration,
+        max_conns: NonZeroU16,
+        allowed_hosts: &'static [&'static str],
+        ports: [u16; 2],
+        ratio: f64,
+        optional_tag: Option<&'static str>,
+    }
+
+    const CONST_PORT: u16 = ServiceDefaults::DEFAULTS.port;
+    const CONST_TIMEOUT: Duration = ServiceDefaults::defaults().timeout;
+
+    #[derive(Clone, Debug, PartialEq, Eq, Defaults, With)]
+    #[bok(file = "tests/fixtures/defaults.toml", section = "http.tls")]
+    struct TlsDefaults {
+        allow_insecure: bool,
+        min_version: Cow<'static, str>,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, Defaults, With)]
+    #[bok(file = "tests/fixtures/defaults.toml", section = "http", allow_unknown)]
+    struct HttpDefaults {
+        host: String,
+        ca_bundle: PathBuf,
+        #[bok(key = "timeouts.connect")]
+        connect_timeout: Duration,
+        tags: BTreeSet<String>,
+        headers: BTreeMap<String, String>,
+        #[bok(nested)]
+        tls: TlsDefaults,
+        #[bok(default = 5_u8)]
+        retries: u8,
+        #[bok(skip)]
+        runtime_counter: usize,
+    }
+
+    #[test]
+    fn loads_const_toml_defaults_at_compile_time() {
+        assert_eq!(CONST_PORT, 8080);
+        assert_eq!(CONST_TIMEOUT, Duration::from_secs(15));
+
+        let svc = ServiceDefaults::default();
+        assert_eq!(svc.name, "bok-service");
+        assert!(svc.enabled);
+        assert_eq!(svc.delimiter, ',');
+        assert_eq!(svc.max_conns.get(), 64);
+        assert_eq!(svc.allowed_hosts, &["localhost", "127.0.0.1"]);
+        assert_eq!(svc.ports, [80, 443]);
+        assert!((svc.ratio - 0.75).abs() < f64::EPSILON);
+        assert_eq!(svc.optional_tag, None);
+    }
+
+    #[test]
+    fn loads_nested_toml_defaults_and_composes_with_derive_with() {
+        let base = HttpDefaults::default();
+        assert_eq!(base.host, "api.example.com");
+        assert_eq!(base.ca_bundle, PathBuf::from("/etc/ssl/cert.pem"));
+        assert_eq!(base.connect_timeout, Duration::from_millis(250));
+        assert_eq!(
+            base.tags,
+            BTreeSet::from([String::from("fast"), String::from("typed")])
+        );
+        assert_eq!(
+            base.headers,
+            BTreeMap::from([
+                (String::from("accept"), String::from("application/json")),
+                (String::from("x-client"), String::from("bok")),
+            ])
+        );
+        assert!(!base.tls.allow_insecure);
+        assert_eq!(base.tls.min_version, "1.3");
+        assert_eq!(base.retries, 5);
+        assert_eq!(base.runtime_counter, 0);
+
+        let tuned = base
+            .with_host("staging.example.com")
+            .with_tls(TlsDefaults::with_allow_insecure);
+        assert_eq!(tuned.host, "staging.example.com");
+        assert!(tuned.tls.allow_insecure);
+    }
+}
+
+#[cfg(feature = "defaults-yaml")]
+mod yaml_defaults {
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    use bok::Defaults;
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct Port(u16);
+
+    #[derive(Clone, Debug, PartialEq, Eq, Defaults)]
+    #[bok(
+        file = "tests/fixtures/defaults.yaml",
+        section = "http",
+        no_default_impl,
+        fn_name = "yaml_preset"
+    )]
+    struct YamlHttpDefaults {
+        host: String,
+        #[bok(with = |raw: u16| Port(raw))]
+        port: Port,
+        enabled: bool,
+        timeout: Duration,
+        label: String,
+        tags: Vec<String>,
+        headers: BTreeMap<String, String>,
+        optional_banner: Option<String>,
+        #[bok(key = "timeouts.read")]
+        read_timeout: Duration,
+    }
+
+    #[test]
+    fn loads_yaml_defaults_with_named_preset_dot_key_and_custom_with() {
+        let preset = YamlHttpDefaults::yaml_preset();
+        assert_eq!(preset.host, "yaml.example.com");
+        assert_eq!(preset.port, Port(9090));
+        assert!(preset.enabled);
+        assert_eq!(preset.timeout, Duration::from_secs(120));
+        assert_eq!(preset.label, "yaml-preset");
+        assert_eq!(preset.tags, vec!["yaml", "zero-runtime"]);
+        assert_eq!(
+            preset.headers,
+            BTreeMap::from([(String::from("accept"), String::from("application/yaml"))])
+        );
+        assert_eq!(preset.optional_banner, None);
+        assert_eq!(preset.read_timeout, Duration::from_millis(500));
+    }
+}
