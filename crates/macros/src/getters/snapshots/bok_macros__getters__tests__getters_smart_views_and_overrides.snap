@@ -1,0 +1,68 @@
+---
+source: crates/macros/src/getters/tests.rs
+expression: output
+---
+impl<'a> Config<'a> {
+    /// Returns `timeout`.
+    ///
+    /// Request timeout.
+    #[must_use]
+    pub const fn timeout(&self) -> Duration {
+        self.timeout
+    }
+    /// Returns `host`.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        self.host.as_str()
+    }
+    /// Returns `ca_bundle`.
+    #[must_use]
+    pub fn ca_bundle(&self) -> &::std::path::Path {
+        self.ca_bundle.as_path()
+    }
+    /// Returns `ports`.
+    #[must_use]
+    pub fn ports(&self) -> &[u16] {
+        self.ports.as_slice()
+    }
+    /// Returns `user_agent`.
+    #[must_use]
+    pub fn user_agent(&self) -> ::core::option::Option<&str> {
+        ::core::option::Option::as_deref(&self.user_agent)
+    }
+    /// Returns `retries`.
+    #[must_use]
+    pub const fn retries(&self) -> Option<u8> {
+        self.retries
+    }
+    /// Returns `label`.
+    #[must_use]
+    pub const fn label(&self) -> &'a str {
+        self.label
+    }
+    /// Returns `mode`.
+    #[must_use]
+    pub const fn mode(&self) -> OutputFormat {
+        self.mode
+    }
+    /// Returns `raw_host`.
+    #[must_use]
+    pub const fn raw_host(&self) -> &String {
+        &self.raw_host
+    }
+    /// Returns `boxed`.
+    #[must_use]
+    pub fn boxed(&self) -> &<Box<str> as ::core::ops::Deref>::Target {
+        ::core::ops::Deref::deref(&self.boxed)
+    }
+    /// Returns `headers`.
+    #[must_use]
+    pub const fn headers(&self) -> &BTreeMap<String, String> {
+        &self.headers
+    }
+    /// Returns a mutable reference to `headers`.
+    #[must_use]
+    pub fn headers_mut(&mut self) -> &mut BTreeMap<String, String> {
+        &mut self.headers
+    }
+}

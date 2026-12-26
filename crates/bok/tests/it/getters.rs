@@ -1,0 +1,156 @@
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use bok::{Getters, With};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum RetryPolicy {
+    #[default]
+    Fixed,
+    Backoff,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+#[bok(with(prefix = "set_"))]
+struct ClientConfig<'a> {
+    /// Time to wait for a reply.
+    timeout: Duration,
+    host: String,
+    ca_bundle: PathBuf,
+    ports: Vec<u16>,
+    user_agent: Option<String>,
+    tls_cert: Option<PathBuf>,
+    backup_ports: Option<Vec<u16>>,
+    retries: Option<u8>,
+    extra: Option<BTreeMap<String, String>>,
+    label: &'a str,
+    #[bok(copy)]
+    policy: RetryPolicy,
+    #[bok(getters(ref))]
+    raw_host: String,
+    #[bok(deref)]
+    boxed_name: Box<str>,
+    #[bok(mut, iter_into)]
+    headers: BTreeMap<String, String>,
+    #[bok(getters(skip))]
+    write_only: usize,
+    r#type: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
+#[bok(mut, exact)]
+struct ExactMutRecord {
+    #[bok(no_mut)]
+    id: u64,
+    name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
+#[bok(prefix = "get_")]
+struct PrefixedRecord {
+    count: u32,
+}
+
+#[test]
+fn exposes_smart_borrowed_views_and_composes_with_derive_with() {
+    let mut cfg = ClientConfig::default()
+        .set_timeout(Duration::from_secs(15))
+        .set_host("api.example.com")
+        .set_ca_bundle("/etc/ssl/cert.pem")
+        .set_ports(vec![80, 443])
+        .set_user_agent("bok/0.1")
+        .set_tls_cert("/etc/ssl/client.pem")
+        .set_backup_ports(vec![8080])
+        .set_retries(3)
+        .set_extra(BTreeMap::from([(String::from("k"), String::from("v"))]))
+        .set_label("primary")
+        .set_policy(RetryPolicy::Backoff)
+        .set_raw_host("raw.example.com")
+        .set_boxed_name(Box::from("boxed"))
+        .set_headers([("accept", "application/json")])
+        .set_write_only(99)
+        .set_type("http");
+
+    assert_eq!(cfg.timeout(), Duration::from_secs(15));
+    assert_eq!(cfg.host(), "api.example.com");
+    assert_eq!(cfg.ca_bundle(), Path::new("/etc/ssl/cert.pem"));
+    assert_eq!(cfg.ports(), &[80, 443]);
+    assert_eq!(cfg.user_agent(), Some("bok/0.1"));
+    assert_eq!(cfg.tls_cert(), Some(Path::new("/etc/ssl/client.pem")));
+    assert_eq!(cfg.backup_ports(), Some([8080].as_slice()));
+    assert_eq!(cfg.retries(), Some(3));
+    assert_eq!(
+        cfg.extra().and_then(|map| map.get("k")).map(String::as_str),
+        Some("v")
+    );
+    assert_eq!(cfg.label(), "primary");
+    assert_eq!(cfg.policy(), RetryPolicy::Backoff);
+    let raw_host_ref: &String = cfg.raw_host();
+    assert_eq!(raw_host_ref, "raw.example.com");
+    assert_eq!(cfg.boxed_name(), "boxed");
+    assert_eq!(cfg.r#type(), "http");
+    assert_eq!(cfg.write_only, 99);
+
+    cfg.headers_mut()
+        .insert(String::from("x-trace"), String::from("abc"));
+    assert_eq!(
+        cfg.headers().get("x-trace").map(String::as_str),
+        Some("abc")
+    );
+}
+
+#[test]
+fn supports_struct_level_exact_mut_no_mut_and_custom_prefix() {
+    let mut rec = ExactMutRecord {
+        id: 42,
+        name: String::from("alpha"),
+    };
+    let id_ref: &u64 = rec.id();
+    let name_ref: &String = rec.name();
+    assert_eq!(*id_ref, 42);
+    assert_eq!(name_ref, "alpha");
+
+    rec.name_mut().push_str("-beta");
+    assert_eq!(rec.name(), "alpha-beta");
+
+    let prefixed = PrefixedRecord { count: 7 };
+    assert_eq!(prefixed.get_count(), 7);
+}
+
+#[cfg(feature = "defaults-toml")]
+#[test]
+fn composes_defaults_with_and_getters_together() {
+    use core::num::NonZeroU16;
+
+    use bok::Defaults;
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults, With, Getters)]
+    #[bok(
+        file = "tests/fixtures/defaults.toml",
+        section = "service",
+        const_defaults,
+        allow_unknown,
+        with(prefix = "set_")
+    )]
+    struct ComposedService {
+        name: &'static str,
+        port: u16,
+        enabled: bool,
+        timeout: Duration,
+        max_conns: NonZeroU16,
+        delimiter: char,
+        allowed_hosts: &'static [&'static str],
+        ports: [u16; 2],
+        optional_tag: Option<&'static str>,
+    }
+
+    let svc = ComposedService::default().set_port(9090);
+    assert_eq!(svc.name(), "bok-service");
+    assert_eq!(svc.port(), 9090);
+    assert!(svc.enabled());
+    assert_eq!(svc.timeout(), Duration::from_secs(15));
+    assert_eq!(svc.max_conns().get(), 64);
+    assert_eq!(svc.delimiter(), ',');
+    assert_eq!(svc.optional_tag(), None);
+}

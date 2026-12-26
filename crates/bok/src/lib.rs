@@ -60,6 +60,8 @@ pub mod state;
 pub use bok_macros::Defaults;
 #[cfg(feature = "enum-str")]
 pub use bok_macros::EnumStr;
+#[cfg(feature = "getters")]
+pub use bok_macros::Getters;
 #[cfg(feature = "with")]
 pub use bok_macros::With;
 

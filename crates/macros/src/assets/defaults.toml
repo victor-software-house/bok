@@ -33,6 +33,12 @@ copy = [
   "NonZeroI128",
   "NonZeroIsize",
   "Duration",
+  "IpAddr",
+  "Ipv4Addr",
+  "Ipv6Addr",
+  "SocketAddr",
+  "SocketAddrV4",
+  "SocketAddrV6",
 ]
 owned_string = ["String"]
 owned_path = ["PathBuf"]

@@ -272,6 +272,11 @@ fn expands_const_nested_and_explicit_const_fallback() {
     "ratio = inf",
     "field `ratio` expects a finite `f64`"
 )]
+#[case::f32_overflow(
+    r#"#[bok(file = "defaults.toml")] pub struct Bad { pub ratio: f32 }"#,
+    "ratio = 1e39",
+    "float `1000000000000000000000000000000000000000` for field `ratio` is out of range for `f32`"
+)]
 #[case::type_mismatch_map(
     r#"#[bok(file = "defaults.toml")] pub struct Bad { pub m: BTreeMap<String, u8> }"#,
     "m = [1, 2]",
