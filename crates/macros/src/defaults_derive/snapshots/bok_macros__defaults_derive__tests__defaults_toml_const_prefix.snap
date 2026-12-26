@@ -1,0 +1,39 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: output
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "defaults.toml")
+    );
+};
+impl ServiceDefaults {
+    /// Compile-time defaults loaded from `defaults.toml`.
+    pub const DEFAULTS: Self = Self {
+        name: "bok-api",
+        port: 8080u16,
+        enabled: true,
+        timeout: ::core::time::Duration::from_secs(15u64),
+        max_conns: const {
+            match NonZeroU16::new(64u16) {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => {
+                    ::core::panic!("non-zero constant validated at macro time")
+                }
+            }
+        },
+        allowed_hosts: &["localhost", "127.0.0.1"],
+        ports: [80u16, 443u16],
+        optional_tag: ::core::option::Option::None,
+    };
+    /// Returns compile-time defaults loaded from `defaults.toml`.
+    #[must_use]
+    pub const fn defaults() -> Self {
+        Self::DEFAULTS
+    }
+}
+impl ::core::default::Default for ServiceDefaults {
+    fn default() -> Self {
+        Self::DEFAULTS
+    }
+}

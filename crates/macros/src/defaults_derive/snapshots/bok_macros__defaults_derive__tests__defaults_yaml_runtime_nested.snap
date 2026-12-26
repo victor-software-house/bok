@@ -1,0 +1,31 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: output
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "defaults.yaml")
+    );
+};
+impl ::core::default::Default for HttpDefaults {
+    fn default() -> Self {
+        Self {
+            host: ::std::string::String::from("api.example.com"),
+            connect_timeout: ::core::time::Duration::from_millis(250u64),
+            retries: ::core::convert::identity(|raw: u8| RetryCount(raw))(3u8),
+            tags: ::std::vec![
+                ::std::string::String::from("fast"), ::std::string::String::from("typed")
+            ],
+            headers: ::std::collections::BTreeMap::from([
+                (
+                    ::std::string::String::from("accept"),
+                    ::std::string::String::from("application/json"),
+                ),
+            ]),
+            tls: <TlsDefaults as ::core::default::Default>::default(),
+            note: ::core::option::Option::None,
+            fallback_limit: 42_usize,
+            runtime_id: ::core::default::Default::default(),
+        }
+    }
+}

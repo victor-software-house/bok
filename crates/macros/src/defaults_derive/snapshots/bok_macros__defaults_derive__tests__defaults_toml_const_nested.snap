@@ -1,0 +1,26 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: rendered
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "nested.toml")
+    );
+};
+impl Parent {
+    /// Compile-time defaults loaded from `nested.toml`.
+    pub const DEFAULTS: Self = Self {
+        child: <Child>::DEFAULTS,
+        skipped: 9_u8,
+    };
+    /// Returns compile-time defaults loaded from `nested.toml`.
+    #[must_use]
+    pub const fn defaults() -> Self {
+        Self::DEFAULTS
+    }
+}
+impl ::core::default::Default for Parent {
+    fn default() -> Self {
+        Self::DEFAULTS
+    }
+}

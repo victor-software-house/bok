@@ -1,0 +1,33 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: rendered
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "all.toml")
+    );
+};
+impl AllExtras {
+    /// Returns defaults loaded from `all.toml`.
+    #[must_use]
+    pub(crate) fn preset() -> Self {
+        Self {
+            sep: ',',
+            d_ns: ::core::time::Duration::from_nanos(10u64),
+            d_us: ::core::time::Duration::from_micros(20u64),
+            d_ms: ::core::time::Duration::from_millis(30u64),
+            d_m: ::core::time::Duration::from_secs(120u64),
+            d_h: ::core::time::Duration::from_secs(3600u64),
+            label: ::std::borrow::Cow::Borrowed("demo"),
+            path: ::std::path::PathBuf::from("/tmp/demo"),
+            set: ::std::collections::BTreeSet::from([
+                ::std::string::String::from("a"),
+                ::std::string::String::from("b"),
+            ]),
+            opt_some: ::core::option::Option::Some(7u8),
+            when: ::std::string::String::from("2026-12-26T00:00:00Z"),
+            r#type: ::std::string::String::from("kind"),
+            omitted_default: ::core::default::Default::default(),
+        }
+    }
+}

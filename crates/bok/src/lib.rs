@@ -42,6 +42,9 @@
 //! - `with`: consuming `with_*` updates, nested transforms, and flag toggles.
 //! - `getters`: readers (`foo()`, `foo_mut()`) with no `get_` prefix.
 //! - `enum-str`: `const fn as_str`, `Display`, and `FromStr` for unit enums.
+//! - `defaults-toml`: compile-time TOML defaults via `#[derive(Defaults)]`.
+//! - `defaults-yaml`: compile-time YAML defaults via `#[derive(Defaults)]`.
+//! - `defaults`: enables both `defaults-toml` and `defaults-yaml`.
 //! - `alloc`: heap helpers in `no_std` builds.
 //! - `std`: standard library support (on by default).
 
@@ -53,6 +56,8 @@ pub mod enum_str;
 #[cfg(feature = "builder")]
 pub mod state;
 
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+pub use bok_macros::Defaults;
 #[cfg(feature = "enum-str")]
 pub use bok_macros::EnumStr;
 #[cfg(feature = "with")]

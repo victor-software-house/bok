@@ -238,8 +238,9 @@ impl fmt::Display for ParseEnumError {
 
 impl Error for ParseEnumError {}
 
-/// Display adapter that quotes an untrusted input string and escapes control
-/// characters so error output stays safe for terminals and structured logs.
+/// Display adapter that quotes an untrusted input string.
+///
+/// Escapes control, format, and line-break chars so logs stay safe.
 #[derive(Clone, Copy, Debug)]
 pub struct SanitizedInput<'a> {
     text: &'a str,
@@ -250,12 +251,10 @@ impl fmt::Display for SanitizedInput<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_char('"')?;
         for ch in self.text.chars() {
-            if is_invisible_format_char(ch) {
-                write!(f, "{}", ch.escape_unicode())?;
-            } else if ch.is_control() || ch == '"' || ch == '\\' {
-                write!(f, "{}", ch.escape_debug())?;
-            } else {
+            if ch == '\'' {
                 f.write_char(ch)?;
+            } else {
+                write!(f, "{}", ch.escape_debug())?;
             }
         }
         if self.truncated {
@@ -263,18 +262,6 @@ impl fmt::Display for SanitizedInput<'_> {
         }
         f.write_char('"')
     }
-}
-
-const fn is_invisible_format_char(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{00AD}'
-            | '\u{061C}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
-            | '\u{FEFF}'
-    )
 }
 
 /// Deferred message formatter for [`ParseEnumError`].

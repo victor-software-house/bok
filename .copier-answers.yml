@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; edit with `copier update --data`.
-_commit: v0.0.252
+_commit: v0.0.253
 _src_path: https://github.com/victor-software-house/templates.git
 build_os: linux
 cargo_min_publish_age: 3 days
@@ -11,7 +11,9 @@ clippy_disallowed_types: []
 default_branch: main
 deny_bans: []
 deny_ignore: []
-deny_licenses: []
+deny_licenses:
+-   license: Zlib
+    reason: foldhash via toml_edit and saphyr
 feature_sets: []
 generated_paths: []
 github_owner: victor-software-house

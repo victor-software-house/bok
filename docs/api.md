@@ -13,6 +13,9 @@ All Cargo features are additive.
 | `with` | Yes | Consuming `with_*` updates and nested transforms |
 | `getters` | Yes | Readers without a `get_` prefix |
 | `enum-str` | Yes | `const fn as_str`, `Display`, `FromStr`, and `ParseEnumError` |
+| `defaults-toml` | No | Compile-time TOML defaults via `#[derive(Defaults)]` |
+| `defaults-yaml` | No | Compile-time YAML defaults via `#[derive(Defaults)]` |
+| `defaults` | No | Enables both `defaults-toml` and `defaults-yaml` |
 | `alloc` | Via `std` | Heap helpers in `#![no_std]` builds |
 | `std` | Yes | Standard library support |
 
@@ -196,6 +199,75 @@ let catalog = CatalogFormatter {
 };
 let _custom = err.display_with(&catalog).to_string();
 ```
+
+## `#[derive(Defaults)]`
+
+Injects struct defaults from a declarative TOML or YAML file at compile time.
+Parsing runs strictly inside the proc-macro using optional feature-gated crates (`toml_edit` or `saphyr`), so the final binary carries zero parser code.
+
+### Example (TOML `const` defaults)
+
+```rust
+use core::num::NonZeroU16;
+use core::time::Duration;
+use bok::Defaults;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+#[bok(file = "defaults.toml", section = "service", const_defaults)]
+pub struct ServiceDefaults {
+    pub name: &'static str,
+    pub port: u16,
+    pub timeout: Duration,
+    pub max_conns: NonZeroU16,
+    pub allowed_hosts: &'static [&'static str],
+}
+
+const PORT: u16 = ServiceDefaults::DEFAULTS.port;
+```
+
+### Example (YAML with dot keys, nested defaults, and `With`)
+
+```rust
+use std::collections::BTreeMap;
+use std::time::Duration;
+use bok::{Defaults, With};
+
+#[derive(Clone, Debug, PartialEq, Eq, Defaults, With)]
+#[bok(file = "defaults.yaml", section = "http")]
+pub struct HttpDefaults {
+    pub host: String,
+    #[bok(key = "timeouts.connect")]
+    pub connect_timeout: Duration,
+    pub tags: Vec<String>,
+    pub headers: BTreeMap<String, String>,
+    #[bok(default = 3_u8)]
+    pub retries: u8,
+}
+```
+
+### Struct options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `file = "path"` | Required path relative to `CARGO_MANIFEST_DIR`; tracked via `include_bytes!` |
+| `format = "toml"` / `"yaml"` | Override format auto-detection from extension |
+| `section = "a.b"` | Read defaults from a nested table or mapping |
+| `const_defaults` | Emit `pub const DEFAULTS: Self` and `pub const fn defaults() -> Self` |
+| `const_name = "NAME"` | Customize the generated `const` name |
+| `fn_name = "preset"` | Customize the generated constructor function name |
+| `no_default_impl` | Emit only the named constructor without `impl Default` |
+| `allow_unknown` | Allow extra keys in the same section instead of rejecting them |
+| `vis = pub(crate)` | Override visibility of generated `const` and constructor items |
+
+### Field options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `key = "a.b"` | Read a nested dot-path key instead of the field name |
+| `nested` | Delegate to `<FieldType>::default()` (or `::DEFAULTS` in `const_defaults` mode) |
+| `with = \|raw: T\| ...` | Validate the raw value as `T` at compile time and transform it |
+| `default` / `default = expr` | Fallback when the key is omitted from the file |
+| `skip` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
 
 ## Planned in This Stack
 

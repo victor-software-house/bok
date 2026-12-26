@@ -16,6 +16,7 @@ use crate::attr::{
     raw_stem,
 };
 use crate::classify::{CollectionShape, collection_shape, is_bool, is_default_into, option_inner};
+use crate::defaults::MacroDefaults;
 
 /// Expands `#[derive(With)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
@@ -469,7 +470,7 @@ fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Res
 
 fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ident> {
     if prefix.is_empty() {
-        if matches!(stem, "self" | "Self" | "super" | "crate" | "_") {
+        if MacroDefaults::get().is_reserved_bare(stem) {
             return Err(Error::new(
                 span,
                 format!(

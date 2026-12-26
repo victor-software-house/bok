@@ -1,0 +1,14 @@
+http:
+  host: "yaml.example.com"
+  port: 9090
+  enabled: true
+  timeout: "2m"
+  label: "yaml-preset"
+  tags:
+    - yaml
+    - zero-runtime
+  headers:
+    accept: application/yaml
+  optional_banner: null
+  timeouts:
+    read: "500ms"

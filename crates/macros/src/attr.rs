@@ -3,7 +3,10 @@
 use proc_macro2::Span;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
-use syn::{Attribute, Error, Expr, ExprClosure, Ident, Lit, LitStr, Meta, Result, Visibility};
+use syn::token::Paren;
+use syn::{
+    Attribute, Error, Expr, ExprClosure, Ident, Lit, LitStr, Meta, Result, Token, Visibility,
+};
 
 use crate::suggest;
 
@@ -15,6 +18,16 @@ const STRUCT_OPTIONS: &[&str] = &[
     "prefix",
     "no_prefix",
     "vis",
+    "with",
+    "defaults",
+    "file",
+    "format",
+    "section",
+    "const_defaults",
+    "const_name",
+    "fn_name",
+    "no_default_impl",
+    "allow_unknown",
 ];
 
 const FIELD_OPTIONS: &[&str] = &[
@@ -29,6 +42,9 @@ const FIELD_OPTIONS: &[&str] = &[
     "with",
     "rename",
     "vis",
+    "defaults",
+    "key",
+    "default",
 ];
 
 /// Controls whether fields default to `impl Into<T>` or take exact types.
@@ -165,6 +181,10 @@ impl StructOptions {
                         set_once(&mut vis_span, span, "vis")?;
                         options.vis = Some(meta.value()?.parse()?);
                     }
+                    "defaults" | "file" | "format" | "section" | "const_defaults"
+                    | "const_name" | "fn_name" | "no_default_impl" | "allow_unknown" => {
+                        skip_meta(&meta)?;
+                    }
                     _ => return Err(unknown_option(&meta, "struct", STRUCT_OPTIONS)),
                 }
                 Ok(())
@@ -221,6 +241,7 @@ impl FieldOptions {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")?;
             }
+            "defaults" | "key" | "default" => skip_meta(meta)?,
             _ => return Err(unknown_option(meta, "field", FIELD_OPTIONS)),
         }
         Ok(())
@@ -340,6 +361,15 @@ fn set_mode_once(slot: &mut Option<(FieldMode, Span)>, mode: FieldMode, span: Sp
         ));
     }
     *slot = Some((mode, span));
+    Ok(())
+}
+
+fn skip_meta(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    if meta.input.peek(Token![=]) {
+        let _: Expr = meta.value()?.parse()?;
+    } else if meta.input.peek(Paren) {
+        meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+    }
     Ok(())
 }
 

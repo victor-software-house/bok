@@ -1,0 +1,53 @@
+# Default type and name lists for `bok-macros`.
+#
+# Loaded at compile time from `src/assets.rs` so no list lives in Rust code.
+
+[leaves]
+bool = ["bool"]
+copy = [
+  "char",
+  "u8",
+  "u16",
+  "u32",
+  "u64",
+  "u128",
+  "usize",
+  "i8",
+  "i16",
+  "i32",
+  "i64",
+  "i128",
+  "isize",
+  "f32",
+  "f64",
+  "NonZeroU8",
+  "NonZeroU16",
+  "NonZeroU32",
+  "NonZeroU64",
+  "NonZeroU128",
+  "NonZeroUsize",
+  "NonZeroI8",
+  "NonZeroI16",
+  "NonZeroI32",
+  "NonZeroI64",
+  "NonZeroI128",
+  "NonZeroIsize",
+  "Duration",
+]
+owned_string = ["String"]
+owned_path = ["PathBuf"]
+
+[containers]
+sequence = [
+  "Vec",
+  "VecDeque",
+  "LinkedList",
+  "BinaryHeap",
+  "BTreeSet",
+  "HashSet",
+  "IndexSet",
+]
+map = ["BTreeMap", "HashMap", "IndexMap"]
+
+[identifiers]
+reserved_bare = ["self", "Self", "super", "crate", "_"]
