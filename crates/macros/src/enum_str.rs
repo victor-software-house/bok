@@ -89,6 +89,13 @@ enum MatchMode {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum ReceiverMode {
+    #[default]
+    Ref,
+    Copy,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum EmitToggle {
     #[default]
     Emit,
@@ -98,6 +105,7 @@ enum EmitToggle {
 struct EnumOptions {
     rename_all: CaseRule,
     match_mode: MatchMode,
+    receiver_mode: ReceiverMode,
     display: EmitToggle,
     from_str: EmitToggle,
     vis: Option<Visibility>,
@@ -111,6 +119,7 @@ impl Default for EnumOptions {
         Self {
             rename_all: CaseRule::default(),
             match_mode: MatchMode::default(),
+            receiver_mode: ReceiverMode::default(),
             display: EmitToggle::default(),
             from_str: EmitToggle::default(),
             vis: None,
@@ -124,6 +133,7 @@ impl EnumOptions {
         let mut options = Self::default();
         let mut rename_all_span: Option<Span> = None;
         let mut case_span: Option<Span> = None;
+        let mut copy_span: Option<Span> = None;
         let mut display_span: Option<Span> = None;
         let mut from_str_span: Option<Span> = None;
         let mut vis_span: Option<Span> = None;
@@ -145,6 +155,10 @@ impl EnumOptions {
                     "case_insensitive" => {
                         set_once(&mut case_span, span, "case_insensitive")?;
                         options.match_mode = MatchMode::Insensitive;
+                    }
+                    "copy" => {
+                        set_once(&mut copy_span, span, "copy")?;
+                        options.receiver_mode = ReceiverMode::Copy;
                     }
                     "no_display" => {
                         set_once(&mut display_span, span, "no_display")?;
@@ -237,7 +251,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let vis = options.vis.as_ref().unwrap_or(&parsed.vis);
     let name = &parsed.ident;
 
-    let inherent = emit_inherent(name, vis, &variants);
+    let inherent = emit_inherent(name, vis, options.receiver_mode, &variants);
     let as_ref = quote! {
         impl ::core::convert::AsRef<str> for #name {
             fn as_ref(&self) -> &str {
@@ -344,7 +358,12 @@ fn register_token(
     Ok(())
 }
 
-fn emit_inherent(name: &Ident, vis: &Visibility, variants: &[ParsedVariant<'_>]) -> TokenStream {
+fn emit_inherent(
+    name: &Ident,
+    vis: &Visibility,
+    receiver_mode: ReceiverMode,
+    variants: &[ParsedVariant<'_>],
+) -> TokenStream {
     let variant_idents: Vec<&Ident> = variants.iter().map(|variant| variant.ident).collect();
     let canonical_names: Vec<&str> = variants
         .iter()
@@ -355,6 +374,26 @@ fn emit_inherent(name: &Ident, vis: &Visibility, variants: &[ParsedVariant<'_>])
         let canonical = variant.canonical.as_str();
         quote! { Self::#ident => #canonical }
     });
+    let as_str_fn = match receiver_mode {
+        ReceiverMode::Ref => quote! {
+            /// Returns the canonical string name of this variant.
+            #[must_use]
+            #vis const fn as_str(&self) -> &'static str {
+                match *self {
+                    #(#as_str_arms,)*
+                }
+            }
+        },
+        ReceiverMode::Copy => quote! {
+            /// Returns the canonical string name of this variant.
+            #[must_use]
+            #vis const fn as_str(self) -> &'static str {
+                match self {
+                    #(#as_str_arms,)*
+                }
+            }
+        },
+    };
     let variants_doc = format!(" All variants of `{name}` in declaration order.");
     let names_doc = format!(" Canonical string names of every `{name}` variant.");
 
@@ -366,13 +405,7 @@ fn emit_inherent(name: &Ident, vis: &Visibility, variants: &[ParsedVariant<'_>])
             #[doc = #names_doc]
             #vis const NAMES: &'static [&'static str] = &[#(#canonical_names),*];
 
-            /// Returns the canonical string name of this variant.
-            #[must_use]
-            #vis const fn as_str(&self) -> &'static str {
-                match *self {
-                    #(#as_str_arms,)*
-                }
-            }
+            #as_str_fn
         }
     }
 }

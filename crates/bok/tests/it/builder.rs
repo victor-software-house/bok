@@ -362,3 +362,23 @@ fn supports_direct_builder_fields_with_custom_helpers_and_to_builder() {
     assert_eq!(rebuilt.tags, vec!["default-tag", "canary"]);
     assert_eq!(rebuilt.transforms.len(), 1);
 }
+
+#[cfg(all(feature = "with", feature = "getters"))]
+#[test]
+fn composes_direct_builder_fields_with_scoped_with_and_getters_options() {
+    use bok::{Getters, With};
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters, Builder)]
+    struct Composed {
+        #[bok(field, getters(skip), with(iter_into))]
+        labels: Vec<String>,
+        host: String,
+    }
+
+    let cfg = Composed::builder().host("api.example.com").build();
+    assert_eq!(cfg.labels, Vec::<String>::new());
+    assert_eq!(cfg.host(), "api.example.com");
+
+    let updated = cfg.with_labels(["alpha", "beta"]);
+    assert_eq!(updated.labels, vec!["alpha", "beta"]);
+}

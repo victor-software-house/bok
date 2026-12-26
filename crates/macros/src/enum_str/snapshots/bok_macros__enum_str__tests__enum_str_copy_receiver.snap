@@ -1,0 +1,28 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl Provider {
+    /// All variants of `Provider` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[Self::Exa, Self::DuckDuckGo];
+    /// Canonical string names of every `Provider` variant.
+    pub const NAMES: &'static [&'static str] = &["exa", "duckduckgo"];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Exa => "exa",
+            Self::DuckDuckGo => "duckduckgo",
+        }
+    }
+}
+impl ::core::convert::AsRef<str> for Provider {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+impl ::core::fmt::Display for Provider {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}

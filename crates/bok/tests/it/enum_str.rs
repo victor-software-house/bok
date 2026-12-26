@@ -61,7 +61,15 @@ enum UpperMode {
     DarkBlue,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+#[bok(rename_all = "lowercase", copy)]
+enum CopyProvider {
+    Exa,
+    DuckDuckGo,
+}
+
 const CONST_JSON: &str = OutputFormat::Json.as_str();
+const CONST_COPY: &str = CopyProvider::DuckDuckGo.as_str();
 
 #[test]
 fn exposes_const_as_str_variants_names_and_display() {
@@ -160,4 +168,10 @@ fn supports_all_rename_all_styles_and_trait_opt_outs() {
     assert_eq!(HeaderMode::ContentLength.as_str(), "CONTENT-LENGTH");
     assert_eq!(LowerMode::DarkBlue.as_str(), "darkblue");
     assert_eq!(UpperMode::DarkBlue.as_str(), "DARKBLUE");
+    assert_eq!(CONST_COPY, "duckduckgo");
+    let by_value: fn(CopyProvider) -> &'static str = CopyProvider::as_str;
+    assert_eq!(by_value(CopyProvider::Exa), "exa");
+    assert_eq!(by_value(CopyProvider::DuckDuckGo), "duckduckgo");
+    assert_eq!(CopyProvider::Exa.to_string(), "exa");
+    assert_eq!(CopyProvider::DuckDuckGo.as_ref(), "duckduckgo");
 }
