@@ -29,9 +29,9 @@
   Compile-time parsing lives behind `defaults-toml` (`toml_edit`) and `defaults-yaml` (`saphyr`).
   `#[derive(Defaults)]` emits pure Rust `Default` or `const` values with no parser at run time.
 - **2026-12-26 Safe typestate builders with generic associated types:**
-  `bok::state::IsSlot` stores `()` for `Unset` and `T` directly for `Set<M>` and `PreSet<M>`.
+  `bok::state::FieldSlot` stores `()` for `Unset` and `T` directly for `Set<M>` and `PreSet<M>`, while `IsSlot`, `IsSet`, and `IsUnset` stay empty dyn-compatible markers.
   Generated `build()` and `to_builder()` need no `Option::unwrap`, no `panic!`, and no `unsafe`.
-  `PreSet<M>` satisfies both `IsSet` and `CanAssign`, so `to_builder()` works immediately and allows overrides.
+  `PreSet<M>` satisfies both `AssignedSlot` and `CanAssign`, so `to_builder()` works immediately and allows overrides.
 - **2026-12-26 Structured errors and i18n formatting:**
   Runtime errors store structured fields, reason codes, and a short inline input preview with no heap use (`Copy`, `#![no_std]`).
   Display escapes control, bidi, and format chars via `char::escape_debug()`, suggests close typos, and supports custom locales via `ParseEnumFormatter`.

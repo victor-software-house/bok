@@ -1,0 +1,419 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: output
+---
+/// Typestate markers for [`ConnectBuilder`].
+pub mod connect_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `host`.
+        type Host: ::bok::state::FieldSlot;
+        /// Typestate slot for `port`.
+        type Port: ::bok::state::FieldSlot;
+        /// Typestate slot for `allow_insecure`.
+        type AllowInsecure: ::bok::state::FieldSlot;
+        /// Typestate slot for `prefix`.
+        type Prefix: ::bok::state::FieldSlot;
+        /// Typestate slot for `retries`.
+        type Retries: ::bok::state::FieldSlot;
+        /// Typestate slot for `tag`.
+        type Tag: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Host = ::bok::state::Unset;
+        type Port = ::bok::state::Unset;
+        type AllowInsecure = ::bok::state::Unset;
+        type Prefix = ::bok::state::Unset;
+        type Retries = ::bok::state::Unset;
+        type Tag = ::bok::state::Unset;
+    }
+    /// Transition marking `host` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetHost<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetHost<S> {}
+    impl<S: State> State for SetHost<S> {
+        type Host = ::bok::state::Set<members::Host>;
+        type Port = S::Port;
+        type AllowInsecure = S::AllowInsecure;
+        type Prefix = S::Prefix;
+        type Retries = S::Retries;
+        type Tag = S::Tag;
+    }
+    /// Transition marking `port` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPort<S> {}
+    impl<S: State> State for SetPort<S> {
+        type Host = S::Host;
+        type Port = ::bok::state::Set<members::Port>;
+        type AllowInsecure = S::AllowInsecure;
+        type Prefix = S::Prefix;
+        type Retries = S::Retries;
+        type Tag = S::Tag;
+    }
+    /// Transition marking `allow_insecure` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetAllowInsecure<S: State = Empty>(
+        ::core::marker::PhantomData<fn() -> S>,
+    );
+    impl<S: State> private::Sealed for SetAllowInsecure<S> {}
+    impl<S: State> State for SetAllowInsecure<S> {
+        type Host = S::Host;
+        type Port = S::Port;
+        type AllowInsecure = ::bok::state::Set<members::AllowInsecure>;
+        type Prefix = S::Prefix;
+        type Retries = S::Retries;
+        type Tag = S::Tag;
+    }
+    /// Transition marking `prefix` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetPrefix<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPrefix<S> {}
+    impl<S: State> State for SetPrefix<S> {
+        type Host = S::Host;
+        type Port = S::Port;
+        type AllowInsecure = S::AllowInsecure;
+        type Prefix = ::bok::state::Set<members::Prefix>;
+        type Retries = S::Retries;
+        type Tag = S::Tag;
+    }
+    /// Transition marking `retries` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetRetries<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetRetries<S> {}
+    impl<S: State> State for SetRetries<S> {
+        type Host = S::Host;
+        type Port = S::Port;
+        type AllowInsecure = S::AllowInsecure;
+        type Prefix = S::Prefix;
+        type Retries = ::bok::state::Set<members::Retries>;
+        type Tag = S::Tag;
+    }
+    /// Transition marking `tag` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetTag<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTag<S> {}
+    impl<S: State> State for SetTag<S> {
+        type Host = S::Host;
+        type Port = S::Port;
+        type AllowInsecure = S::AllowInsecure;
+        type Prefix = S::Prefix;
+        type Retries = S::Retries;
+        type Tag = ::bok::state::Set<members::Tag>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Host: ::bok::state::AssignedSlot,
+            Port: ::bok::state::AssignedSlot,
+            Prefix: ::bok::state::AssignedSlot,
+        > {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Host: ::bok::state::AssignedSlot,
+        S::Port: ::bok::state::AssignedSlot,
+        S::Prefix: ::bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `host`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Host;
+        /// Field marker for `port`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Port;
+        /// Field marker for `allow_insecure`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct AllowInsecure;
+        /// Field marker for `prefix`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Prefix;
+        /// Field marker for `retries`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Retries;
+        /// Field marker for `tag`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Tag;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `connect`.
+#[must_use]
+pub struct ConnectBuilder<
+    '__bok_0,
+    __BokState: connect_builder::State = connect_builder::Empty,
+> {
+    host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
+    port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
+    allow_insecure: <__BokState::AllowInsecure as ::bok::state::FieldSlot>::Storage<
+        bool,
+    >,
+    prefix: <__BokState::Prefix as ::bok::state::FieldSlot>::Storage<&'__bok_0 str>,
+    retries: <__BokState::Retries as ::bok::state::FieldSlot>::Storage<u8>,
+    tag: <__BokState::Tag as ::bok::state::FieldSlot>::Storage<Option<String>>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (&'__bok_0 (), __BokState)>,
+}
+impl<'__bok_0, __BokState: connect_builder::State> ::core::fmt::Debug
+for ConnectBuilder<'__bok_0, __BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ConnectBuilder))
+            .field(
+                ::core::stringify!(host),
+                &::bok::state::SlotDebug::<__BokState::Host, String>::new(&self.host),
+            )
+            .field(
+                ::core::stringify!(port),
+                &::bok::state::SlotDebug::<__BokState::Port, u16>::new(&self.port),
+            )
+            .field(
+                ::core::stringify!(allow_insecure),
+                &::bok::state::SlotDebug::<
+                    __BokState::AllowInsecure,
+                    bool,
+                >::new(&self.allow_insecure),
+            )
+            .field(
+                ::core::stringify!(prefix),
+                &::bok::state::SlotDebug::<
+                    __BokState::Prefix,
+                    &'__bok_0 str,
+                >::new(&self.prefix),
+            )
+            .field(
+                ::core::stringify!(retries),
+                &::bok::state::SlotDebug::<__BokState::Retries, u8>::new(&self.retries),
+            )
+            .field(
+                ::core::stringify!(tag),
+                &::bok::state::SlotDebug::<
+                    __BokState::Tag,
+                    Option<String>,
+                >::new(&self.tag),
+            )
+            .finish()
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::Host: ::bok::state::CanAssign,
+{
+    /// Sets `host`.
+    ///
+    /// Remote host.
+    #[must_use]
+    pub fn host(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetHost<__BokState>> {
+        ConnectBuilder {
+            host: ::core::convert::Into::into(value),
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::Port: ::bok::state::CanAssign,
+{
+    /// Sets `port`.
+    #[must_use]
+    pub fn port(
+        self,
+        value: u16,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPort<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: value,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::AllowInsecure: ::bok::state::CanAssign,
+{
+    /// Sets `allow_insecure` to `true`.
+    #[must_use]
+    pub fn allow_insecure(
+        self,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: true,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `allow_insecure` to `false`.
+    #[must_use]
+    pub fn without_allow_insecure(
+        self,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: false,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::Prefix: ::bok::state::CanAssign,
+{
+    /// Sets `prefix`.
+    #[must_use]
+    pub fn prefix(
+        self,
+        value: &'__bok_0 str,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetPrefix<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: value,
+            retries: self.retries,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::Retries: ::bok::state::CanAssign,
+{
+    /// Sets `retries`.
+    #[must_use]
+    pub fn retries(
+        self,
+        value: u8,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetRetries<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: value,
+            tag: self.tag,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __BokState>
+where
+    __BokState::Tag: ::bok::state::CanAssign,
+{
+    /// Sets `tag` to `Some(...)`.
+    #[must_use]
+    pub fn tag(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: ::core::option::Option::Some(::core::convert::Into::into(value)),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `tag` to `None`.
+    #[must_use]
+    pub fn without_tag(
+        self,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: ::core::option::Option::None,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tag` from an `Option`.
+    #[must_use]
+    pub fn maybe_tag(
+        self,
+        value: ::core::option::Option<impl ::core::convert::Into<String>>,
+    ) -> ConnectBuilder<'__bok_0, connect_builder::SetTag<__BokState>> {
+        ConnectBuilder {
+            host: self.host,
+            port: self.port,
+            allow_insecure: self.allow_insecure,
+            prefix: self.prefix,
+            retries: self.retries,
+            tag: ::core::option::Option::map(value, ::core::convert::Into::into),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    '__bok_0,
+    __BokState: connect_builder::IsComplete,
+> ConnectBuilder<'__bok_0, __BokState> {
+    /// Calls `connect` with the configured arguments.
+    #[must_use]
+    pub fn call(self) -> &'__bok_0 str {
+        let host: String = <__BokState::Host as ::bok::state::AssignedSlot>::into_value(
+            self.host,
+        );
+        let mut port: u16 = <__BokState::Port as ::bok::state::AssignedSlot>::into_value(
+            self.port,
+        );
+        let allow_insecure: bool = <__BokState::AllowInsecure as ::bok::state::FieldSlot>::into_option(
+                self.allow_insecure,
+            )
+            .unwrap_or(false);
+        let prefix: &'__bok_0 str = <__BokState::Prefix as ::bok::state::AssignedSlot>::into_value(
+            self.prefix,
+        );
+        let retries: u8 = <__BokState::Retries as ::bok::state::FieldSlot>::into_option(
+                self.retries,
+            )
+            .unwrap_or_else(|| 3_u8);
+        let tag: Option<String> = <__BokState::Tag as ::bok::state::FieldSlot>::into_option(
+                self.tag,
+            )
+            .flatten();
+        let _ = (host, &mut port, allow_insecure, retries, tag);
+        prefix
+    }
+}
+/// Opens a connection.
+#[must_use]
+pub fn connect<'__bok_0>() -> ConnectBuilder<'__bok_0, connect_builder::Empty> {
+    ConnectBuilder {
+        host: (),
+        port: (),
+        allow_insecure: (),
+        prefix: (),
+        retries: (),
+        tag: (),
+        __bok_state: ::core::marker::PhantomData,
+    }
+}

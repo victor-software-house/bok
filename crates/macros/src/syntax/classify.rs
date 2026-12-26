@@ -13,6 +13,7 @@ pub(crate) enum FieldShape<'a> {
     CopyPrim,
     OwnedString,
     OwnedPath,
+    /// Shared reference (`&T`) only; `&mut T` is classified as [`Self::Other`].
     Reference,
     #[cfg(feature = "getters")]
     Vec(&'a Type),
@@ -23,12 +24,12 @@ pub(crate) enum FieldShape<'a> {
 /// Recognized collection shapes for `#[bok(iter)]` and `#[bok(iter_into)]`.
 #[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
-pub(crate) enum CollectionShape<'a> {
+pub(crate) enum CollectionShape {
     /// Single-element container such as `Vec<T>`, `BTreeSet<T>`, or
     /// `HashSet<T>`.
-    Sequence(&'a Type),
+    Sequence(Box<Type>),
     /// Key-value map such as `BTreeMap<K, V>` or `HashMap<K, V>`.
-    Map { key: &'a Type, val: &'a Type },
+    Map { key: Box<Type>, val: Box<Type> },
 }
 
 /// Classifies `ty` into a single [`FieldShape`] using
@@ -63,7 +64,12 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
 }
 
 /// Unwraps `Option<T>` into its inner `T`.
-#[cfg(any(feature = "with", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
@@ -90,14 +96,29 @@ pub(crate) fn is_default_into(ty: &Type) -> bool {
 /// Extracts the element or key-value types for collections listed in
 /// `defaults.toml`.
 #[cfg(any(feature = "with", feature = "builder"))]
-pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape<'_>> {
+pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();
     let arity = MacroDefaults::get().container_arity(&name)?;
-    let PathArguments::AngleBracketed(args) = &segment.arguments else {
-        return None;
+    let mut types = type_args(segment);
+    match arity {
+        ContainerArity::Sequence => {
+            Some(CollectionShape::Sequence(Box::new(types.next()?.clone())))
+        }
+        ContainerArity::Map => Some(CollectionShape::Map {
+            key: Box::new(types.next()?.clone()),
+            val: Box::new(types.next()?.clone()),
+        }),
+    }
+}
+
+/// Yields generic type arguments from an angle-bracketed path segment.
+pub(crate) fn type_args(segment: &PathSegment) -> impl Iterator<Item = &Type> {
+    let args = match &segment.arguments {
+        PathArguments::AngleBracketed(args) => Some(args.args.iter()),
+        PathArguments::None | PathArguments::Parenthesized(_) => None,
     };
-    let mut types = args.args.iter().filter_map(|arg| match arg {
+    args.into_iter().flatten().filter_map(|arg| match arg {
         GenericArgument::Type(inner) => Some(inner),
         GenericArgument::Lifetime(_)
         | GenericArgument::Const(_)
@@ -105,14 +126,7 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape<'_>> {
         | GenericArgument::AssocConst(_)
         | GenericArgument::Constraint(_)
         | _ => None,
-    });
-    match arity {
-        ContainerArity::Sequence => Some(CollectionShape::Sequence(types.next()?)),
-        ContainerArity::Map => Some(CollectionShape::Map {
-            key: types.next()?,
-            val: types.next()?,
-        }),
-    }
+    })
 }
 
 fn lookup_leaf(ident: &Ident) -> Option<LeafClass> {
@@ -124,18 +138,7 @@ fn single_type_arg<'a>(ty: &'a Type, expected_ident: &str) -> Option<&'a Type> {
     if segment.ident != expected_ident {
         return None;
     }
-    let PathArguments::AngleBracketed(args) = &segment.arguments else {
-        return None;
-    };
-    let mut types = args.args.iter().filter_map(|arg| match arg {
-        GenericArgument::Type(inner) => Some(inner),
-        GenericArgument::Lifetime(_)
-        | GenericArgument::Const(_)
-        | GenericArgument::AssocType(_)
-        | GenericArgument::AssocConst(_)
-        | GenericArgument::Constraint(_)
-        | _ => None,
-    });
+    let mut types = type_args(segment);
     let first = types.next()?;
     types.next().is_none().then_some(first)
 }

@@ -1,12 +1,26 @@
 use rstest::rstest;
+use toml_edit::Document;
 
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::ContainerArity;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 use super::LeafClass;
 use super::MacroDefaults;
+use crate::assets::DEFAULTS_TOML;
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 #[rstest]
 #[case::bool_prim("bool", Some(LeafClass::Bool))]
 #[case::duration("Duration", Some(LeafClass::CopyPrim))]
@@ -54,25 +68,56 @@ fn resolves_declarative_format_aliases(#[case] ext: &str, #[case] expected: Opti
 
 #[test]
 fn loads_naming_options_and_duration_tables() {
+    assert!(
+        Document::parse(DEFAULTS_TOML).is_ok(),
+        "embedded defaults.toml must parse cleanly"
+    );
     let table = MacroDefaults::get();
     #[cfg(feature = "builder")]
     {
         assert_eq!(table.naming.crate_path, "::bok");
         assert_eq!(table.naming.builder_suffix, "Builder");
         assert_eq!(table.naming.state_mod_suffix, "_builder");
+        assert_eq!(table.naming.state_param, "__BokState");
+        assert_eq!(table.naming.call_fn_prefix, "__bok_call_");
         assert_eq!(table.naming.start_fn, "builder");
         assert_eq!(table.naming.finish_fn, "build");
+        assert_eq!(table.naming.fn_finish_fn, "call");
         assert_eq!(table.naming.to_builder_fn, "to_builder");
+        assert!(table.is_reserved_builder_field("__bok_state"));
+        assert!(table.is_reserved_builder_field("__bok_receiver"));
+        assert!(!table.is_reserved_builder_field("host"));
+        assert!(table.is_known_struct_opt("builder_name"));
+        assert!(table.is_known_field_opt("overwritable"));
+        assert!(
+            table
+                .options
+                .fn_builder_opts
+                .iter()
+                .any(|s| s == "finish_fn")
+        );
     }
     #[cfg(feature = "with")]
-    assert_eq!(table.naming.with_prefix, "with_");
+    {
+        assert_eq!(table.naming.with_prefix, "with_");
+        assert_eq!(table.naming.clear_prefix, "without_");
+        assert_eq!(table.naming.maybe_prefix, "maybe_");
+    }
     #[cfg(feature = "getters")]
-    assert_eq!(table.naming.getters_prefix, "");
+    {
+        assert_eq!(table.naming.getters_prefix, "");
+        assert_eq!(table.naming.mut_suffix, "_mut");
+    }
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     {
         assert_eq!(table.naming.defaults_const, "DEFAULTS");
         assert_eq!(table.naming.defaults_fn, "defaults");
-        assert_eq!(table.duration_units(), &["ns", "us", "ms", "s", "m", "h"]);
+        let suffixes: Vec<&str> = table
+            .duration_specs()
+            .iter()
+            .map(|spec| spec.suffix.as_str())
+            .collect();
+        assert_eq!(suffixes, &["ns", "us", "ms", "s", "m", "h"]);
     }
     #[cfg(feature = "enum-str")]
     {

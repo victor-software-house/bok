@@ -8,12 +8,19 @@ set -euo pipefail
 
 cargo check --locked --workspace --all-targets --no-default-features
 
-for feature in builder with getters enum-str defaults defaults-toml defaults-yaml alloc std; do
-  cargo check --locked --package bok --no-default-features --features "$feature"
-done
+metadata=$(cargo metadata --locked --no-deps --format-version 1)
 
-for feature in builder with getters enum-str defaults defaults-toml defaults-yaml; do
-  cargo check --locked --package bok-macros --no-default-features --features "$feature"
-done
+while IFS=$'\t' read -r pkg feature; do
+  cargo check --locked --package "$pkg" --no-default-features --features "$feature"
+done < <(
+  printf '%s\n' "$metadata" | jq -r '
+    .packages[]
+    | .name as $pkg
+    | (.features | keys[])
+    | select(. != "default")
+    | [$pkg, .]
+    | @tsv
+  '
+)
 
 cargo check --locked --workspace --all-targets --all-features

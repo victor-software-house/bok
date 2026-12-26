@@ -9,7 +9,7 @@ use syn::{Ident, Path, PathSegment, Token, VisRestricted, Visibility, parse_quot
 use super::spec::BuilderSpec;
 
 /// Emits the companion typestate module (`<struct>_builder`).
-pub(crate) fn emit_state_mod(spec: &BuilderSpec<'_>) -> TokenStream {
+pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     let mod_ident = &spec.state_mod;
     let mod_vis = &spec.vis;
     let item_vis = child_vis(mod_vis, 1);
@@ -32,7 +32,7 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec<'_>) -> TokenStream {
         quote! { type #slot = #crate_path::state::Unset; }
     });
 
-    let all_set_block = spec.to_builder_fn.as_ref().map(|_| {
+    let all_set_block = spec.emits_all_set().then(|| {
         let preset_impls = spec.fields.iter().map(|field| {
             let slot = &field.slot_ident;
             quote! { type #slot = #crate_path::state::PreSet<members::#slot>; }
@@ -63,7 +63,9 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec<'_>) -> TokenStream {
         }
     });
 
+    let cfg_attrs = &spec.cfg_attrs;
     quote! {
+        #(#cfg_attrs)*
         #[doc = #mod_doc]
         #mod_vis mod #mod_ident {
             /// Sealed marker trait describing the assignment state of each field.
@@ -99,7 +101,7 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec<'_>) -> TokenStream {
     }
 }
 
-fn emit_transitions(spec: &BuilderSpec<'_>, item_vis: &Visibility) -> TokenStream {
+fn emit_transitions(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
     let crate_path = &spec.crate_path;
     let transitions = spec.fields.iter().filter(|field| !field.is_skipped()).map(|field| {
         let set_ident = &field.setter_state_ident;
@@ -128,7 +130,7 @@ fn emit_transitions(spec: &BuilderSpec<'_>, item_vis: &Visibility) -> TokenStrea
     quote! { #(#transitions)* }
 }
 
-fn emit_is_complete(spec: &BuilderSpec<'_>, item_vis: &Visibility) -> TokenStream {
+fn emit_is_complete(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
     let crate_path = &spec.crate_path;
     let required_slots: Vec<&Ident> = spec
         .fields

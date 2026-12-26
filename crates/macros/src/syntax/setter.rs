@@ -18,41 +18,41 @@ pub(crate) enum Conversion {
 }
 
 /// Resolved setter shape for one field or param.
-pub(crate) enum SetterStrategy<'a> {
+pub(crate) enum SetterStrategy {
     Skip,
     Flag,
-    Nested(&'a Type),
-    NestedOption(&'a Type),
+    Nested(Box<Type>),
+    NestedOption(Box<Type>),
     Iter {
         mode: IterMode,
-        shape: CollectionShape<'a>,
+        shape: Box<CollectionShape>,
     },
     CustomWith(Box<ExprClosure>),
     Optional {
-        inner: &'a Type,
+        inner: Box<Type>,
         conversion: Conversion,
     },
     Direct {
-        ty: &'a Type,
+        ty: Box<Type>,
         conversion: Conversion,
     },
 }
 
 /// Picks the setter strategy for one typed field or param.
-pub(crate) fn resolve_setter_strategy<'a>(
-    ty: &'a Type,
+pub(crate) fn resolve_setter_strategy(
+    ty: &Type,
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
-) -> Result<SetterStrategy<'a>> {
+) -> Result<SetterStrategy> {
     if field_opts.skip.is_some() {
         return Ok(SetterStrategy::Skip);
     }
     if let Some((mode, span)) = &field_opts.mode {
         return match mode {
-            FieldMode::Nested => {
-                Ok(option_inner(ty)
-                    .map_or(SetterStrategy::Nested(ty), SetterStrategy::NestedOption))
-            }
+            FieldMode::Nested => Ok(option_inner(ty).map_or_else(
+                || SetterStrategy::Nested(Box::new(ty.clone())),
+                |inner| SetterStrategy::NestedOption(Box::new(inner.clone())),
+            )),
             FieldMode::Iter(iter_mode) => {
                 let Some(shape) = collection_shape(ty) else {
                     return Err(Error::new(
@@ -62,7 +62,7 @@ pub(crate) fn resolve_setter_strategy<'a>(
                 };
                 Ok(SetterStrategy::Iter {
                     mode: *iter_mode,
-                    shape,
+                    shape: Box::new(shape),
                 })
             }
             FieldMode::CustomWith(closure) => {
@@ -78,7 +78,7 @@ pub(crate) fn resolve_setter_strategy<'a>(
         return Ok(match policy {
             BoolPolicy::Flag => SetterStrategy::Flag,
             BoolPolicy::Param => SetterStrategy::Direct {
-                ty,
+                ty: Box::new(ty.clone()),
                 conversion: Conversion::Exact,
             },
         });
@@ -96,12 +96,12 @@ pub(crate) fn resolve_setter_strategy<'a>(
         .map_or(struct_opts.into, |(policy, _)| policy);
     if let Some(inner) = option_inner(ty) {
         return Ok(SetterStrategy::Optional {
-            inner,
+            inner: Box::new(inner.clone()),
             conversion: resolve_conversion(inner, into_policy),
         });
     }
     Ok(SetterStrategy::Direct {
-        ty,
+        ty: Box::new(ty.clone()),
         conversion: resolve_conversion(ty, into_policy),
     })
 }
@@ -153,7 +153,7 @@ pub(crate) fn option_params_and_exprs(
 /// Param type and collect expr for iter setters.
 pub(crate) fn iter_param_and_collect(
     mode: IterMode,
-    shape: &CollectionShape<'_>,
+    shape: &CollectionShape,
 ) -> (TokenStream, TokenStream) {
     match (mode, shape) {
         (IterMode::Exact, CollectionShape::Sequence(elem)) => (

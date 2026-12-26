@@ -221,3 +221,69 @@ fn composes_defaults_with_getters_and_builder_on_one_struct() {
     assert!(rebuilt.enabled());
     assert_eq!(rebuilt.optional_tag(), Some("canary"));
 }
+
+#[test]
+fn handles_generic_param_s_state_field_and_custom_prefix() {
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    #[bok(builder(prefix = "set_"))]
+    struct Cache<S> {
+        store: S,
+        #[bok(rename = "state")]
+        _state: u8,
+    }
+
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    struct S {
+        count: u8,
+    }
+
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    struct WrapS {
+        inner: S,
+    }
+
+    let cache = Cache::builder().set_store("mem").set_state(7).build();
+    let Cache {
+        store,
+        _state: initial_state,
+    } = cache;
+    assert_eq!(store, "mem");
+    assert_eq!(initial_state, 7);
+
+    let updated = Cache {
+        store: "mem",
+        _state: 7,
+    }
+    .to_builder()
+    .set_state(9)
+    .build();
+    let Cache {
+        store: _,
+        _state: next_state,
+    } = updated;
+    assert_eq!(next_state, 9);
+
+    let concrete_s = S::builder().count(11).build();
+    assert_eq!(concrete_s.count, 11);
+
+    let wrapped_s = WrapS::builder().inner(concrete_s).build();
+    assert_eq!(wrapped_s.inner.count, 11);
+}
+
+#[cfg(feature = "with")]
+#[test]
+fn unscoped_prefix_applies_to_with_without_renaming_builder_setters() {
+    use bok::With;
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With, Builder)]
+    #[bok(prefix = "set_")]
+    struct Dual {
+        host: String,
+        port: u16,
+    }
+
+    let built = Dual::builder().host("api.example.com").port(443).build();
+    let updated = built.set_port(8443);
+    assert_eq!(updated.host, "api.example.com");
+    assert_eq!(updated.port, 8443);
+}

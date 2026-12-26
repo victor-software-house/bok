@@ -1,0 +1,588 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: output
+---
+impl<T: Clone> Client<T>
+where
+    T: Send,
+{
+    /// Creates a new client.
+    #[must_use]
+    pub fn new() -> ClientNewBuilder<T, client_new_builder::Empty> {
+        ClientNewBuilder {
+            base_url: (),
+            item: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    #[doc(hidden)]
+    fn __bok_call_new((base_url, item): (String, T)) -> Self {
+        Self { base_url, item }
+    }
+    /// Starts a new [`ClientRequestBuilder`].
+    #[must_use]
+    pub fn request<'__bok_self, 'a>(
+        &'__bok_self self,
+    ) -> ClientRequestBuilder<'__bok_self, 'a, T, client_request_builder::Empty> {
+        ClientRequestBuilder {
+            __bok_receiver: self,
+            path: (),
+            follow: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    #[doc(hidden)]
+    async fn __bok_call_request<'a>(&self, (path, follow): (&'a str, bool)) -> &str {
+        let _ = (path, follow);
+        &self.base_url
+    }
+    /// Starts a new [`ClientSetLabelBuilder`].
+    #[must_use]
+    pub fn set_label<'__bok_self, '__bok_0>(
+        &'__bok_self mut self,
+    ) -> ClientSetLabelBuilder<
+        '__bok_self,
+        '__bok_0,
+        T,
+        client_set_label_builder::Empty,
+    > {
+        ClientSetLabelBuilder {
+            __bok_receiver: self,
+            label: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    #[doc(hidden)]
+    fn __bok_call_set_label(&mut self, (label,): (&str,)) {
+        self.base_url = label.to_owned();
+    }
+    /// Starts a new [`ClientIntoInnerBuilder`].
+    #[must_use]
+    pub fn into_inner(
+        self,
+    ) -> ClientIntoInnerBuilder<T, client_into_inner_builder::Empty> {
+        ClientIntoInnerBuilder {
+            __bok_receiver: self,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    #[doc(hidden)]
+    fn __bok_call_into_inner(self) -> T {
+        self.item
+    }
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+}
+/// Typestate markers for [`ClientNewBuilder`].
+pub mod client_new_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `base_url`.
+        type BaseUrl: ::bok::state::FieldSlot;
+        /// Typestate slot for `item`.
+        type Item: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type BaseUrl = ::bok::state::Unset;
+        type Item = ::bok::state::Unset;
+    }
+    /// Transition marking `base_url` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetBaseUrl<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetBaseUrl<S> {}
+    impl<S: State> State for SetBaseUrl<S> {
+        type BaseUrl = ::bok::state::Set<members::BaseUrl>;
+        type Item = S::Item;
+    }
+    /// Transition marking `item` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetItem<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetItem<S> {}
+    impl<S: State> State for SetItem<S> {
+        type BaseUrl = S::BaseUrl;
+        type Item = ::bok::state::Set<members::Item>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            BaseUrl: ::bok::state::AssignedSlot,
+            Item: ::bok::state::AssignedSlot,
+        > {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::BaseUrl: ::bok::state::AssignedSlot,
+        S::Item: ::bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `base_url`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct BaseUrl;
+        /// Field marker for `item`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Item;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `new`.
+#[must_use]
+pub struct ClientNewBuilder<
+    T: Clone,
+    __BokState: client_new_builder::State = client_new_builder::Empty,
+>
+where
+    T: Send,
+{
+    base_url: <__BokState::BaseUrl as ::bok::state::FieldSlot>::Storage<String>,
+    item: <__BokState::Item as ::bok::state::FieldSlot>::Storage<T>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (*const T, __BokState)>,
+}
+impl<T: Clone, __BokState: client_new_builder::State> ::core::fmt::Debug
+for ClientNewBuilder<T, __BokState>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ClientNewBuilder))
+            .field(
+                ::core::stringify!(base_url),
+                &::bok::state::SlotDebug::<
+                    __BokState::BaseUrl,
+                    String,
+                >::new(&self.base_url),
+            )
+            .field(
+                ::core::stringify!(item),
+                &::bok::state::SlotDebug::<__BokState::Item, T>::new(&self.item),
+            )
+            .finish()
+    }
+}
+impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
+where
+    T: Send,
+    __BokState::BaseUrl: ::bok::state::CanAssign,
+{
+    /// Sets `base_url`.
+    #[must_use]
+    pub fn base_url(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> ClientNewBuilder<T, client_new_builder::SetBaseUrl<__BokState>> {
+        ClientNewBuilder {
+            base_url: ::core::convert::Into::into(value),
+            item: self.item,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
+where
+    T: Send,
+    __BokState::Item: ::bok::state::CanAssign,
+{
+    /// Sets `item`.
+    #[must_use]
+    pub fn item(
+        self,
+        value: T,
+    ) -> ClientNewBuilder<T, client_new_builder::SetItem<__BokState>> {
+        ClientNewBuilder {
+            base_url: self.base_url,
+            item: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    T: Clone,
+    __BokState: client_new_builder::IsComplete,
+> ClientNewBuilder<T, __BokState>
+where
+    T: Send,
+{
+    /// Calls `new` with the configured arguments.
+    pub fn connect(self) -> Client<T> {
+        <Client<
+            T,
+        >>::__bok_call_new((
+            <__BokState::BaseUrl as ::bok::state::AssignedSlot>::into_value(
+                self.base_url,
+            ),
+            <__BokState::Item as ::bok::state::AssignedSlot>::into_value(self.item),
+        ))
+    }
+}
+/// Typestate markers for [`ClientRequestBuilder`].
+pub mod client_request_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `path`.
+        type Path: ::bok::state::FieldSlot;
+        /// Typestate slot for `follow`.
+        type Follow: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Path = ::bok::state::Unset;
+        type Follow = ::bok::state::Unset;
+    }
+    /// Transition marking `path` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetPath<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPath<S> {}
+    impl<S: State> State for SetPath<S> {
+        type Path = ::bok::state::Set<members::Path>;
+        type Follow = S::Follow;
+    }
+    /// Transition marking `follow` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetFollow<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetFollow<S> {}
+    impl<S: State> State for SetFollow<S> {
+        type Path = S::Path;
+        type Follow = ::bok::state::Set<members::Follow>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<Path: ::bok::state::AssignedSlot> {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Path: ::bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `path`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Path;
+        /// Field marker for `follow`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Follow;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `request`.
+#[must_use]
+pub struct ClientRequestBuilder<
+    '__bok_self,
+    'a,
+    T: Clone,
+    __BokState: client_request_builder::State = client_request_builder::Empty,
+>
+where
+    T: Send,
+{
+    __bok_receiver: &'__bok_self Client<T>,
+    path: <__BokState::Path as ::bok::state::FieldSlot>::Storage<&'a str>,
+    follow: <__BokState::Follow as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_state: ::core::marker::PhantomData<
+        fn() -> (&'__bok_self (), &'a (), *const T, __BokState),
+    >,
+}
+impl<
+    '__bok_self,
+    'a,
+    T: Clone,
+    __BokState: client_request_builder::State,
+> ::core::fmt::Debug for ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ClientRequestBuilder))
+            .field("self", &"<receiver>")
+            .field(
+                ::core::stringify!(path),
+                &::bok::state::SlotDebug::<__BokState::Path, &'a str>::new(&self.path),
+            )
+            .field(
+                ::core::stringify!(follow),
+                &::bok::state::SlotDebug::<__BokState::Follow, bool>::new(&self.follow),
+            )
+            .finish()
+    }
+}
+impl<
+    '__bok_self,
+    'a,
+    T: Clone,
+    __BokState: client_request_builder::State,
+> ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
+where
+    T: Send,
+{
+    /// Sets `path`.
+    #[must_use]
+    pub fn path(
+        self,
+        value: &'a str,
+    ) -> ClientRequestBuilder<
+        '__bok_self,
+        'a,
+        T,
+        client_request_builder::SetPath<__BokState>,
+    > {
+        ClientRequestBuilder {
+            __bok_receiver: self.__bok_receiver,
+            path: value,
+            follow: self.follow,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    '__bok_self,
+    'a,
+    T: Clone,
+    __BokState: client_request_builder::State,
+> ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
+where
+    T: Send,
+{
+    /// Sets `follow` to `true`.
+    #[must_use]
+    pub fn follow(
+        self,
+    ) -> ClientRequestBuilder<
+        '__bok_self,
+        'a,
+        T,
+        client_request_builder::SetFollow<__BokState>,
+    > {
+        ClientRequestBuilder {
+            __bok_receiver: self.__bok_receiver,
+            path: self.path,
+            follow: true,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `follow` to `false`.
+    #[must_use]
+    pub fn without_follow(
+        self,
+    ) -> ClientRequestBuilder<
+        '__bok_self,
+        'a,
+        T,
+        client_request_builder::SetFollow<__BokState>,
+    > {
+        ClientRequestBuilder {
+            __bok_receiver: self.__bok_receiver,
+            path: self.path,
+            follow: false,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    '__bok_self,
+    'a,
+    T: Clone,
+    __BokState: client_request_builder::IsComplete,
+> ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
+where
+    T: Send,
+{
+    /// Calls `request` with the configured arguments.
+    pub fn call(self) -> impl ::core::future::Future<Output = &'__bok_self str> {
+        <Client<
+            T,
+        >>::__bok_call_request(
+            self.__bok_receiver,
+            (
+                <__BokState::Path as ::bok::state::AssignedSlot>::into_value(self.path),
+                <__BokState::Follow as ::bok::state::FieldSlot>::into_option(self.follow)
+                    .unwrap_or(false),
+            ),
+        )
+    }
+}
+/// Typestate markers for [`ClientSetLabelBuilder`].
+pub mod client_set_label_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `label`.
+        type Label: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Label = ::bok::state::Unset;
+    }
+    /// Transition marking `label` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetLabel<S> {}
+    impl<S: State> State for SetLabel<S> {
+        type Label = ::bok::state::Set<members::Label>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<Label: ::bok::state::AssignedSlot> {}
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Label: ::bok::state::AssignedSlot,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `label`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Label;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `set_label`.
+#[must_use]
+pub struct ClientSetLabelBuilder<
+    '__bok_self,
+    '__bok_0,
+    T: Clone,
+    __BokState: client_set_label_builder::State = client_set_label_builder::Empty,
+>
+where
+    T: Send,
+{
+    __bok_receiver: &'__bok_self mut Client<T>,
+    label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<&'__bok_0 str>,
+    __bok_state: ::core::marker::PhantomData<
+        fn() -> (&'__bok_self (), &'__bok_0 (), *const T, __BokState),
+    >,
+}
+impl<
+    '__bok_self,
+    '__bok_0,
+    T: Clone,
+    __BokState: client_set_label_builder::State,
+> ::core::fmt::Debug for ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ClientSetLabelBuilder))
+            .field("self", &"<receiver>")
+            .field(
+                ::core::stringify!(label),
+                &::bok::state::SlotDebug::<
+                    __BokState::Label,
+                    &'__bok_0 str,
+                >::new(&self.label),
+            )
+            .finish()
+    }
+}
+impl<
+    '__bok_self,
+    '__bok_0,
+    T: Clone,
+    __BokState: client_set_label_builder::State,
+> ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
+where
+    T: Send,
+    __BokState::Label: ::bok::state::CanAssign,
+{
+    /// Sets `label`.
+    #[must_use]
+    pub fn label(
+        self,
+        value: &'__bok_0 str,
+    ) -> ClientSetLabelBuilder<
+        '__bok_self,
+        '__bok_0,
+        T,
+        client_set_label_builder::SetLabel<__BokState>,
+    > {
+        ClientSetLabelBuilder {
+            __bok_receiver: self.__bok_receiver,
+            label: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    '__bok_self,
+    '__bok_0,
+    T: Clone,
+    __BokState: client_set_label_builder::IsComplete,
+> ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
+where
+    T: Send,
+{
+    /// Calls `set_label` with the configured arguments.
+    pub fn call(self) {
+        <Client<
+            T,
+        >>::__bok_call_set_label(
+            self.__bok_receiver,
+            (<__BokState::Label as ::bok::state::AssignedSlot>::into_value(self.label),),
+        )
+    }
+}
+/// Typestate markers for [`ClientIntoInnerBuilder`].
+pub mod client_into_inner_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {}
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {}
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State {}
+    impl<S: State> IsComplete for S {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {}
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `into_inner`.
+#[must_use]
+pub struct ClientIntoInnerBuilder<
+    T: Clone,
+    __BokState: client_into_inner_builder::State = client_into_inner_builder::Empty,
+>
+where
+    T: Send,
+{
+    __bok_receiver: Client<T>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (*const T, __BokState)>,
+}
+impl<T: Clone, __BokState: client_into_inner_builder::State> ::core::fmt::Debug
+for ClientIntoInnerBuilder<T, __BokState>
+where
+    T: Send,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ClientIntoInnerBuilder))
+            .field("self", &"<receiver>")
+            .finish()
+    }
+}
+impl<
+    T: Clone,
+    __BokState: client_into_inner_builder::IsComplete,
+> ClientIntoInnerBuilder<T, __BokState>
+where
+    T: Send,
+{
+    /// Calls `into_inner` with the configured arguments.
+    pub fn call(self) -> T {
+        <Client<T>>::__bok_call_into_inner(self.__bok_receiver)
+    }
+}

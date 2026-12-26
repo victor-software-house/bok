@@ -57,15 +57,23 @@ map = ["BTreeMap", "HashMap", "IndexMap"]
 
 [identifiers]
 reserved_bare = ["self", "Self", "super", "crate", "_"]
+reserved_builder_fields = ["__bok_state", "__bok_receiver"]
 
 [naming]
 crate_path = "::bok"
 with_prefix = "with_"
+clear_prefix = "without_"
+maybe_prefix = "maybe_"
 getters_prefix = ""
+mut_suffix = "_mut"
+builder_prefix = ""
 builder_suffix = "Builder"
 state_mod_suffix = "_builder"
+state_param = "__BokState"
+call_fn_prefix = "__bok_call_"
 start_fn = "builder"
 finish_fn = "build"
+fn_finish_fn = "call"
 to_builder_fn = "to_builder"
 defaults_const = "DEFAULTS"
 defaults_fn = "defaults"
@@ -138,6 +146,21 @@ enum = [
   "crate",
 ]
 variant = ["rename", "alias"]
+fn_builder = [
+  "into",
+  "exact",
+  "flag",
+  "bool_param",
+  "prefix",
+  "no_prefix",
+  "builder_name",
+  "state_mod",
+  "start_fn",
+  "finish_fn",
+  "overwritable",
+  "vis",
+  "crate",
+]
 case_styles = [
   "kebab-case",
   "snake_case",
@@ -154,4 +177,12 @@ toml = ["toml"]
 yaml = ["yaml", "yml", "json"]
 
 [durations]
-units = ["ns", "us", "ms", "s", "m", "h"]
+# Each entry maps `[suffix, Duration constructor, scale factor]`.
+specs = [
+  ["ns", "from_nanos", 1],
+  ["us", "from_micros", 1],
+  ["ms", "from_millis", 1],
+  ["s", "from_secs", 1],
+  ["m", "from_secs", 60],
+  ["h", "from_secs", 3600],
+]

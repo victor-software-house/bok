@@ -1,0 +1,177 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: rendered
+---
+impl Client {
+    /// Starts a new [`ClientPairBuilder`].
+    #[must_use]
+    pub fn pair<'__bok_self, '__bok_0>(
+        &'__bok_self self,
+    ) -> ClientPairBuilder<'__bok_self, '__bok_0, client_pair_builder::Empty>
+    where
+        Client: Clone,
+    {
+        ClientPairBuilder {
+            __bok_receiver: self,
+            other: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    #[doc(hidden)]
+    fn __bok_call_pair(
+        &self,
+        (other,): (Option<(Self, &[Self])>,),
+    ) -> Option<(Self, &Self)>
+    where
+        Self: Clone,
+    {
+        let _ = other;
+        None
+    }
+}
+/// Typestate markers for [`ClientPairBuilder`].
+pub mod client_pair_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `other`.
+        type Other: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    impl State for Empty {
+        type Other = ::bok::state::Unset;
+    }
+    /// Transition marking `other` as set.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct SetOther<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetOther<S> {}
+    impl<S: State> State for SetOther<S> {
+        type Other = ::bok::state::Set<members::Other>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State {}
+    impl<S: State> IsComplete for S {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `other`.
+        #[derive(Clone, Copy, Debug)]
+        pub struct Other;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `pair`.
+#[must_use]
+pub struct ClientPairBuilder<
+    '__bok_self,
+    '__bok_0,
+    __BokState: client_pair_builder::State = client_pair_builder::Empty,
+>
+where
+    Client: Clone,
+{
+    __bok_receiver: &'__bok_self Client,
+    other: <__BokState::Other as ::bok::state::FieldSlot>::Storage<
+        Option<(Client, &'__bok_0 [Client])>,
+    >,
+    __bok_state: ::core::marker::PhantomData<
+        fn() -> (&'__bok_self (), &'__bok_0 (), __BokState),
+    >,
+}
+impl<'__bok_self, '__bok_0, __BokState: client_pair_builder::State> ::core::fmt::Debug
+for ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
+where
+    Client: Clone,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ClientPairBuilder))
+            .field("self", &"<receiver>")
+            .field(
+                ::core::stringify!(other),
+                &::bok::state::SlotDebug::<
+                    __BokState::Other,
+                    Option<(Client, &'__bok_0 [Client])>,
+                >::new(&self.other),
+            )
+            .finish()
+    }
+}
+impl<
+    '__bok_self,
+    '__bok_0,
+    __BokState: client_pair_builder::State,
+> ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
+where
+    Client: Clone,
+    __BokState::Other: ::bok::state::CanAssign,
+{
+    /// Sets `other` to `Some(...)`.
+    #[must_use]
+    pub fn other(
+        self,
+        value: (Client, &'__bok_0 [Client]),
+    ) -> ClientPairBuilder<
+        '__bok_self,
+        '__bok_0,
+        client_pair_builder::SetOther<__BokState>,
+    > {
+        ClientPairBuilder {
+            __bok_receiver: self.__bok_receiver,
+            other: ::core::option::Option::Some(value),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `other` to `None`.
+    #[must_use]
+    pub fn without_other(
+        self,
+    ) -> ClientPairBuilder<
+        '__bok_self,
+        '__bok_0,
+        client_pair_builder::SetOther<__BokState>,
+    > {
+        ClientPairBuilder {
+            __bok_receiver: self.__bok_receiver,
+            other: ::core::option::Option::None,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `other` from an `Option`.
+    #[must_use]
+    pub fn maybe_other(
+        self,
+        value: ::core::option::Option<(Client, &'__bok_0 [Client])>,
+    ) -> ClientPairBuilder<
+        '__bok_self,
+        '__bok_0,
+        client_pair_builder::SetOther<__BokState>,
+    > {
+        ClientPairBuilder {
+            __bok_receiver: self.__bok_receiver,
+            other: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<
+    '__bok_self,
+    '__bok_0,
+    __BokState: client_pair_builder::IsComplete,
+> ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
+where
+    Client: Clone,
+{
+    /// Calls `pair` with the configured arguments.
+    pub fn call(self) -> Option<(Client, &'__bok_self Client)> {
+        <Client>::__bok_call_pair(
+            self.__bok_receiver,
+            (
+                <__BokState::Other as ::bok::state::FieldSlot>::into_option(self.other)
+                    .flatten(),
+            ),
+        )
+    }
+}

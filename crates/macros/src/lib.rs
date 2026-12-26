@@ -25,10 +25,6 @@ mod assets;
 mod attr;
 #[cfg(feature = "builder")]
 mod builder;
-#[cfg(any(feature = "enum-str", feature = "builder"))]
-mod case;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-mod classify;
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -44,8 +40,6 @@ mod defaults_derive;
 mod enum_str;
 #[cfg(feature = "getters")]
 mod getters;
-#[cfg(any(feature = "with", feature = "builder"))]
-mod setter;
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -54,7 +48,7 @@ mod setter;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-mod suggest;
+mod syntax;
 #[cfg(feature = "with")]
 mod with;
 
@@ -68,6 +62,28 @@ mod with;
 ))]
 use syn::Error;
 
+#[cfg(any(feature = "enum-str", feature = "builder"))]
+pub(crate) use self::syntax::case;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) use self::syntax::classify;
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) use self::syntax::setter;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) use self::syntax::suggest;
+
 /// Derives a typestate builder and `.to_builder()` for named-field structs.
 ///
 /// Configure defaults at the struct or field level with `#[bok(...)]`.
@@ -75,6 +91,22 @@ use syn::Error;
 #[proc_macro_derive(Builder, attributes(bok))]
 pub fn derive_builder(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     builder::expand_derive(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// Generates a typestate builder for a free function or inherent `impl` block.
+///
+/// Place `#[bok::builder]` on a free function or an inherent `impl` block
+/// whose builder methods carry `#[builder]`, and customize parameters with
+/// `#[bok(...)]`.
+#[cfg(feature = "builder")]
+#[proc_macro_attribute]
+pub fn builder(
+    attr: proc_macro::TokenStream,
+    item: proc_macro::TokenStream,
+) -> proc_macro::TokenStream {
+    builder::expand_attr(attr.into(), item.into())
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

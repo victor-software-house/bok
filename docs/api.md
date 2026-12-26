@@ -70,6 +70,7 @@ let cfg = AppConfig::default()
 - `Option<T>` fields emit `with_<field>(T)`, `without_<field>()`, and `maybe_<field>(Option<T>)`.
 - All other fields take their exact type.
 - Every generated method carries `#[must_use]` and synthesized `///` rustdocs.
+- Combine multiple derives on one struct with scoped blocks: `#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, and `#[bok(defaults(...))]`.
 
 ### Struct options (`#[bok(...)]`)
 
@@ -255,9 +256,9 @@ pub struct HttpDefaults {
 | `const_defaults` | Emit `pub const DEFAULTS: Self` and `pub const fn defaults() -> Self` |
 | `const_name = "NAME"` | Customize the generated `const` name |
 | `fn_name = "preset"` | Customize the constructor name (emitted alongside `Default` in runtime mode too) |
-| `no_default_impl` | Emit only the named constructor without `impl Default` |
+| `no_default_impl` | Emit only the named constructor without `impl Default` (named `defaults` unless `fn_name` is set) |
 | `allow_unknown` | Allow extra keys in the same section instead of rejecting them |
-| `vis = pub(crate)` | Override visibility of generated `const` and constructor items (emits the runtime constructor too) |
+| `vis = pub(crate)` | Override visibility of generated `const` and constructor items (emits the runtime constructor, named `defaults` unless `fn_name` is set) |
 
 ### Field options (`#[bok(...)]`)
 
@@ -416,6 +417,7 @@ assert_eq!(staged.generation, 1);
 | `to_builder_fn = "name"` | Override the `to_builder()` method name |
 | `no_to_builder` | Omit `.to_builder()` and `AllSet` |
 | `overwritable` | Allow calling setters more than once on the same builder |
+| `prefix = "set_"` / `no_prefix` | Add a custom setter prefix inside `#[bok(builder(...))]` (unscoped `prefix` leaves builder setters bare) |
 | `into` / `exact` | Override default `impl Into<T>` behavior across fields |
 | `flag` / `bool_param` | Override `bool` setter mode across fields |
 | `vis = pub(crate)` | Override generated builder, state module, and method visibility |
@@ -436,6 +438,89 @@ assert_eq!(staged.generation, 1);
 | `vis = pub(crate)` | Override visibility of this field's setters |
 | `skip` | Omit setters; uses `default` on `builder()` and preserves value on `to_builder()` |
 
-## Planned in This Stack
+## `#[bok::builder]`
 
-- `#[bok::builder]` for functions and methods (`builder` feature)
+Generates a compile-time typestate builder for a free function or an inherent `impl` block.
+Reuses the same `bok::state::FieldSlot` storage and `#[bok(...)]` parameter options as `#[derive(Builder)]`.
+
+### Free function example
+
+```rust
+use std::collections::BTreeMap;
+
+#[bok::builder]
+#[must_use]
+pub fn connect(
+    host: String,
+    port: u16,
+    allow_insecure: bool,
+    #[bok(default = 3_u8)] retries: u8,
+    tag: Option<String>,
+    #[bok(iter_into, default)] headers: BTreeMap<String, String>,
+) -> String {
+    format!("{host}:{port} insecure={allow_insecure} retries={retries} tag={tag:?} headers={}", headers.len())
+}
+
+let summary = connect()
+    .host("api.example.com")
+    .port(443)
+    .allow_insecure()
+    .tag("canary")
+    .headers([("accept", "application/json")])
+    .call();
+```
+
+### Inherent `impl` block example
+
+Place `#[bok::builder]` on the `impl` block and mark each builder method with `#[builder]` (or `#[bok::builder]`).
+Plain methods in the same `impl` block pass through as-is.
+
+```rust
+pub struct Client {
+    base_url: String,
+}
+
+#[bok::builder]
+impl Client {
+    #[builder(finish_fn = "connect")]
+    pub fn new(base_url: String) -> Self {
+        Self { base_url }
+    }
+
+    #[builder]
+    pub fn url(&self, path: &str, #[bok(default = 1_u8)] retries: u8, verbose: bool) -> String {
+        format!("{}{path}?retries={retries}&verbose={verbose}", self.base_url)
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
+    }
+}
+
+let client = Client::new().base_url("https://api.example.com").connect();
+let url = client.url().path("/v1/health").verbose().call();
+```
+
+### Behavior and defaults
+
+- Elided lifetimes on `&self`, `&mut self`, and reference parameters are lifted automatically and bound on return types following Rust's elision rules.
+- `async fn` builders unpack fields before returning `impl Future`, so the future stays `Send` when its inputs are `Send`.
+- `#[must_use]` on the original function is preserved on `.call()`, so unit-returning (`-> ()`) builders avoid spurious `unused_must_use` warnings.
+- Plain `#[cfg(...)]` attributes propagate to every generated item. `#[deprecated]` lands on the entrypoint, while `#[inline]` and `#[cfg_attr(...)]` stay on the function implementation.
+- Builder structs for `impl` methods default to `<TypeName><MethodName>Builder` and `<type_name>_<method_name>_builder` to avoid collisions across types in the same module.
+- Parameter attributes use `#[bok(...)]` (`into`, `exact`, `flag`, `bool_param`, `default`, `default = expr`, `nested`, `iter`, `iter_into`, `with = |...|`, `overwritable`, `rename`, `vis`, `skip`).
+
+### Attribute options (`#[bok::builder(...)]` / `#[builder(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `builder_name = "Name"` | Override the generated builder struct name |
+| `state_mod = "mod_name"` | Override the name of the typestate module |
+| `start_fn = "name"` | Override the builder entrypoint function or method name |
+| `finish_fn = "name"` | Override the default `call` finalizer name |
+| `overwritable` | Allow calling setters more than once on the same builder |
+| `prefix = "set_"` / `no_prefix` | Add a custom setter prefix or keep bare parameter names (default) |
+| `into` / `exact` | Override default `impl Into<T>` behavior across parameters |
+| `flag` / `bool_param` | Override `bool` setter mode across parameters |
+| `vis = pub(crate)` | Override visibility of generated builder, state module, and methods |
+| `crate = path` | Override the `::bok` path used for `bok::state` |
