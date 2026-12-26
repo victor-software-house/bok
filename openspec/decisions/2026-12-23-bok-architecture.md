@@ -21,3 +21,7 @@
 - **2026-12-23 Incremental rollout:**
   Bootstrap and reserve `bok` and `bok-macros` on crates.io at `0.0.0` first.
   Then ship each derive family in tested slices: `With`, `EnumStr`, `Getters`, `Builder` + `to_builder`, and `#[bok::builder]`.
+- **2026-12-26 Structured errors and i18n formatting:**
+  Runtime errors store structured data and a short inline input preview with no heap use (`Copy`, `#![no_std]`).
+  They escape control characters on display, suggest close typos, and support custom locales via `ParseEnumFormatter`.
+  Compile-time `#[bok(...)]` errors also suggest the closest option on typos.

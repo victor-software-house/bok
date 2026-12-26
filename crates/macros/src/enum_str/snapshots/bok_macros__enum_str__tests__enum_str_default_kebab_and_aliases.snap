@@ -1,0 +1,61 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl OutputFormat {
+    /// All variants of `OutputFormat` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[
+        Self::Json,
+        Self::Yaml,
+        Self::JsonLines,
+        Self::Http2Stream,
+    ];
+    /// Canonical string names of every `OutputFormat` variant.
+    pub const NAMES: &'static [&'static str] = &[
+        "json",
+        "yaml",
+        "ndjson",
+        "http2-stream",
+    ];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match *self {
+            Self::Json => "json",
+            Self::Yaml => "yaml",
+            Self::JsonLines => "ndjson",
+            Self::Http2Stream => "http2-stream",
+        }
+    }
+}
+impl ::core::convert::AsRef<str> for OutputFormat {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+impl ::core::fmt::Display for OutputFormat {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+impl ::core::str::FromStr for OutputFormat {
+    type Err = ::bok::ParseEnumError;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        match input {
+            "json" => ::core::result::Result::Ok(Self::Json),
+            "yaml" | "yml" => ::core::result::Result::Ok(Self::Yaml),
+            "ndjson" => ::core::result::Result::Ok(Self::JsonLines),
+            "http2-stream" => ::core::result::Result::Ok(Self::Http2Stream),
+            _ => {
+                ::core::result::Result::Err(
+                    ::bok::ParseEnumError::for_input(
+                        ::core::stringify!(OutputFormat),
+                        input,
+                        Self::NAMES,
+                        ::bok::CaseSensitivity::Sensitive,
+                    ),
+                )
+            }
+        }
+    }
+}

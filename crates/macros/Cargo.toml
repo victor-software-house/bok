@@ -19,11 +19,11 @@ rustdoc-args = ["--cap-lints", "warn"]
 proc-macro = true
 
 [features]
-default = ["with"]
+default = ["with", "enum-str"]
 builder = []
 with = ["dep:proc-macro2", "dep:quote", "dep:syn"]
 getters = []
-enum-str = []
+enum-str = ["dep:proc-macro2", "dep:quote", "dep:syn"]
 
 [dependencies]
 proc-macro2 = { workspace = true, optional = true }

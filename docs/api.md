@@ -1,0 +1,204 @@
+# bok API Reference
+
+This document tracks every derive, attribute, default, and override in `bok`.
+
+## Features
+
+All Cargo features are additive.
+`bok` compiles with `--no-default-features` in `#![no_std]` mode with zero dependencies.
+
+| Feature | Default | Purpose |
+|:--|:--|:--|
+| `builder` | Yes | Typestate builders, `.to_builder()`, and `#[bok::builder]` |
+| `with` | Yes | Consuming `with_*` updates and nested transforms |
+| `getters` | Yes | Readers without a `get_` prefix |
+| `enum-str` | Yes | `const fn as_str`, `Display`, `FromStr`, and `ParseEnumError` |
+| `alloc` | Via `std` | Heap helpers in `#![no_std]` builds |
+| `std` | Yes | Standard library support |
+
+## `#[derive(With)]`
+
+Generates consuming `self -> Self` update methods on named-field structs.
+
+### Example
+
+```rust
+use std::collections::BTreeMap;
+use std::time::Duration;
+use bok::With;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+pub struct HttpConfig {
+    /// Time to wait for a reply.
+    pub timeout: Duration,
+    pub allow_private_hosts: bool,
+    pub user_agent: Option<String>,
+    #[bok(exact)]
+    pub host: String,
+    #[bok(iter_into)]
+    pub headers: BTreeMap<String, String>,
+    #[bok(skip)]
+    pub internal_id: usize,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+pub struct AppConfig {
+    #[bok(nested)]
+    pub http: HttpConfig,
+    #[bok(with = |secs: u64| Duration::from_secs(secs))]
+    pub shutdown_grace: Duration,
+}
+
+let cfg = AppConfig::default()
+    .with_http(|http| {
+        http.with_timeout(Duration::from_secs(10))
+            .with_allow_private_hosts()
+            .with_user_agent("bok/0.1")
+            .with_host(String::from("example.com"))
+            .with_headers([("accept", "application/json")])
+    })
+    .with_shutdown_grace(30);
+```
+
+### Smart defaults
+
+- `String` and `PathBuf` (including inside `Option<T>`) accept `impl Into<T>`.
+- `bool` fields emit zero-arg toggles (`with_<flag>()` and `without_<flag>()`).
+- `Option<T>` fields emit `with_<field>(T)`, `without_<field>()`, and `maybe_<field>(Option<T>)`.
+- All other fields take their exact type.
+- Every generated method carries `#[must_use]` and synthesized `///` rustdocs.
+
+### Struct options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `into` | Accept `impl Into<T>` on all non-special fields |
+| `exact` | Require exact types on all fields (disables `String`/`PathBuf` `Into` default) |
+| `flag` | Emit zero-arg toggles for `bool` fields (default) |
+| `bool_param` | Emit `with_<flag>(bool)` instead of zero-arg toggles |
+| `prefix = "set_"` | Use a custom method prefix instead of `with_` |
+| `no_prefix` | Emit bare field names with no prefix |
+| `vis = pub(crate)` | Override generated method visibility (defaults to struct visibility) |
+
+### Field options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `skip` | Omit all update methods for this field |
+| `into` / `exact` | Override `impl Into<T>` vs exact type for this field |
+| `flag` / `bool_param` | Choose zero-arg toggles or a `bool` parameter for this field |
+| `nested` | Emit `FnOnce(T) -> T` update (for `Option<T>`, initializes via `Default` and adds `without_<field>()`) |
+| `iter` | Accept `impl IntoIterator<Item = Elem>` (or `(K, V)` for maps) |
+| `iter_into` | Accept `IntoIterator` with `impl Into<Elem>` items (or `(Into<K>, Into<V>)`) |
+| `with = \|a: T\| ...` | Run a custom typed closure while preserving closure semantics |
+| `rename = "stem"` | Change the generated method stem |
+| `vis = pub(crate)` | Override visibility for this field's methods |
+
+## `#[derive(EnumStr)]`
+
+Generates string codecs for unit-only enums in `#![no_std]` code with zero allocation.
+
+### Example
+
+```rust
+use core::str::FromStr;
+use bok::EnumStr;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+pub enum OutputFormat {
+    Json,
+    #[bok(alias = "yml")]
+    Yaml,
+    #[bok(rename = "ndjson")]
+    JsonLines,
+    Http2Stream,
+}
+
+assert_eq!(OutputFormat::Http2Stream.as_str(), "http2-stream");
+assert_eq!(OutputFormat::from_str("yml"), Ok(OutputFormat::Yaml));
+assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
+```
+
+### Generated items
+
+- `pub const VARIANTS: &'static [Self]` in declaration order.
+- `pub const NAMES: &'static [&'static str]` of canonical names.
+- `pub const fn as_str(&self) -> &'static str`.
+- `AsRef<str>`, `Display` (unless `no_display`), and `FromStr<Err = bok::ParseEnumError>` (unless `no_from_str`).
+- Compile-time rejection of duplicate canonical names and conflicting aliases.
+
+### Enum options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `rename_all = "..."` | Case style: `kebab-case` (default), `snake_case`, `SCREAMING_SNAKE_CASE`, `SCREAMING-KEBAB-CASE`, `camelCase`, `PascalCase`, `lowercase`, `UPPERCASE` |
+| `case_insensitive` | Match ASCII case-insensitively in `FromStr` |
+| `no_display` | Skip generating `Display` |
+| `no_from_str` | Skip generating `FromStr` |
+| `vis = pub(crate)` | Override visibility of `VARIANTS`, `NAMES`, and `as_str` |
+| `crate = path` | Override the `::bok` path used for `ParseEnumError` |
+
+### Variant options (`#[bok(...)]`)
+
+| Option | Effect |
+|:--|:--|
+| `rename = "wire"` | Set an exact canonical string name |
+| `alias = "alt"` | Accept an extra string in `FromStr` (repeatable) |
+
+### Structured errors and i18n (`ParseEnumError`)
+
+`ParseEnumError` stores structured data instead of pre-built English text:
+
+- `reason()` and `code()`: `ParseEnumReason::EmptyInput` (`"bok.enum_str.empty_input"`) or `ParseEnumReason::UnknownVariant` (`"bok.enum_str.unknown_variant"`) for Fluent, `rust-i18n`, or API catalogs.
+- `enum_name()`: Rust enum name.
+- `input()` and `input_truncated()`: bounded 48-byte inline preview (zero allocation, `Copy`, `#![no_std]`).
+- `expected()`: static slice of canonical names.
+- `case_sensitivity()`: `CaseSensitivity::Sensitive` or `CaseSensitivity::Insensitive`.
+- `suggestion()`: closest canonical variant name for short typos, computed with zero heap allocation.
+- `sanitized_input()`: quotes the preview and escapes control characters for safe terminal and log output.
+- `display_with(&formatter)`: deferred rendering with any `ParseEnumFormatter` (`DefaultEnumFormatter`, `UserEnumFormatter`, or a custom locale formatter).
+
+```rust
+use core::fmt;
+use core::str::FromStr;
+use bok::{EnumStr, ParseEnumError, ParseEnumFormatter, UserEnumFormatter};
+
+struct CatalogFormatter<'a> {
+    unknown_label: &'a str,
+    hint_prefix: &'a str,
+}
+
+impl ParseEnumFormatter for CatalogFormatter<'_> {
+    fn fmt_error(&self, err: &ParseEnumError, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.unknown_label)?;
+        if let Some(input) = err.sanitized_input() {
+            write!(f, " {input}")?;
+        }
+        if let Some(hint) = err.suggestion() {
+            write!(f, "; {} `{hint}`?", self.hint_prefix)?;
+        }
+        Ok(())
+    }
+}
+
+let err = OutputFormat::from_str("jsno").unwrap_err();
+
+// Default developer message includes type, input, typo hint, and allowed list.
+let _dev = err.to_string();
+
+// End-user message omits the Rust enum type name.
+let _user = err.display_with(&UserEnumFormatter).to_string();
+
+// Custom catalog / i18n message:
+let catalog = CatalogFormatter {
+    unknown_label: "unrecognized option",
+    hint_prefix: "try",
+};
+let _custom = err.display_with(&catalog).to_string();
+```
+
+## Planned in This Stack
+
+- `#[derive(Getters)]` (`getters` feature)
+- `#[derive(Builder)]` + `.to_builder()` (`builder` feature)
+- `#[bok::builder]` for functions and methods (`builder` feature)
