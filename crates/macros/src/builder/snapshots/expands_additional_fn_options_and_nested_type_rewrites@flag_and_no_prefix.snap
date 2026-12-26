@@ -66,16 +66,21 @@ impl<'__bok_0, '__bok_1, __BokState: f_builder::State> ::core::fmt::Debug
 for FBuilder<'__bok_0, '__bok_1, __BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(FBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(a),
-                &::bok::state::SlotDebug::<__BokState::A, bool>::new(&self.a),
+                |f| {
+                    <__BokState::A as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.a, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(b),
-                &::bok::state::SlotDebug::<
-                    __BokState::B,
-                    Option<(&'__bok_0 str, [&'__bok_1 str; 2])>,
-                >::new(&self.b),
+                |f| {
+                    <__BokState::B as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<(&'__bok_0 str, [&'__bok_1 str; 2])>,
+                    >(&self.b, f)
+                },
             )
             .finish()
     }

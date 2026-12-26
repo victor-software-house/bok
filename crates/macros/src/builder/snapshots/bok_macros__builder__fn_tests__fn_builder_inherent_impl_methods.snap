@@ -151,16 +151,21 @@ where
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ClientNewBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(base_url),
-                &::bok::state::SlotDebug::<
-                    __BokState::BaseUrl,
-                    String,
-                >::new(&self.base_url),
+                |f| {
+                    <__BokState::BaseUrl as ::bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.base_url, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(item),
-                &::bok::state::SlotDebug::<__BokState::Item, T>::new(&self.item),
+                |f| {
+                    <__BokState::Item as ::bok::state::FieldSlot>::fmt_slot::<
+                        T,
+                    >(&self.item, f)
+                },
             )
             .finish()
     }
@@ -303,13 +308,21 @@ where
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ClientRequestBuilder))
             .field("self", &"<receiver>")
-            .field(
+            .field_with(
                 ::core::stringify!(path),
-                &::bok::state::SlotDebug::<__BokState::Path, &'a str>::new(&self.path),
+                |f| {
+                    <__BokState::Path as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'a str,
+                    >(&self.path, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(follow),
-                &::bok::state::SlotDebug::<__BokState::Follow, bool>::new(&self.follow),
+                |f| {
+                    <__BokState::Follow as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.follow, f)
+                },
             )
             .finish()
     }
@@ -476,12 +489,13 @@ where
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ClientSetLabelBuilder))
             .field("self", &"<receiver>")
-            .field(
+            .field_with(
                 ::core::stringify!(label),
-                &::bok::state::SlotDebug::<
-                    __BokState::Label,
-                    &'__bok_0 str,
-                >::new(&self.label),
+                |f| {
+                    <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'__bok_0 str,
+                    >(&self.label, f)
+                },
             )
             .finish()
     }

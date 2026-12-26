@@ -159,24 +159,6 @@ impl<M> AssignedSlot for PreSet<M> {
     }
 }
 
-/// `Debug` adapter used by generated builders to format any field slot without
-/// adding `T: Debug` bounds.
-pub struct SlotDebug<'a, S: FieldSlot, T>(&'a S::Storage<T>);
-
-impl<'a, S: FieldSlot, T> SlotDebug<'a, S, T> {
-    /// Wraps a reference to a builder slot for `fmt::DebugStruct::field`.
-    #[must_use]
-    pub const fn new(storage: &'a S::Storage<T>) -> Self {
-        Self(storage)
-    }
-}
-
-impl<S: FieldSlot, T> fmt::Debug for SlotDebug<'_, S, T> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        S::fmt_slot::<T>(self.0, f)
-    }
-}
-
 mod private {
     pub trait Sealed {}
 

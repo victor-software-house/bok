@@ -222,49 +222,69 @@ impl<__BokState: client_config_builder::State> ::core::fmt::Debug
 for ClientConfigBuilder<__BokState> {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(ClientConfigBuilder))
-            .field(
+            .field_with(
                 ::core::stringify!(host),
-                &::bok::state::SlotDebug::<__BokState::Host, String>::new(&self.host),
+                |f| {
+                    <__BokState::Host as ::bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.host, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(port),
-                &::bok::state::SlotDebug::<__BokState::Port, u16>::new(&self.port),
+                |f| {
+                    <__BokState::Port as ::bok::state::FieldSlot>::fmt_slot::<
+                        u16,
+                    >(&self.port, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(allow_private_hosts),
-                &::bok::state::SlotDebug::<
-                    __BokState::AllowPrivateHosts,
-                    bool,
-                >::new(&self.allow_private_hosts),
+                |f| {
+                    <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::fmt_slot::<
+                        bool,
+                    >(&self.allow_private_hosts, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(user_agent),
-                &::bok::state::SlotDebug::<
-                    __BokState::UserAgent,
-                    Option<String>,
-                >::new(&self.user_agent),
+                |f| {
+                    <__BokState::UserAgent as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<String>,
+                    >(&self.user_agent, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(retries),
-                &::bok::state::SlotDebug::<__BokState::Retries, u8>::new(&self.retries),
+                |f| {
+                    <__BokState::Retries as ::bok::state::FieldSlot>::fmt_slot::<
+                        u8,
+                    >(&self.retries, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(tls),
-                &::bok::state::SlotDebug::<__BokState::Tls, TlsConfig>::new(&self.tls),
+                |f| {
+                    <__BokState::Tls as ::bok::state::FieldSlot>::fmt_slot::<
+                        TlsConfig,
+                    >(&self.tls, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(headers),
-                &::bok::state::SlotDebug::<
-                    __BokState::Headers,
-                    BTreeMap<String, String>,
-                >::new(&self.headers),
+                |f| {
+                    <__BokState::Headers as ::bok::state::FieldSlot>::fmt_slot::<
+                        BTreeMap<String, String>,
+                    >(&self.headers, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(internal_id),
-                &::bok::state::SlotDebug::<
-                    __BokState::InternalId,
-                    usize,
-                >::new(&self.internal_id),
+                |f| {
+                    <__BokState::InternalId as ::bok::state::FieldSlot>::fmt_slot::<
+                        usize,
+                    >(&self.internal_id, f)
+                },
             )
             .finish()
     }

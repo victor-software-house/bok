@@ -271,10 +271,9 @@ fn emit_debug_impl(spec: &BuilderSpec) -> TokenStream {
         let slot = &field.slot_ident;
         let ty = &field.ty;
         quote! {
-            .field(
-                ::core::stringify!(#ident),
-                &#crate_path::state::SlotDebug::<#st::#slot, #ty>::new(&self.#ident),
-            )
+            .field_with(::core::stringify!(#ident), |f| {
+                <#st::#slot as #crate_path::state::FieldSlot>::fmt_slot::<#ty>(&self.#ident, f)
+            })
         }
     });
 

@@ -57,8 +57,7 @@ impl CaseRule {
 
     fn format(self, ident: &Ident) -> String {
         let text = ident.to_string();
-        let stem = text.strip_prefix("r#").unwrap_or(&text);
-        let words = split_words(stem);
+        let words = split_words(text.trim_prefix("r#"));
         match self {
             Self::Kebab => words.join("-"),
             Self::Snake => words.join("_"),

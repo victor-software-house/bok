@@ -118,27 +118,37 @@ where
 {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.debug_struct(::core::stringify!(FetchOp))
-            .field(
+            .field_with(
                 ::core::stringify!(label),
-                &my_bok::state::SlotDebug::<__BokState::Label, &'a str>::new(&self.label),
+                |f| {
+                    <__BokState::Label as my_bok::state::FieldSlot>::fmt_slot::<
+                        &'a str,
+                    >(&self.label, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(headers),
-                &my_bok::state::SlotDebug::<
-                    __BokState::Headers,
-                    BTreeMap<String, String>,
-                >::new(&self.headers),
+                |f| {
+                    <__BokState::Headers as my_bok::state::FieldSlot>::fmt_slot::<
+                        BTreeMap<String, String>,
+                    >(&self.headers, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(range),
-                &my_bok::state::SlotDebug::<
-                    __BokState::Range,
-                    (u16, u16),
-                >::new(&self.range),
+                |f| {
+                    <__BokState::Range as my_bok::state::FieldSlot>::fmt_slot::<
+                        (u16, u16),
+                    >(&self.range, f)
+                },
             )
-            .field(
+            .field_with(
                 ::core::stringify!(fixed),
-                &my_bok::state::SlotDebug::<__BokState::Fixed, [T; N]>::new(&self.fixed),
+                |f| {
+                    <__BokState::Fixed as my_bok::state::FieldSlot>::fmt_slot::<
+                        [T; N],
+                    >(&self.fixed, f)
+                },
             )
             .finish()
     }
