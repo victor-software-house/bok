@@ -24,7 +24,7 @@ jobs:
       attestations: write # required by the reusable release workflow
     uses: victor-software-house/verctl/.github/workflows/release.yml@bba92dcda2ef644c5e319dbd059b47c6ca8539fd # main, 2026-12-24
     with:
-      mise-version: 2026.12.15
+      mise-version: 2026.12.18
       mise-env: ci,release
       crates-io-trusted-publishing: true
     # Open the Version PR with the App token so CI starts on it.

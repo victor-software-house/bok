@@ -32,6 +32,8 @@ highlight = "all"
 deny = [
     { crate = "openssl", reason = "TLS is rustls" },
     { crate = "native-tls", reason = "TLS is rustls" },
+    { crate = "toml_edit", wrappers = ["bok-macros"], reason = "TOML parsing stays compile-time only inside bok-macros" },
+    { crate = "saphyr", wrappers = ["bok-macros"], reason = "YAML parsing stays compile-time only inside bok-macros" },
 ]
 
 # Declarations repeated outside [workspace.dependencies], and unused entries.
