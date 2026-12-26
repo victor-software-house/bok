@@ -1,5 +1,40 @@
 # Changelog
 
+## bok [0.0.1](https://github.com/victor-software-house/bok/compare/v0.0.1-rc.3...v0.0.1) - 2026-12-26
+
+- Add `#[derive(bok::With)]` and shared `#[bok(...)]` options for fluent struct updates ([`e0d9328`](https://github.com/victor-software-house/bok/commit/e0d9328b38023473253835d7254aae2bca35b441)).
+
+  It supports smart `Into` defaults for `String` and `PathBuf`, zero-arg flag toggles, nested `FnOnce` updates, `IntoIterator` setters, and custom `with = |...| ...` closures.
+- Add `#[derive(bok::Getters)]` behind the `getters` feature.
+  Add scoped `#[bok(with(...))]` and `#[bok(getters(...))]` attribute blocks for multi-derive structs ([`b893722`](https://github.com/victor-software-house/bok/commit/b8937224d171dd1def252977a25cd49f733bf13e)).
+
+  Getters return `&str`, `&Path`, `&[T]`, `Option<&str>`, and `Copy` primitives by value with no `get_` prefix.
+  Override with `copy`, `ref`, `deref`, `mut`, `no_mut`, `exact`, and `prefix`.
+- Add `#[bok::builder]` for free functions and `impl` methods under `builder` ([`45bd01f`](https://github.com/victor-software-house/bok/commit/45bd01f189461bb2e6a02fb95fe2d10f284c9f15)).
+
+  It supports sync and `async` functions, elided lifetimes, and generic `impl` blocks.
+  It also supports `&self`, `&mut self`, `self`, and static methods with `#[bok(...)]` options.
+- Add `#[derive(bok::EnumStr)]` and zero-alloc `ParseEnumError` behind the `enum-str` feature ([`72594af`](https://github.com/victor-software-house/bok/commit/72594afa1f173c6bb743c7d1d45e2146971258e6)).
+
+  It emits `VARIANTS`, `NAMES`, `const fn as_str`, `AsRef<str>`, `Display`, and `FromStr` with `rename_all`, `alias`, `case_insensitive`, and compile-time duplicate checks.
+- Add `#[derive(bok::Defaults)]` behind opt-in `defaults-toml`, `defaults-yaml`, and `defaults` features.
+  Move `bok-macros` type lists into `crates/macros/src/assets/defaults.toml` ([`46be18e`](https://github.com/victor-software-house/bok/commit/46be18eccad1a97569071a8a4656f3a2766e30a2)).
+
+  `Defaults` reads TOML or YAML at build time via `toml_edit` or `saphyr`.
+  It tracks file edits with `include_bytes!`, hints on key typos, and emits pure Rust `Default` or `const` values with no parser at run time.
+- Add `#[derive(bok::Builder)]` and `.to_builder()` behind the `builder` feature.
+  Move all macro lists, naming defaults, formats, and units into `crates/macros/src/assets/defaults.toml` ([`9eda4d8`](https://github.com/victor-software-house/bok/commit/9eda4d8d7519b80efb3f68aafb06f10245ed957e)).
+
+  `Builder` uses safe slot storage in `bok::state` (`Unset`, `PreSet`, `Set`) with no `Option::unwrap` or `unsafe`.
+  It emits `Debug`, `#[must_use]`, and shared `#[bok(...)]` setters, and fixes `&mut T` getters, `f32` underflow checks, and runtime `Defaults` constructors.
+- Export `EnumStr` error and format types at the crate root and hide the `enum_str` module ([`0c39ddb`](https://github.com/victor-software-house/bok/commit/0c39ddbdfa51451d60583b6fa3c4d0a94a90c63f)).
+- Move builder state bounds to methods so rustc reports `E0277` with field names.
+  Prefix private builder fields and add `trybuild` compile-fail tests ([`044147e`](https://github.com/victor-software-house/bok/commit/044147e5fb8c1782eff748cf2500d1b252c8543b)).
+- Add `#[bok(field)]` and `#[bok(field = expr)]` for private builder-local fields in `#[derive(Builder)]` ([`c02fd62`](https://github.com/victor-software-house/bok/commit/c02fd62efce57e33f05e8a518ae46251125789fc)).
+- Add `#[bok(copy)]` on `#[derive(EnumStr)]` for by-value `as_str(self)`.
+  Make generated `*_mut` getters `const fn` ([`81792ca`](https://github.com/victor-software-house/bok/commit/81792cae2403ddfdd366fd18f1d6fe0c56a1fa7b)).
+- Graduate `bok` to its first `0.0.1` release ([`04a0c1f`](https://github.com/victor-software-house/bok/commit/04a0c1f1041432c63e77fb357ad10b7b4eedd14a)).
+
 ## bok [0.0.1-rc.3](https://github.com/victor-software-house/bok/compare/v0.0.1-rc.2...v0.0.1-rc.3) - 2026-12-26
 
 - Move builder state bounds to methods so rustc reports `E0277` with field names.
