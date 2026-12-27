@@ -8,8 +8,8 @@ mod defaults;
 mod enum_str;
 #[cfg(feature = "builder")]
 mod fn_builder;
-#[cfg(feature = "getters")]
-mod getters;
+#[cfg(feature = "getter")]
+mod getter;
 #[cfg(feature = "partial")]
 mod partial;
 mod robustness;

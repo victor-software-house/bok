@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`skip` cannot be combined with `only(...)`

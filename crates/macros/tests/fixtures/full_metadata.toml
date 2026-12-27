@@ -22,7 +22,7 @@ getter = true
 to_builder = false
 default = true
 
-[package.metadata.bok.getters]
+[package.metadata.bok.getter]
 no_prefix = true
 suffix = "_val"
 return = "deref"

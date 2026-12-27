@@ -17,31 +17,34 @@ use proc_macro2::Span;
 use syn::ExprClosure;
 use syn::{Attribute, Result, Visibility};
 
-use super::DeriveTarget;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::complex::conv_from_map_closure;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getter"))]
 use super::generated::atoms::AffixAtom;
+#[cfg(feature = "with")]
+use super::generated::atoms::ConstAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::generated::atoms::{BoolAtom, FieldConvAtom, InputConvAtom};
 #[cfg(feature = "builder")]
 use super::generated::atoms::{FieldGetterAtom, OverwriteAtom, SetterAffixAtom};
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use super::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
 #[cfg(feature = "builder")]
 use super::generated::field_grammar::BuilderFieldAttr;
 use super::generated::field_grammar::FieldAttr;
-#[cfg(feature = "getters")]
-use super::generated::field_grammar::GettersFieldAttr;
+#[cfg(feature = "getter")]
+use super::generated::field_grammar::GetterFieldAttr;
 #[cfg(feature = "with")]
 use super::generated::field_grammar::WithFieldAttr;
 #[cfg(feature = "builder")]
 use super::matches_builder;
-#[cfg(feature = "getters")]
-use super::matches_getters;
+#[cfg(feature = "getter")]
+use super::matches_getter;
 #[cfg(feature = "with")]
 use super::matches_with;
 use super::parse::{AttrSlot, parse_bok_attrs};
+#[cfg(feature = "with")]
+use super::policies::ConstMode;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
@@ -53,8 +56,9 @@ use super::policies::PrefixPolicy;
 use super::policies::{BoolPolicy, EachSpec, FieldConv, IntoPolicy};
 #[cfg(feature = "builder")]
 use super::policies::{BuilderGetterToggle, OverwritePolicy};
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use super::policies::{GetterReturn, MutPolicy};
+use super::{DeriveTarget, FieldMarkState};
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::error::MacroError;
 
@@ -74,21 +78,24 @@ pub(crate) enum FieldMode {
 #[derive(Clone, Default)]
 pub(crate) struct FieldOptions {
     pub(crate) skip: AttrSlot<()>,
+    pub(crate) mark: FieldMarkState,
     #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) into: AttrSlot<IntoPolicy>,
     #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) bool_policy: AttrSlot<BoolPolicy>,
+    #[cfg(feature = "with")]
+    pub(crate) const_mode: AttrSlot<ConstMode>,
     #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) mode: AttrSlot<FieldMode>,
     #[cfg(feature = "with")]
     pub(crate) no_nested: AttrSlot<()>,
     #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) accumulators: Vec<EachSpec>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) getter_return: AttrSlot<GetterReturn>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) mut_policy: AttrSlot<MutPolicy>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) suffix: AttrSlot<PrefixPolicy>,
     pub(crate) prefix: AttrSlot<PrefixPolicy>,
     #[cfg(feature = "builder")]
@@ -111,6 +118,14 @@ pub(crate) struct FieldOptions {
 const MODE_GROUP: &str = "nested/iter/try_into/from_str/clone/map";
 
 impl FieldOptions {
+    /// Returns the combined mark and skip state for [`super::FieldSelection`].
+    pub(crate) fn mark_state(&self) -> FieldMarkState {
+        FieldMarkState {
+            skip_span: self.skip.span(),
+            ..self.mark
+        }
+    }
+
     /// Parses `#[bok(...)]` on a struct field.
     pub(crate) fn parse(attrs: &[Attribute], target: DeriveTarget) -> Result<Self> {
         let mut options = Self::default();
@@ -177,11 +192,11 @@ impl FieldOptions {
             .try_for_each(|c| self.apply_with_attr(c))
     }
 
-    #[cfg(feature = "getters")]
-    fn apply_getters_scope(&mut self, clauses: Vec<GettersFieldAttr>) -> Result<()> {
+    #[cfg(feature = "getter")]
+    fn apply_getter_scope(&mut self, clauses: Vec<GetterFieldAttr>) -> Result<()> {
         clauses
             .into_iter()
-            .try_for_each(|c| self.apply_getters_attr(c))
+            .try_for_each(|c| self.apply_getter_attr(c))
     }
 
     #[cfg(feature = "builder")]
@@ -193,9 +208,6 @@ impl FieldOptions {
 
     fn apply_field_attr(&mut self, attr: FieldAttr, target: DeriveTarget) -> Result<()> {
         match attr {
-            FieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
-            FieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
-            FieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
             #[cfg(any(feature = "with", feature = "builder"))]
             FieldAttr::Nested(span) => self.mode.set(FieldMode::Nested, span, MODE_GROUP),
             #[cfg(all(
@@ -229,9 +241,9 @@ impl FieldOptions {
                 self.accumulators.push(spec);
                 Ok(())
             }
-            #[cfg(feature = "getters")]
+            #[cfg(feature = "getter")]
             FieldAttr::View(GetterViewAtom(m, s)) => self.getter_return.set(m, s, "copy/ref/deref"),
-            #[cfg(feature = "getters")]
+            #[cfg(feature = "getter")]
             FieldAttr::Mut(MutAtom(p, s)) => self.mut_policy.set(p, s, "mut/no_mut"),
             #[cfg(feature = "builder")]
             FieldAttr::Overwrite(OverwriteAtom(p, s)) => {
@@ -251,29 +263,36 @@ impl FieldOptions {
             FieldAttr::StartFn(span) => self.start_fn.set_flag(span, "start_fn"),
             #[cfg(feature = "builder")]
             FieldAttr::Required(span) => self.required.set_flag(span, "required"),
-            #[cfg(feature = "builder")]
-            FieldAttr::Getter(FieldGetterAtom(t, s)) => {
-                self.builder_getter.set(t, s, "getter/no_getter")
+            #[cfg(feature = "with")]
+            FieldAttr::WithScope(xs, span) if matches_with(target) => {
+                self.mark.record_scope(&xs, span);
+                self.apply_with_scope(xs)
             }
-            #[cfg(feature = "with")]
-            FieldAttr::WithScope(xs) if matches_with(target) => self.apply_with_scope(xs),
-            #[cfg(feature = "getters")]
-            FieldAttr::GettersScope(xs) if matches_getters(target) => self.apply_getters_scope(xs),
+            #[cfg(feature = "getter")]
+            FieldAttr::GetterScope(xs, span) if matches_getter(target) => {
+                self.mark.record_scope(&xs, span);
+                self.apply_getter_scope(xs)
+            }
             #[cfg(feature = "builder")]
-            FieldAttr::BuilderScope(xs) if matches_builder(target) => self.apply_builder_scope(xs),
+            FieldAttr::BuilderScope(xs, span) if matches_builder(target) => {
+                self.mark.record_scope(&xs, span);
+                self.apply_builder_scope(xs)
+            }
             #[cfg(feature = "builder")]
-            FieldAttr::DirectField(_, _) | FieldAttr::BuilderScope(_) => Ok(()),
+            FieldAttr::DirectField(_, _) | FieldAttr::BuilderScope(_, _) => Ok(()),
             #[cfg(feature = "with")]
-            FieldAttr::WithScope(_) => Ok(()),
-            #[cfg(feature = "getters")]
-            FieldAttr::GettersScope(_) => Ok(()),
+            FieldAttr::WithScope(_, _) => Ok(()),
+            #[cfg(feature = "getter")]
+            FieldAttr::GetterScope(_, _) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_) => Ok(()),
+            FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_, _) => {
+                Ok(())
+            }
             #[cfg(feature = "partial")]
-            FieldAttr::PartialScope(_) => Ok(()),
+            FieldAttr::PartialScope(_, _) => Ok(()),
             #[cfg(not(all(
                 feature = "with",
-                feature = "getters",
+                feature = "getter",
                 feature = "builder",
                 feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
@@ -292,6 +311,9 @@ impl FieldOptions {
             WithFieldAttr::Bool(BoolAtom(policy, span)) => {
                 self.bool_policy.set(policy, span, "flag/bool_param")
             }
+            WithFieldAttr::Const(ConstAtom(mode, span)) => {
+                self.const_mode.set(mode, span, "const/no_const")
+            }
             WithFieldAttr::Nested(span) => self.mode.set(FieldMode::Nested, span, MODE_GROUP),
             WithFieldAttr::NoNested(span) => self.no_nested.set_flag(span, "no_nested"),
             WithFieldAttr::Iter(span) => self.mode.set(FieldMode::Iter, span, MODE_GROUP),
@@ -308,24 +330,24 @@ impl FieldOptions {
         }
     }
 
-    #[cfg(feature = "getters")]
-    fn apply_getters_attr(&mut self, clause: GettersFieldAttr) -> Result<()> {
+    #[cfg(feature = "getter")]
+    fn apply_getter_attr(&mut self, clause: GetterFieldAttr) -> Result<()> {
         match clause {
-            GettersFieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
-            GettersFieldAttr::View(GetterViewAtom(mode, span)) => {
+            GetterFieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
+            GetterFieldAttr::View(GetterViewAtom(mode, span)) => {
                 self.getter_return.set(mode, span, "copy/ref/deref")
             }
-            GettersFieldAttr::Mut(MutAtom(policy, span)) => {
+            GetterFieldAttr::Mut(MutAtom(policy, span)) => {
                 self.mut_policy.set(policy, span, "mut/no_mut")
             }
-            GettersFieldAttr::Affix(AffixAtom(policy, span)) => {
+            GetterFieldAttr::Affix(AffixAtom(policy, span)) => {
                 self.prefix.set(policy, span, "prefix/no_prefix")
             }
-            GettersFieldAttr::Suffix(SuffixAtom(policy, span)) => {
+            GetterFieldAttr::Suffix(SuffixAtom(policy, span)) => {
                 self.suffix.set(policy, span, "suffix/no_suffix")
             }
-            GettersFieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
-            GettersFieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
+            GetterFieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
+            GetterFieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
         }
     }
 

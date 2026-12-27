@@ -9,7 +9,7 @@ use insta::assert_snapshot;
     derive(Clone, Debug, PartialEq, Eq),
     on(String, into),
     on(Vec<_>, iter, into),
-    getter
+    builder(getter)
 )]
 struct Request {
     #[bok(start_fn)]
@@ -20,9 +20,9 @@ struct Request {
     trace_id: Option<String>,
     #[bok(required)]
     confirm: bool,
-    #[bok(getter = "read_timeout")]
+    #[bok(builder(getter = "read_timeout"))]
     timeout_ms: u32,
-    #[bok(no_getter)]
+    #[bok(builder(no_getter))]
     secret: String,
     #[bok(each = "add_tag")]
     tags: Vec<String>,
@@ -71,7 +71,7 @@ fn supports_start_fn_required_on_rules_getters_derives_and_accumulators() {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Builder)]
-#[bok(const, getter)]
+#[bok(const, builder(getter))]
 struct ConstEndpoint {
     #[bok(start_fn)]
     host: &'static str,
@@ -229,19 +229,19 @@ fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
     assert_snapshot!(opt_err.to_string(), @"invalid digit found in string");
 }
 
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 #[test]
-fn supports_distinct_scoped_prefixes_across_getters_and_builder() {
-    use bok::Getters;
+fn supports_distinct_scoped_prefixes_across_getter_and_builder() {
+    use bok::Getter;
 
-    #[derive(Clone, Debug, PartialEq, Eq, Getters, Builder)]
+    #[derive(Clone, Debug, PartialEq, Eq, Getter, Builder)]
     #[bok(
-        getters(prefix = "get_"),
+        getter(prefix = "get_"),
         builder(setter_prefix = "set_", getter_prefix = "read_", getter)
     )]
     struct DualPrefixed {
         port: u16,
-        #[bok(builder(setter_prefix = "put_"), getter(no_prefix))]
+        #[bok(builder(setter_prefix = "put_", getter(no_prefix)))]
         bare_tag: u8,
     }
 

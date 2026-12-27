@@ -1,6 +1,0 @@
----
-source: crates/macros/src/getters/tests.rs
-expression: err
----
-`prefix` must be scoped to its owning derive
-help: use `#[bok(with(prefix = "..."))]`, `#[bok(getters(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]` / `#[bok(builder(getter_prefix = "..."))]`

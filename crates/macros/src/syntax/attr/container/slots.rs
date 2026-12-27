@@ -6,9 +6,8 @@ use proc_macro2::Span;
 use syn::{Ident, Path as RustPath};
 use syn::{Result, Visibility};
 
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getter"))]
 use super::super::generated::atoms::AffixAtom;
-use super::super::generated::atoms::CommonAtom;
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -31,7 +30,8 @@ use super::super::generated::atoms::{BoolAtom, InputConvAtom};
 use super::super::generated::atoms::{
     BuilderAffixAtom, BuilderGetterAtom, BuilderNaming, OverwriteAtom, ToBuilderAtom,
 };
-#[cfg(feature = "getters")]
+use super::super::generated::atoms::{CommonAtom, FieldSelectionAtom};
+#[cfg(feature = "getter")]
 use super::super::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
 use super::super::parse::AttrSlot;
 #[cfg(feature = "with")]
@@ -44,8 +44,9 @@ use super::super::policies::{
     BuilderDerives, BuilderGetterDefault, DefaultImplMode, IntoFutureMode, OverwritePolicy,
     ToBuilderMode,
 };
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use super::super::policies::{GetterReturn, MutPolicy};
+use super::super::selection::FieldSelection;
 use super::StructOptions;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::type_pattern::OnRule;
@@ -53,6 +54,7 @@ use crate::type_pattern::OnRule;
 #[derive(Default)]
 pub(super) struct ContainerSlots {
     vis: AttrSlot<Visibility>,
+    selection: AttrSlot<FieldSelection>,
     #[cfg(feature = "builder")]
     crate_path: AttrSlot<RustPath>,
     #[cfg(any(feature = "with", feature = "builder"))]
@@ -67,11 +69,11 @@ pub(super) struct ContainerSlots {
     on_rules: Vec<OnRule>,
     #[cfg(feature = "with")]
     nested: AttrSlot<NestedDefault>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     getter_return: AttrSlot<GetterReturn>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     mut_policy: AttrSlot<MutPolicy>,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     suffix: AttrSlot<PrefixPolicy>,
     prefix: AttrSlot<PrefixPolicy>,
     #[cfg(feature = "builder")]
@@ -97,6 +99,13 @@ pub(super) struct ContainerSlots {
 }
 
 impl ContainerSlots {
+    pub(super) fn apply_selection(
+        &mut self,
+        FieldSelectionAtom(selection, span): FieldSelectionAtom,
+    ) -> Result<()> {
+        self.selection.set(selection, span, "only/except")
+    }
+
     pub(super) fn apply_common(&mut self, atom: CommonAtom) -> Result<()> {
         match atom {
             CommonAtom::Vis(vis, span) => self.vis.set(vis, span, "vis"),
@@ -157,12 +166,12 @@ impl ContainerSlots {
         }
     }
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(super) fn apply_view(&mut self, GetterViewAtom(mode, span): GetterViewAtom) -> Result<()> {
         self.getter_return.set(mode, span, "copy/ref/deref")
     }
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(super) fn apply_mut(&mut self, MutAtom(policy, span): MutAtom) -> Result<()> {
         self.mut_policy.set(policy, span, "mut/no_mut")
     }
@@ -172,12 +181,12 @@ impl ContainerSlots {
         self.nested.set(policy, span, "nested/no_nested")
     }
 
-    #[cfg(any(feature = "with", feature = "getters"))]
+    #[cfg(any(feature = "with", feature = "getter"))]
     pub(super) fn apply_affix(&mut self, AffixAtom(policy, span): AffixAtom) -> Result<()> {
         self.prefix.set(policy, span, "prefix/no_prefix")
     }
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(super) fn apply_suffix(&mut self, SuffixAtom(policy, span): SuffixAtom) -> Result<()> {
         self.suffix.set(policy, span, "suffix/no_suffix")
     }
@@ -263,6 +272,9 @@ impl ContainerSlots {
         if let Some(vis) = self.vis.get() {
             options.vis = Some(vis.clone());
         }
+        if let Some(selection) = self.selection.get() {
+            options.selection = selection.clone();
+        }
         if let Some(prefix) = self.prefix.get() {
             options.prefix = prefix.clone();
         }
@@ -276,7 +288,7 @@ impl ContainerSlots {
         {
             options.nested_default = self.nested.unwrap_or(options.nested_default);
         }
-        #[cfg(feature = "getters")]
+        #[cfg(feature = "getter")]
         {
             options.getter_return = self.getter_return.unwrap_or(options.getter_return);
             options.mut_policy = self.mut_policy.unwrap_or(options.mut_policy);

@@ -1,3 +1,4 @@
+#:schema ./config.schema.json
 # Schema for `[package.metadata.bok]` and `bok.toml` keys and checks.
 # `bok-codegen` builds `crates/macros/src/syntax/config/generated.rs` from this file.
 
@@ -62,8 +63,8 @@ fields = [
 ]
 
 [[sections]]
-name = "getters"
-cfg = "getters"
+name = "getter"
+cfg = "getter"
 fields = [
   { key = "prefix", no_key = "no_prefix", parser = "prefix_pair", field = "prefix" },
   { key = "suffix", no_key = "no_suffix", parser = "suffix_pair", field = "suffix" },

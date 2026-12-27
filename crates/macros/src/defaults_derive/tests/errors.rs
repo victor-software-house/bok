@@ -113,7 +113,7 @@ use crate::snapshot_case_settings;
     r#"host = "localhost""#
 )]
 #[case::const_rejects_skip_without_expr(
-    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(skip)] pub id: u8 }"#,
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(defaults(skip))] pub id: u8 }"#,
     ""
 )]
 #[case::const_rejects_map_closure(
@@ -193,6 +193,55 @@ use crate::snapshot_case_settings;
 #[case::unit_struct_rejected(r#"#[bok(file = "defaults.toml")] pub struct Bad;"#, "")]
 #[case::enum_rejected(r#"#[bok(file = "defaults.toml")] pub enum Bad { A }"#, "")]
 #[case::union_rejected(r#"#[bok(file = "defaults.toml")] pub union Bad { pub a: u8 }"#, "")]
+#[case::preset_multiple_defaults(
+    r#"#[bok(defaults(file = "defaults.toml", preset(section = "a", default), preset(section = "b", default)))] pub struct Bad { pub port: u16 }"#,
+    indoc! {"
+        [a]
+        port = 1
+        [b]
+        port = 2
+    "}
+)]
+#[case::preset_duplicate_fn_name(
+    r#"#[bok(defaults(file = "defaults.toml", preset(section = "a"), preset(section = "a")))] pub struct Bad { pub port: u16 }"#,
+    indoc! {"
+        [a]
+        port = 1
+    "}
+)]
+#[case::preset_duplicate_const_name(
+    r#"#[bok(defaults(file = "defaults.toml", const, preset(section = "a", const_name = "DUP"), preset(section = "b", const_name = "DUP")))] pub struct Bad { pub port: u16 }"#,
+    indoc! {"
+        [a]
+        port = 1
+        [b]
+        port = 2
+    "}
+)]
+#[case::preset_conflicts_with_outer_section(
+    r#"#[bok(defaults(file = "defaults.toml", section = "a", preset(section = "b")))] pub struct Bad { pub port: u16 }"#,
+    indoc! {"
+        [a]
+        port = 1
+        [b]
+        port = 2
+    "}
+)]
+#[case::preset_missing_file(
+    r#"#[bok(defaults(preset(section = "a")))] pub struct Bad { pub port: u16 }"#,
+    ""
+)]
+#[case::preset_missing_section_and_fn_name(
+    r#"#[bok(defaults(file = "defaults.toml", preset()))] pub struct Bad { pub port: u16 }"#,
+    "port = 1"
+)]
+#[case::preset_unscoped_rejected(
+    r#"#[bok(file = "defaults.toml", preset(section = "a"))] pub struct Bad { pub port: u16 }"#,
+    indoc! {"
+        [a]
+        port = 1
+    "}
+)]
 fn rejects_invalid_toml_defaults_with_clear_diagnostics(
     #[context] ctx: Context,
     #[case] source: &str,

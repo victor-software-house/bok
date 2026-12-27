@@ -5,8 +5,8 @@ use core::num::ParseIntError;
 use core::panic::Location;
 use core::str::FromStr;
 
-#[cfg(feature = "getters")]
-use bok::Getters;
+#[cfg(feature = "getter")]
+use bok::Getter;
 #[cfg(feature = "with")]
 use bok::With;
 use bok::{Builder, EnumStr};
@@ -20,8 +20,8 @@ struct UnsizedRef<'a, T: ?Sized> {
     tag: u8,
 }
 
-#[cfg(feature = "getters")]
-#[derive(Getters)]
+#[cfg(feature = "getter")]
+#[derive(Getter)]
 struct UnsizedView<'a, T: ?Sized> {
     target: &'a T,
 }
@@ -67,7 +67,7 @@ unsafe fn add_unchecked(lhs: u32, rhs: u32) -> u32 {
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
 #[cfg_attr(feature = "with", derive(With))]
-#[cfg_attr(feature = "getters", derive(Getters))]
+#[cfg_attr(feature = "getter", derive(Getter))]
 struct EmptyRecord {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
@@ -197,7 +197,7 @@ fn supports_unsized_default_generics_const_outlives_and_hrtb() {
     assert_eq!(unsized_built.target, "hello");
     assert_eq!(unsized_built.tag, 3);
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     {
         let view = UnsizedView { target: "slice" };
         assert_eq!(view.target(), "slice");

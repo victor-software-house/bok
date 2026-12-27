@@ -1,3 +1,4 @@
+#:schema ./defaults.schema.json
 # Schema for built-in types, names, case rules, file formats, and time units.
 # `bok-codegen` builds `crates/macros/src/syntax/defaults/generated.rs` from this file.
 
@@ -67,7 +68,7 @@ with_prefix = "with_"
 clear_prefix = "without_"
 maybe_prefix = "maybe_"
 builder_getter_prefix = "get_"
-getters_prefix = ""
+getter_prefix = ""
 mut_suffix = "_mut"
 builder_prefix = ""
 builder_suffix = "Builder"

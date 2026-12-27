@@ -66,7 +66,7 @@ struct ManualDefaultHost {
 #[derive(Clone, Debug, PartialEq, Eq, Partial)]
 #[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
 struct AllSkipped {
-    #[bok(skip)]
+    #[bok(partial(skip))]
     internal: u64,
 }
 
@@ -209,15 +209,15 @@ fn supports_generics_custom_nested_no_default_and_all_skipped() {
     assert_eq!(skipped.internal, 7);
 }
 
-#[cfg(all(feature = "builder", feature = "with", feature = "getters"))]
+#[cfg(all(feature = "builder", feature = "with", feature = "getter"))]
 #[test]
-fn composes_partial_with_builder_with_and_getters() {
-    use bok::{Builder, Getters, With};
+fn composes_partial_with_builder_with_and_getter() {
+    use bok::{Builder, Getter, With};
 
-    #[derive(Clone, Debug, PartialEq, Eq, Builder, With, Getters, Partial)]
+    #[derive(Clone, Debug, PartialEq, Eq, Builder, With, Getter, Partial)]
     #[bok(
         with(prefix = "set_"),
-        partial(derive(Clone, Debug, PartialEq, Eq, With, Getters))
+        partial(derive(Clone, Debug, PartialEq, Eq, With, Getter))
     )]
     struct Composed {
         host: String,
@@ -230,6 +230,30 @@ fn composes_partial_with_builder_with_and_getters() {
     let updated = cfg.with_partial(patch).set_host("b.example.com");
     assert_eq!(updated.host(), "b.example.com");
     assert_eq!(updated.port(), 443);
+}
+
+#[test]
+fn supports_partial_field_selection() {
+    #[derive(Clone, Debug, Default, PartialEq, Eq, Partial)]
+    #[bok(partial(only(host, port), derive(Clone, Debug, PartialEq, Eq)))]
+    struct SelectedPartial {
+        host: String,
+        port: u16,
+        runtime_id: u64,
+    }
+
+    let base = SelectedPartial {
+        host: String::from("a"),
+        port: 80,
+        runtime_id: 99,
+    };
+    let next = base.with_partial(PartialSelectedPartial {
+        host: Some(String::from("b")),
+        port: None,
+    });
+    assert_eq!(next.host, "b");
+    assert_eq!(next.port, 80);
+    assert_eq!(next.runtime_id, 99);
 }
 
 #[test]

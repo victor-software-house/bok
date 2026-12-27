@@ -20,10 +20,10 @@ name = "it"
 path = "tests/it/main.rs"
 
 [features]
-default = ["builder", "with", "getters", "enum-str", "partial", "std"]
+default = ["builder", "with", "getter", "enum-str", "partial", "std"]
 builder = ["dep:bok-macros", "bok-macros?/builder"]
 with = ["dep:bok-macros", "bok-macros?/with"]
-getters = ["dep:bok-macros", "bok-macros?/getters"]
+getter = ["dep:bok-macros", "bok-macros?/getter"]
 enum-str = ["dep:bok-macros", "bok-macros?/enum-str"]
 partial = ["dep:bok-macros", "bok-macros?/partial"]
 defaults = ["defaults-toml", "defaults-yaml"]

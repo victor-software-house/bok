@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+duplicate defaults preset constructor `a`
+help: disambiguate with `fn_name = "..."` inside `preset(...)`

@@ -1,0 +1,9 @@
+[unicode]
+pointer = "›"
+done = "✓"
+mask = "•"
+
+[ascii]
+pointer = ">"
+done = "+"
+mask = "*"

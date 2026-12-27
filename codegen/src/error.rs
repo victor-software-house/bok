@@ -1,13 +1,16 @@
-//! Error type for `bok-codegen`.
+//! Structured error type for `bok-codegen`.
 
 use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::path::PathBuf;
 
+use askama::Error as AskamaError;
+use serde_json::Error as JsonError;
+use syn::Error as SynError;
 use thiserror::Error;
 use toml::de::Error as TomlError;
 
-/// List of stale generated files reported under `--check`.
+/// Stale generated files reported under `--check`.
 #[derive(Debug)]
 pub(crate) struct StaleFiles(pub(crate) Vec<String>);
 
@@ -24,7 +27,10 @@ impl Display for StaleFiles {
 /// Failure returned by `bok-codegen`.
 #[derive(Debug, Error)]
 pub(crate) enum CodegenError {
-    /// Failed to read a schema or target file.
+    /// Invalid command-line invocation.
+    #[error("invalid arguments: {detail}")]
+    Usage { detail: &'static str },
+    /// Failed to read a schema file.
     #[error("read {}: {source}", path.display())]
     Read { path: PathBuf, source: io::Error },
     /// Failed to write a generated file.
@@ -33,19 +39,54 @@ pub(crate) enum CodegenError {
     /// Failed to parse a TOML schema file.
     #[error("parse schema {}: {source}", path.display())]
     ParseSchema { path: PathBuf, source: TomlError },
-    /// Schema failed semantic validation (duplicate keyword, missing
-    /// reference).
-    #[error("invalid schema: {0}")]
-    InvalidSchema(String),
+    /// Unknown `[cfgs]` alias referenced in a schema.
+    #[error("unknown cfg `{cfg}` on {context} `{owner}`")]
+    UnknownCfg {
+        cfg: String,
+        context: &'static str,
+        owner: String,
+    },
+    /// Grammar referenced an undeclared atom.
+    #[error("grammar `{grammar}` references unknown atom `{atom}`")]
+    UnknownAtom { grammar: String, atom: String },
+    /// Config section field referenced an undeclared enum parser.
+    #[error("unknown enum_ref `{name}` in config section `{section}`")]
+    UnknownEnum { section: String, name: String },
+    /// Duplicate key, keyword, atom, or entry in a schema.
+    #[error("duplicate {category} `{name}` in {context}")]
+    DuplicateEntry {
+        category: &'static str,
+        name: String,
+        context: String,
+    },
+    /// Required schema field was omitted for the chosen shape/variant.
+    #[error("{subject} `{owner}` requires `{field}`")]
+    MissingField {
+        subject: &'static str,
+        owner: String,
+        field: &'static str,
+    },
     /// Askama template rendering failed.
-    #[error("render template {template}: {detail}")]
+    #[error("render template `{template}`: {source}")]
     Render {
         template: &'static str,
-        detail: String,
+        #[source]
+        source: AskamaError,
     },
-    /// Running `rustfmt` on generated source failed.
-    #[error("format generated {path}: {detail}")]
-    Format { path: String, detail: String },
+    /// Rendered Rust source failed to parse via `syn` before formatting.
+    #[error("parse generated Rust `{path}`: {source}")]
+    ParseGenerated {
+        path: String,
+        #[source]
+        source: SynError,
+    },
+    /// Serializing a JSON Schema file failed.
+    #[error("serialize schema `{path}`: {source}")]
+    SerializeSchema {
+        path: String,
+        #[source]
+        source: JsonError,
+    },
     /// Generated files differ from the checked-in versions under `--check`.
     #[error("generated files are out of date; run `mise run codegen`{0}")]
     OutOfDate(StaleFiles),

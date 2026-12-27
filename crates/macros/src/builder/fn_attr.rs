@@ -24,7 +24,9 @@ use super::spec::{
     BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
     StartFnFieldSpec, build_field_spec, build_start_fn_spec, resolve_crate_path,
 };
-use crate::attr::{ConstMode, DefaultImplMode, FieldOptions, ParamMut, StructOptions, raw_stem};
+use crate::attr::{
+    ConstMode, DefaultImplMode, FieldInclusion, FieldOptions, ParamMut, StructOptions, raw_stem,
+};
 use crate::case::{to_pascal_case, to_snake_case};
 use crate::config::CrateConfig;
 use crate::defaults::naming;
@@ -287,6 +289,7 @@ fn collect_fn_params(
             &pat_ty.attrs,
             opts,
             &field_opts,
+            FieldInclusion::Included,
             default_vis,
             &mut names,
         ) {

@@ -16,9 +16,8 @@ use syn::{Attribute, Result, Visibility};
 use syn::{Ident, Meta, Path as RustPath, Token};
 
 use self::slots::ContainerSlots;
-use super::DeriveTarget;
-#[cfg(feature = "getters")]
-use super::generated::struct_grammar::GettersStructAttr;
+#[cfg(feature = "getter")]
+use super::generated::struct_grammar::GetterStructAttr;
 use super::generated::struct_grammar::StructAttr;
 #[cfg(feature = "with")]
 use super::generated::struct_grammar::WithStructAttr;
@@ -26,8 +25,8 @@ use super::generated::struct_grammar::WithStructAttr;
 use super::generated::struct_grammar::{BuilderStructAttr, FnBuilderAttr};
 #[cfg(feature = "builder")]
 use super::matches_builder;
-#[cfg(feature = "getters")]
-use super::matches_getters;
+#[cfg(feature = "getter")]
+use super::matches_getter;
 #[cfg(feature = "with")]
 use super::matches_with;
 use super::parse::parse_bok_attrs;
@@ -41,8 +40,9 @@ use super::policies::{
     BuilderDerives, BuilderGetterDefault, DefaultImplMode, IntoFutureMode, OverwritePolicy,
     ToBuilderMode,
 };
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use super::policies::{GetterReturn, MutPolicy};
+use super::{DeriveTarget, FieldSelection};
 use crate::config::CrateConfig;
 #[cfg(feature = "builder")]
 use crate::error::MacroError;
@@ -62,11 +62,11 @@ pub(crate) struct StructOptions {
     pub(crate) const_mode: ConstMode,
     #[cfg(feature = "with")]
     pub(crate) nested_default: NestedDefault,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) getter_return: GetterReturn,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) mut_policy: MutPolicy,
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     pub(crate) suffix: PrefixPolicy,
     #[cfg(feature = "builder")]
     pub(crate) builder_name: Option<Ident>,
@@ -96,6 +96,7 @@ pub(crate) struct StructOptions {
     pub(crate) crate_path: Option<RustPath>,
     pub(crate) prefix: PrefixPolicy,
     pub(crate) vis: Option<Visibility>,
+    pub(crate) selection: FieldSelection,
 }
 
 impl StructOptions {
@@ -107,8 +108,8 @@ impl StructOptions {
             DeriveTarget::With => config.with.into.unwrap_or_default(),
             #[cfg(feature = "builder")]
             DeriveTarget::Builder => config.builder.into.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            DeriveTarget::Getters => IntoPolicy::default(),
+            #[cfg(feature = "getter")]
+            DeriveTarget::Getter => IntoPolicy::default(),
         };
         #[cfg(any(feature = "with", feature = "builder"))]
         let bool_policy = match target {
@@ -116,8 +117,8 @@ impl StructOptions {
             DeriveTarget::With => config.with.bool_policy.unwrap_or_default(),
             #[cfg(feature = "builder")]
             DeriveTarget::Builder => config.builder.bool_policy.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            DeriveTarget::Getters => BoolPolicy::default(),
+            #[cfg(feature = "getter")]
+            DeriveTarget::Getter => BoolPolicy::default(),
         };
         #[cfg(any(feature = "with", feature = "builder"))]
         let const_mode = match target {
@@ -125,14 +126,14 @@ impl StructOptions {
             DeriveTarget::With => config.with.const_mode.unwrap_or_default(),
             #[cfg(feature = "builder")]
             DeriveTarget::Builder => config.builder.const_mode.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            DeriveTarget::Getters => ConstMode::default(),
+            #[cfg(feature = "getter")]
+            DeriveTarget::Getter => ConstMode::default(),
         };
         let prefix = match target {
             #[cfg(feature = "with")]
             DeriveTarget::With => config.with.prefix.clone(),
-            #[cfg(feature = "getters")]
-            DeriveTarget::Getters => config.getters.prefix.clone(),
+            #[cfg(feature = "getter")]
+            DeriveTarget::Getter => config.getter.prefix.clone(),
             #[cfg(feature = "builder")]
             DeriveTarget::Builder => config.builder.setter_prefix.clone(),
         };
@@ -147,12 +148,12 @@ impl StructOptions {
             const_mode,
             #[cfg(feature = "with")]
             nested_default: config.with.nested.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            getter_return: config.getters.getter_return.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            mut_policy: config.getters.mut_policy.unwrap_or_default(),
-            #[cfg(feature = "getters")]
-            suffix: config.getters.suffix.clone(),
+            #[cfg(feature = "getter")]
+            getter_return: config.getter.getter_return.unwrap_or_default(),
+            #[cfg(feature = "getter")]
+            mut_policy: config.getter.mut_policy.unwrap_or_default(),
+            #[cfg(feature = "getter")]
+            suffix: config.getter.suffix.clone(),
             #[cfg(feature = "builder")]
             builder_name: None,
             #[cfg(feature = "builder")]
@@ -181,6 +182,7 @@ impl StructOptions {
             crate_path: config.parsed_crate_path(),
             prefix,
             vis: None,
+            selection: FieldSelection::All,
         }
     }
 
@@ -265,9 +267,9 @@ impl StructOptions {
                 feature = "partial"
             ))]
             StructAttr::DefaultImpl(atom) => slots.apply_default_impl(atom),
-            #[cfg(feature = "getters")]
+            #[cfg(feature = "getter")]
             StructAttr::View(atom) => slots.apply_view(atom),
-            #[cfg(feature = "getters")]
+            #[cfg(feature = "getter")]
             StructAttr::Mut(atom) => slots.apply_mut(atom),
             #[cfg(feature = "with")]
             StructAttr::Nested(atom) => slots.apply_nested(atom),
@@ -277,8 +279,6 @@ impl StructOptions {
             StructAttr::ToBuilder(atom) => slots.apply_to_builder(atom),
             #[cfg(feature = "builder")]
             StructAttr::Overwrite(atom) => slots.apply_overwrite(atom),
-            #[cfg(feature = "builder")]
-            StructAttr::Getter(atom) => slots.apply_builder_getter(atom),
             #[cfg(feature = "builder")]
             StructAttr::Derive(derives) => {
                 slots.merge_derives(derives);
@@ -296,10 +296,10 @@ impl StructOptions {
                 }
                 Ok(())
             }
-            #[cfg(feature = "getters")]
-            StructAttr::GettersScope(clauses) if matches_getters(target) => {
+            #[cfg(feature = "getter")]
+            StructAttr::GetterScope(clauses) if matches_getter(target) => {
                 for clause in clauses {
-                    Self::apply_getters_attr(clause, slots)?;
+                    Self::apply_getter_attr(clause, slots)?;
                 }
                 Ok(())
             }
@@ -312,8 +312,8 @@ impl StructOptions {
             }
             #[cfg(feature = "with")]
             StructAttr::WithScope(_) => Ok(()),
-            #[cfg(feature = "getters")]
-            StructAttr::GettersScope(_) => Ok(()),
+            #[cfg(feature = "getter")]
+            StructAttr::GetterScope(_) => Ok(()),
             #[cfg(feature = "builder")]
             StructAttr::BuilderScope(_) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -322,7 +322,7 @@ impl StructOptions {
             StructAttr::PartialScope(_) => Ok(()),
             #[cfg(not(all(
                 feature = "with",
-                feature = "getters",
+                feature = "getter",
                 feature = "builder",
                 feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
@@ -335,6 +335,7 @@ impl StructOptions {
     fn apply_with_attr(clause: WithStructAttr, slots: &mut ContainerSlots) -> Result<()> {
         match clause {
             WithStructAttr::Common(atom) => slots.apply_common(atom),
+            WithStructAttr::Selection(atom) => slots.apply_selection(atom),
             WithStructAttr::Input(atom) => slots.apply_input(atom),
             WithStructAttr::Bool(atom) => slots.apply_bool(atom),
             WithStructAttr::Const(atom) => slots.apply_const(atom),
@@ -347,14 +348,15 @@ impl StructOptions {
         }
     }
 
-    #[cfg(feature = "getters")]
-    fn apply_getters_attr(clause: GettersStructAttr, slots: &mut ContainerSlots) -> Result<()> {
+    #[cfg(feature = "getter")]
+    fn apply_getter_attr(clause: GetterStructAttr, slots: &mut ContainerSlots) -> Result<()> {
         match clause {
-            GettersStructAttr::Common(atom) => slots.apply_common(atom),
-            GettersStructAttr::View(atom) => slots.apply_view(atom),
-            GettersStructAttr::Mut(atom) => slots.apply_mut(atom),
-            GettersStructAttr::Affix(atom) => slots.apply_affix(atom),
-            GettersStructAttr::Suffix(atom) => slots.apply_suffix(atom),
+            GetterStructAttr::Common(atom) => slots.apply_common(atom),
+            GetterStructAttr::Selection(atom) => slots.apply_selection(atom),
+            GetterStructAttr::View(atom) => slots.apply_view(atom),
+            GetterStructAttr::Mut(atom) => slots.apply_mut(atom),
+            GetterStructAttr::Affix(atom) => slots.apply_affix(atom),
+            GetterStructAttr::Suffix(atom) => slots.apply_suffix(atom),
         }
     }
 
@@ -362,6 +364,7 @@ impl StructOptions {
     fn apply_builder_attr(clause: BuilderStructAttr, slots: &mut ContainerSlots) -> Result<()> {
         match clause {
             BuilderStructAttr::Common(atom) => slots.apply_common(atom),
+            BuilderStructAttr::Selection(atom) => slots.apply_selection(atom),
             BuilderStructAttr::Input(atom) => slots.apply_input(atom),
             BuilderStructAttr::Bool(atom) => slots.apply_bool(atom),
             BuilderStructAttr::Const(atom) => slots.apply_const(atom),

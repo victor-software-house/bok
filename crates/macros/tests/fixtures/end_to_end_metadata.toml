@@ -9,7 +9,7 @@ crate = "::custom_bok"
 [package.metadata.bok.with]
 prefix = "set_"
 
-[package.metadata.bok.getters]
+[package.metadata.bok.getter]
 prefix = "read_"
 
 [package.metadata.bok.builder]

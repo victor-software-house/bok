@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`only` must be scoped to its owning derive
+help: use `#[bok(getter(only(...)))]`, `#[bok(with(only(...)))]`, `#[bok(partial(only(...)))]`, or `except(...)` inside a derive scope

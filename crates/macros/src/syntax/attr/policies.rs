@@ -69,7 +69,7 @@ pub(crate) enum GetterReturn {
     Deref,
 }
 
-/// Controls whether `#[derive(Getters)]` also emits `<field>_mut(&mut self)`.
+/// Controls whether `#[derive(Getter)]` also emits `<field>_mut(&mut self)`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum MutPolicy {
     #[default]
@@ -92,7 +92,7 @@ pub(crate) enum PrefixPolicy {
 impl PrefixPolicy {
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "partial"
     ))]
@@ -106,7 +106,7 @@ impl PrefixPolicy {
 
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "partial"
     ))]

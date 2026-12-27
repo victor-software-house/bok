@@ -11,13 +11,13 @@ mod builder;
 mod defaults_derive;
 #[cfg(feature = "enum-str")]
 mod enum_str;
-#[cfg(feature = "getters")]
-mod getters;
+#[cfg(feature = "getter")]
+mod getter;
 #[cfg(feature = "partial")]
 mod partial;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -30,7 +30,7 @@ mod with;
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -41,7 +41,7 @@ use syn::Error;
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -49,11 +49,16 @@ use syn::Error;
     feature = "partial"
 ))]
 pub(crate) use self::syntax::attr;
-#[cfg(any(feature = "enum-str", feature = "builder"))]
+#[cfg(any(
+    feature = "enum-str",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) use self::syntax::case;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -62,7 +67,7 @@ pub(crate) use self::syntax::case;
 pub(crate) use self::syntax::classify;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -72,7 +77,7 @@ pub(crate) use self::syntax::classify;
 pub(crate) use self::syntax::config;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -82,7 +87,7 @@ pub(crate) use self::syntax::config;
 pub(crate) use self::syntax::defaults;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -94,7 +99,7 @@ pub(crate) use self::syntax::error;
 pub(crate) use self::syntax::setter;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -143,10 +148,10 @@ pub fn derive_with(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
 /// Derives field readers (`foo()`, optional `foo_mut()`) with no `get_` prefix.
 ///
 /// Configure defaults at the struct or field level with `#[bok(...)]`.
-#[cfg(feature = "getters")]
-#[proc_macro_derive(Getters, attributes(bok))]
-pub fn derive_getters(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    getters::expand(input.into())
+#[cfg(feature = "getter")]
+#[proc_macro_derive(Getter, attributes(bok))]
+pub fn derive_getter(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    getter::expand(input.into())
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }
@@ -193,7 +198,7 @@ pub fn derive_partial(input: proc_macro::TokenStream) -> proc_macro::TokenStream
     test,
     any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "enum-str",
         feature = "defaults-toml",

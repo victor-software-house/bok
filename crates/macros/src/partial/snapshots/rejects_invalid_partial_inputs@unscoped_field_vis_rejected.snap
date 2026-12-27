@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+`vis` must be scoped to its owning derive
+help: use `#[bok(with(vis = ...))]`, `#[bok(getter(vis = ...))]`, `#[bok(builder(vis = ...))]`, or `#[bok(partial(vis = ...))]`

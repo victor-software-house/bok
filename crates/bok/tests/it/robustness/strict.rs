@@ -12,11 +12,11 @@
 
 use core::str::FromStr;
 
-use bok::{Builder, EnumStr, Getters, With};
+use bok::{Builder, EnumStr, Getter, With};
 
 /// Strictly linted builder struct.
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
-#[bok(derive(Clone, Debug, PartialEq, Eq), getter)]
+#[bok(derive(Clone, Debug, PartialEq, Eq), builder(getter))]
 pub(crate) struct StrictBuilderRecord {
     /// Target host.
     #[bok(start_fn)]
@@ -45,9 +45,9 @@ pub(crate) struct StrictWithRecord {
 }
 
 /// Strictly linted getter struct.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Getter)]
 #[bok(mut)]
-pub(crate) struct StrictGettersRecord {
+pub(crate) struct StrictGetterRecord {
     /// Target host.
     pub(crate) host: String,
     /// Target port.
@@ -143,7 +143,7 @@ fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
         .add_label("prod");
     assert_eq!(updated.labels, vec!["prod"]);
 
-    let mut getters = StrictGettersRecord {
+    let mut getters = StrictGetterRecord {
         host: String::from("a"),
         port: 80,
     };

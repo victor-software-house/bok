@@ -3,7 +3,7 @@ use bok::Builder;
 #[derive(Builder)]
 struct Session {
     host: String,
-    #[bok(skip, default = 7_u32)]
+    #[bok(builder(skip), default = 7_u32)]
     internal_id: u32,
 }
 

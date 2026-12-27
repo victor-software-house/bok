@@ -14,8 +14,8 @@ use syn::{DeriveInput, Error, Result, parse2};
 
 use self::emit::emit_partial;
 use self::generics::check_used_generics;
-use self::parse::{parse_field_spec, parse_struct_options};
-use crate::attr::named_fields;
+use self::parse::{PartialFieldSlots, build_field_spec, parse_struct_options};
+use crate::attr::{FieldInclusion, SelectedField, named_fields};
 use crate::config::CrateConfig;
 use crate::error::combine_error;
 
@@ -33,11 +33,29 @@ pub(crate) fn expand_with_config(
 ) -> Result<TokenStream> {
     let opts = parse_struct_options(parsed, config)?;
     let fields = named_fields(parsed, "Partial")?;
-    let mut specs = Vec::with_capacity(fields.len());
-    let mut errors: Option<Error> = None;
+    let selected = opts.selection.select_fields(
+        &fields,
+        "partial",
+        |field| PartialFieldSlots::parse(&field.attrs),
+        PartialFieldSlots::mark_state,
+    )?;
 
-    for field in fields {
-        match parse_field_spec(field, &opts) {
+    let mut specs = Vec::with_capacity(selected.len());
+    let mut errors: Option<Error> = None;
+    for SelectedField {
+        field,
+        ident,
+        opts: slots,
+        inclusion,
+    } in selected
+    {
+        let res = match inclusion {
+            FieldInclusion::Included => {
+                build_field_spec(field, ident.clone(), slots, &opts).map(Some)
+            }
+            FieldInclusion::Excluded => slots.check_excluded_conflicts().map(|()| None),
+        };
+        match res {
             Ok(Some(spec)) => specs.push(spec),
             Ok(None) => {}
             Err(err) => combine_error(&mut errors, err),

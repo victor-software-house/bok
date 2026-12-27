@@ -1,5 +1,0 @@
-error: duplicate or conflicting `#[bok(copy/ref/deref)]` option
- --> tests/ui/compile_fail/getters_conflicting_options.rs:5:17
-  |
-5 |     #[bok(copy, ref)]
-  |                 ^^^

@@ -1,0 +1,18 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: only_named
+---
+impl Selected {
+    /// Returns `self` with `mask` updated.
+    #[must_use]
+    pub const fn with_mask(mut self, value: char) -> Self {
+        self.mask = value;
+        self
+    }
+    /// Returns `self` with `port` updated.
+    #[must_use]
+    pub fn with_port(mut self, value: u16) -> Self {
+        self.port = value;
+        self
+    }
+}

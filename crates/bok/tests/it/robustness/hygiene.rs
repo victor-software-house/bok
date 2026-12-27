@@ -7,7 +7,7 @@ use ::bok::Defaults as BokDefaults;
 #[cfg(feature = "partial")]
 use ::bok::Partial as BokPartial;
 use ::bok::{
-    Builder as BokBuilder, EnumStr as BokEnumStr, Getters as BokGetters, With as BokWith,
+    Builder as BokBuilder, EnumStr as BokEnumStr, Getter as BokGetter, With as BokWith,
     builder as bok_builder,
 };
 use ::core::clone::Clone as CoreClone;
@@ -65,7 +65,7 @@ use self::shadows::{
     TryFrom, TryInto, Vec,
 };
 
-#[derive(CoreClone, CoreDebug, CorePartialEq, CoreEq, BokBuilder, BokWith, BokGetters)]
+#[derive(CoreClone, CoreDebug, CorePartialEq, CoreEq, BokBuilder, BokWith, BokGetter)]
 #[bok(
     builder(derive(Clone, Debug, PartialEq, Eq), getter),
     with(prefix = "set_")

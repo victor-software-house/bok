@@ -1,13 +1,14 @@
+#:schema ./grammar.schema.json
 # Schema for the `#[bok(...)]` macro grammar.
 # Each keyword, atom, scope, and check lives here once.
 # `bok-codegen` builds Rust AST code under `crates/macros/src/syntax/attr/generated/`.
 
 # Feature-gate aliases referenced by atoms and grammars below.
 [cfgs]
-any_derive = 'any(feature = "with", feature = "getters", feature = "builder", feature = "enum-str", feature = "defaults-toml", feature = "defaults-yaml", feature = "partial")'
-all_struct = 'any(feature = "with", feature = "getters", feature = "builder", feature = "defaults-toml", feature = "defaults-yaml", feature = "partial")'
+any_derive = 'any(feature = "with", feature = "getter", feature = "builder", feature = "enum-str", feature = "defaults-toml", feature = "defaults-yaml", feature = "partial")'
+all_struct = 'any(feature = "with", feature = "getter", feature = "builder", feature = "defaults-toml", feature = "defaults-yaml", feature = "partial")'
 with = 'feature = "with"'
-getters = 'feature = "getters"'
+getter = 'feature = "getter"'
 builder = 'feature = "builder"'
 partial = 'feature = "partial"'
 defaults = 'any(feature = "defaults-toml", feature = "defaults-yaml")'
@@ -17,12 +18,12 @@ const_derives = 'any(feature = "with", feature = "builder", feature = "defaults-
 default_impl_derives = 'any(feature = "builder", feature = "defaults-toml", feature = "defaults-yaml", feature = "partial")'
 field_default_derives = 'any(feature = "builder", feature = "defaults-toml", feature = "defaults-yaml")'
 crate_path_derives = 'any(feature = "builder", feature = "enum-str", feature = "defaults-toml", feature = "defaults-yaml")'
-getter_view_derives = 'any(feature = "getters", feature = "builder")'
+getter_view_derives = 'any(feature = "getter", feature = "builder")'
 conv_derives = 'any(feature = "with", feature = "builder", feature = "defaults-toml", feature = "defaults-yaml")'
-with_or_getters = 'any(feature = "with", feature = "getters", feature = "partial")'
-suffix_derives = 'any(feature = "getters", feature = "partial")'
-with_getters_builder = 'any(feature = "with", feature = "getters", feature = "builder")'
-field_vis_derives = 'any(feature = "with", feature = "getters", feature = "builder", feature = "partial")'
+with_or_getter = 'any(feature = "with", feature = "getter", feature = "partial")'
+suffix_derives = 'any(feature = "getter", feature = "partial")'
+with_getter_builder = 'any(feature = "with", feature = "getter", feature = "builder")'
+field_vis_derives = 'any(feature = "with", feature = "getter", feature = "builder", feature = "partial")'
 
 # =============================================================================
 # Reusable semantic atoms
@@ -36,6 +37,17 @@ shape = "enum"
 variants = [
   { keyword = "vis", variant = "Vis", payload = "Visibility", parse = "parse_eq::<Visibility>(input)?" },
   { keyword = "crate", variant = "Crate", payload = "RustPath", parse = "parse_eq::<RustPath>(input)?" },
+]
+
+[[atoms]]
+name = "FieldSelectionAtom"
+doc = "Mutually exclusive struct-level field selection: `only` | `only(a, b)` | `except(a, b)`."
+cfg = "all_struct"
+shape = "wrapper"
+inner_ty = "FieldSelection"
+variants = [
+  { keyword = "only", expr = "parse_only_selection(span, input)?" },
+  { keyword = "except", expr = "parse_except_selection(span, input)?" },
 ]
 
 [[atoms]]
@@ -89,7 +101,7 @@ variants = [
 [[atoms]]
 name = "GetterViewAtom"
 doc = "`copy` | `ref` | `deref`."
-cfg = "getters"
+cfg = "getter"
 shape = "wrapper"
 inner_ty = "GetterReturn"
 copy = true
@@ -102,7 +114,7 @@ variants = [
 [[atoms]]
 name = "MutAtom"
 doc = "`mut` | `no_mut`."
-cfg = "getters"
+cfg = "getter"
 shape = "wrapper"
 inner_ty = "MutPolicy"
 copy = true
@@ -137,7 +149,7 @@ variants = [
 
 [[atoms]]
 name = "BuilderGetterAtom"
-doc = "`getter` | `no_getter` at container level."
+doc = "`getter` | `no_getter` inside `builder(...)`."
 cfg = "builder"
 shape = "wrapper"
 inner_ty = "BuilderGetterDefault"
@@ -149,8 +161,8 @@ variants = [
 
 [[atoms]]
 name = "AffixAtom"
-doc = "`prefix = \"...\"` | `no_prefix` (for `With` and `Getters`)."
-cfg = "with_or_getters"
+doc = "`prefix = \"...\"` | `no_prefix` (for `With`, `Getter`, and `Partial`)."
+cfg = "with_or_getter"
 shape = "wrapper"
 inner_ty = "PrefixPolicy"
 variants = [
@@ -160,7 +172,7 @@ variants = [
 
 [[atoms]]
 name = "SuffixAtom"
-doc = "`suffix = \"...\"` | `no_suffix` (for `Getters` and `Partial`)."
+doc = "`suffix = \"...\"` | `no_suffix` (for `Getter` and `Partial`)."
 cfg = "suffix_derives"
 shape = "wrapper"
 inner_ty = "PrefixPolicy"
@@ -252,7 +264,7 @@ variants = [
 
 [[atoms]]
 name = "DefaultsClause"
-doc = "`#[derive(bok::Defaults)]`-specific struct options."
+doc = "`#[derive(bok::Defaults)]`-specific struct and preset options."
 cfg = "defaults"
 shape = "enum"
 variants = [
@@ -267,7 +279,7 @@ variants = [
 
 [[atoms]]
 name = "FieldGetterAtom"
-doc = "Field-level builder getter toggle: `getter` / `getter = \"...\"` / `getter(...)` / `no_getter`."
+doc = "Builder-side field getter toggle inside `#[bok(builder(...))]` or `#[bok::builder]`."
 cfg = "builder"
 shape = "wrapper"
 inner_ty = "BuilderGetterToggle"
@@ -347,9 +359,10 @@ module = "struct_grammar"
 cfg = "all_struct"
 owner = "with"
 target = "`#[bok(with(...))]`"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
+  { variant = "Selection", atom = "FieldSelectionAtom" },
   { variant = "Input", atom = "InputConvAtom" },
   { variant = "Bool", atom = "BoolAtom" },
   { variant = "Const", atom = "ConstAtom" },
@@ -361,15 +374,16 @@ extras = [
 ]
 
 [[grammars]]
-name = "GettersStructAttr"
-doc = "Clauses valid inside `#[bok(getters(...))]` on a struct."
+name = "GetterStructAttr"
+doc = "Clauses valid inside `#[bok(getter(...))]` on a struct."
 module = "struct_grammar"
 cfg = "all_struct"
-owner = "getters"
-target = "`#[bok(getters(...))]`"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+owner = "getter"
+target = "`#[bok(getter(...))]`"
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
+  { variant = "Selection", atom = "FieldSelectionAtom" },
   { variant = "View", atom = "GetterViewAtom" },
   { variant = "Mut", atom = "MutAtom" },
   { variant = "Affix", atom = "AffixAtom" },
@@ -384,9 +398,10 @@ cfg = "all_struct"
 owner = "builder"
 target = "`#[bok(builder(...))]`"
 reject_ambiguous_builder_affix = true
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
+  { variant = "Selection", atom = "FieldSelectionAtom" },
   { variant = "Input", atom = "InputConvAtom" },
   { variant = "Bool", atom = "BoolAtom" },
   { variant = "Const", atom = "ConstAtom" },
@@ -428,18 +443,39 @@ extras = [
 ]
 
 [[grammars]]
+name = "DefaultsPresetAttr"
+doc = "Clauses valid inside `#[bok(defaults(preset(...)))]` on a struct."
+module = "struct_grammar"
+cfg = "all_struct"
+owner = "defaults"
+target = "`#[bok(defaults(preset(...)))]`"
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
+atoms = [
+  { variant = "Const", atom = "ConstAtom" },
+  { variant = "DefaultImpl", atom = "DefaultImplAtom" },
+  { variant = "Setting", atom = "DefaultsClause" },
+]
+extras = [
+  { keyword = "vis", variant = "Vis", payload = "Visibility", parse = "parse_eq::<Visibility>(input)?" },
+]
+
+[[grammars]]
 name = "DefaultsStructAttr"
 doc = "Clauses valid inside `#[bok(defaults(...))]` on a struct."
 module = "struct_grammar"
 cfg = "all_struct"
 owner = "defaults"
 target = "`#[bok(defaults(...))]`"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
+  { variant = "Selection", atom = "FieldSelectionAtom" },
   { variant = "Const", atom = "ConstAtom" },
   { variant = "DefaultImpl", atom = "DefaultImplAtom" },
   { variant = "Setting", atom = "DefaultsClause" },
+]
+extras = [
+  { keyword = "preset", variant = "Preset", payload = "Vec<DefaultsPresetAttr>", parse = "parse_scope_list::<DefaultsPresetAttr>(input)?" },
 ]
 
 [[grammars]]
@@ -449,9 +485,10 @@ module = "struct_grammar"
 cfg = "all_struct"
 owner = "partial"
 target = "`#[bok(partial(...))]`"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
+  { variant = "Selection", atom = "FieldSelectionAtom" },
   { variant = "DefaultImpl", atom = "DefaultImplAtom" },
   { variant = "Affix", atom = "AffixAtom" },
   { variant = "Suffix", atom = "SuffixAtom" },
@@ -472,15 +509,18 @@ cfg = "all_struct"
 target = "struct"
 scopes = [
   { keyword = "with", variant = "WithScope", inner = "WithStructAttr", owner = "with" },
-  { keyword = "getters", variant = "GettersScope", inner = "GettersStructAttr", owner = "getters" },
+  { keyword = "getter", variant = "GetterScope", inner = "GetterStructAttr", owner = "getter" },
   { keyword = "builder", variant = "BuilderScope", inner = "BuilderStructAttr", owner = "builder" },
   { keyword = "defaults", variant = "DefaultsScope", inner = "DefaultsStructAttr", owner = "defaults" },
   { keyword = "partial", variant = "PartialScope", inner = "PartialStructAttr", owner = "partial" },
 ]
-reject_unscoped_affixes = [
-  { keywords = ["prefix", "no_prefix"], help = 'use `#[bok(with(prefix = "..."))]`, `#[bok(getters(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]` / `#[bok(builder(getter_prefix = "..."))]`' },
-  { keywords = ["suffix", "no_suffix"], help = 'use `#[bok(getters(suffix = "..."))]` or `#[bok(getters(no_suffix))]`' },
+reject_unscoped = [
+  { keywords = ["prefix", "no_prefix"], help = 'use `#[bok(with(prefix = "..."))]`, `#[bok(getter(prefix = "..."))]`, `#[bok(partial(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]` / `#[bok(builder(getter_prefix = "..."))]`' },
+  { keywords = ["suffix", "no_suffix"], help = 'use `#[bok(getter(suffix = "..."))]` or `#[bok(partial(suffix = "..."))]`' },
   { keywords = ["setter_prefix", "no_setter_prefix", "getter_prefix", "no_getter_prefix"], help = 'use `#[bok(builder(setter_prefix = "..."))]` or `#[bok(builder(getter_prefix = "..."))]`' },
+  { keywords = ["only", "except"], help = "use `#[bok(getter(only(...)))]`, `#[bok(with(only(...)))]`, `#[bok(partial(only(...)))]`, or `except(...)` inside a derive scope" },
+  { keywords = ["no_getter"], help = "use `#[bok(builder(no_getter))]`" },
+  { keywords = ["preset"], help = "use `#[bok(defaults(preset(...)))]`" },
 ]
 atoms = [
   { variant = "Common", atom = "CommonAtom" },
@@ -494,7 +534,6 @@ atoms = [
   { variant = "Naming", atom = "BuilderNaming" },
   { variant = "ToBuilder", atom = "ToBuilderAtom" },
   { variant = "Overwrite", atom = "OverwriteAtom" },
-  { variant = "Getter", atom = "BuilderGetterAtom" },
   { variant = "Defaults", atom = "DefaultsClause" },
 ]
 extras = [
@@ -513,10 +552,11 @@ module = "field_grammar"
 cfg = "all_struct"
 owner = "with"
 target = "`#[bok(with(...))]` field"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Input", atom = "InputConvAtom" },
   { variant = "Bool", atom = "BoolAtom" },
+  { variant = "Const", atom = "ConstAtom" },
   { variant = "Conv", atom = "FieldConvAtom" },
   { variant = "Affix", atom = "AffixAtom" },
 ]
@@ -531,13 +571,13 @@ extras = [
 ]
 
 [[grammars]]
-name = "GettersFieldAttr"
-doc = "Clauses valid inside `#[bok(getters(...))]` on a struct field."
+name = "GetterFieldAttr"
+doc = "Clauses valid inside `#[bok(getter(...))]` on a struct field."
 module = "field_grammar"
 cfg = "all_struct"
-owner = "getters"
-target = "`#[bok(getters(...))]` field"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+owner = "getter"
+target = "`#[bok(getter(...))]` field"
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "View", atom = "GetterViewAtom" },
   { variant = "Mut", atom = "MutAtom" },
@@ -558,7 +598,7 @@ cfg = "all_struct"
 owner = "builder"
 target = "`#[bok(builder(...))]` field"
 reject_ambiguous_builder_affix = true
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "Input", atom = "InputConvAtom" },
   { variant = "Bool", atom = "BoolAtom" },
@@ -587,7 +627,7 @@ module = "field_grammar"
 cfg = "all_struct"
 owner = "defaults"
 target = "`#[bok(defaults(...))]` field"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 extras = [
   { keyword = "key", variant = "Key", payload = "String", parse = 'parse_non_empty_str(input, "key")?', returns_span = true },
   { keyword = "nested", variant = "Nested", owner = "conv_derives" },
@@ -604,7 +644,7 @@ module = "field_grammar"
 cfg = "all_struct"
 owner = "partial"
 target = "`#[bok(partial(...))]` field"
-reject_nested_scopes = ["with", "getters", "builder", "defaults", "partial"]
+reject_nested_scopes = ["with", "getter", "builder", "defaults", "partial"]
 atoms = [
   { variant = "WrapOption", atom = "PartialWrapOptionAtom" },
   { variant = "Nested", atom = "PartialNestedAtom" },
@@ -622,16 +662,21 @@ module = "field_grammar"
 cfg = "all_struct"
 target = "field"
 scopes = [
-  { keyword = "with", variant = "WithScope", inner = "WithFieldAttr", owner = "with" },
-  { keyword = "getters", variant = "GettersScope", inner = "GettersFieldAttr", owner = "getters" },
-  { keyword = "builder", variant = "BuilderScope", inner = "BuilderFieldAttr", owner = "builder" },
-  { keyword = "defaults", variant = "DefaultsScope", inner = "DefaultsFieldAttr", owner = "defaults" },
-  { keyword = "partial", variant = "PartialScope", inner = "PartialFieldAttr", owner = "partial" },
+  { keyword = "with", variant = "WithScope", inner = "WithFieldAttr", owner = "with", allow_bare = true },
+  { keyword = "getter", variant = "GetterScope", inner = "GetterFieldAttr", owner = "getter", allow_bare = true },
+  { keyword = "builder", variant = "BuilderScope", inner = "BuilderFieldAttr", owner = "builder", allow_bare = true },
+  { keyword = "defaults", variant = "DefaultsScope", inner = "DefaultsFieldAttr", owner = "defaults", allow_bare = true },
+  { keyword = "partial", variant = "PartialScope", inner = "PartialFieldAttr", owner = "partial", allow_bare = true },
 ]
-reject_unscoped_affixes = [
-  { keywords = ["prefix", "no_prefix"], help = 'use `#[bok(with(prefix = "..."))]`, `#[bok(getters(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]`' },
-  { keywords = ["suffix", "no_suffix"], help = 'use `#[bok(getters(suffix = "..."))]` or `#[bok(getters(no_suffix))]`' },
+reject_unscoped = [
+  { keywords = ["prefix", "no_prefix"], help = 'use `#[bok(with(prefix = "..."))]`, `#[bok(getter(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]`' },
+  { keywords = ["suffix", "no_suffix"], help = 'use `#[bok(getter(suffix = "..."))]` or `#[bok(getter(no_suffix))]`' },
   { keywords = ["setter_prefix", "no_setter_prefix"], help = 'use `#[bok(builder(setter_prefix = "..."))]` or `#[bok(builder(no_setter_prefix))]`' },
+  { keywords = ["skip"], help = "use `#[bok(with(skip))]`, `#[bok(getter(skip))]`, `#[bok(builder(skip))]`, `#[bok(defaults(skip))]`, or `#[bok(partial(skip))]`" },
+  { keywords = ["rename"], help = 'use `#[bok(with(rename = "..."))]`, `#[bok(getter(rename = "..."))]`, or `#[bok(builder(rename = "..."))]`' },
+  { keywords = ["vis"], help = "use `#[bok(with(vis = ...))]`, `#[bok(getter(vis = ...))]`, `#[bok(builder(vis = ...))]`, or `#[bok(partial(vis = ...))]`" },
+  { keywords = ["no_getter"], help = "use `#[bok(builder(no_getter))]`" },
+  { keywords = ["only", "except"], help = "field selection belongs on the struct (e.g. `#[bok(getter(only(...)))]` or `#[bok(with(except(...)))]`)" },
 ]
 atoms = [
   { variant = "Input", atom = "InputConvAtom" },
@@ -639,10 +684,8 @@ atoms = [
   { variant = "View", atom = "GetterViewAtom" },
   { variant = "Mut", atom = "MutAtom" },
   { variant = "Overwrite", atom = "OverwriteAtom" },
-  { variant = "Getter", atom = "FieldGetterAtom" },
 ]
 extras = [
-  { keyword = "skip", variant = "Skip" },
   { keyword = "nested", variant = "Nested", owner = "conv_derives" },
   { keyword = "no_nested", variant = "NoNested", owner = "with" },
   { keyword = "iter", variant = "Iter", owner = "setters" },
@@ -657,8 +700,6 @@ extras = [
   { keyword = "required", variant = "Required", owner = "builder" },
   { keyword = "key", variant = "Key", payload = "String", parse = 'parse_non_empty_str(input, "key")?', returns_span = true, owner = "defaults" },
   { keyword = "inline", variant = "Inline", payload = "InlineMode", parse = "parse_inline_atom(input)?", owner = "defaults" },
-  { keyword = "rename", variant = "Rename", payload = "String", parse = 'parse_ident_stem(input, "rename")?', returns_span = true, owner = "with_getters_builder" },
-  { keyword = "vis", variant = "Vis", payload = "Visibility", parse = "parse_eq::<Visibility>(input)?", owner = "field_vis_derives" },
 ]
 
 # =============================================================================
@@ -724,11 +765,11 @@ extras = [
 
 [[grammars]]
 name = "GetterFieldClause"
-doc = "Option inside `#[bok(getter(...))]` on a builder field."
+doc = "Option inside `#[bok(builder(getter(...)))]` on a builder field."
 module = "sub_grammars"
 cfg = "all_struct"
 owner = "builder"
-target = "`#[bok(getter(...))]`"
+target = "`#[bok(builder(getter(...)))]`"
 extras = [
   { keyword = "name", variant = "Name", payload = "String", parse = 'parse_ident_stem(input, "name")?', returns_span = true },
   { keyword = "prefix", variant = "Prefix", payload = "PrefixPolicy", parse = 'PrefixPolicy::Custom(parse_prefix_lit(input, "prefix", "use `no_prefix` to omit the prefix")?)' },

@@ -12,7 +12,8 @@ use crate::attr::NestedDefault;
 #[cfg(feature = "builder")]
 use crate::attr::OverwritePolicy;
 use crate::attr::{
-    BoolPolicy, FieldConv, FieldMode, FieldOptions, FieldReqPolicy, IntoPolicy, StructOptions,
+    BoolPolicy, ConstMode, FieldConv, FieldMode, FieldOptions, FieldReqPolicy, IntoPolicy,
+    StructOptions,
 };
 use crate::classify::{
     CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
@@ -41,6 +42,23 @@ pub(crate) struct ResolvedPolicy {
     pub(crate) conv_from_on: Option<FieldConv>,
 }
 
+/// Effective `const` mode for one field (field `with(const)`/`with(no_const)`
+/// overrides struct-level `const`).
+pub(crate) fn effective_const_mode(
+    struct_opts: &StructOptions,
+    field_opts: &FieldOptions,
+) -> ConstMode {
+    #[cfg(feature = "with")]
+    {
+        field_opts.const_mode.unwrap_or(struct_opts.const_mode)
+    }
+    #[cfg(not(feature = "with"))]
+    {
+        let _ = field_opts;
+        struct_opts.const_mode
+    }
+}
+
 /// Resolves effective field policy from struct defaults, `on(...)`, and field
 /// options.
 pub(crate) fn resolve_field_policy(
@@ -48,7 +66,7 @@ pub(crate) fn resolve_field_policy(
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
 ) -> ResolvedPolicy {
-    let mut into = if struct_opts.const_mode.is_const() {
+    let mut into = if effective_const_mode(struct_opts, field_opts).is_const() {
         IntoPolicy::Exact
     } else {
         struct_opts.into

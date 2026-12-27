@@ -43,7 +43,7 @@ None.
 [defaults-toml]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/assets/defaults.toml
 [builder-emit]: ../../../crates/macros/src/builder/emit.rs
 [fn-attr]: ../../../crates/macros/src/builder/fn_attr.rs
-[getters]: ../../../crates/macros/src/getters.rs
+[getters]: ../../../crates/macros/src/getter.rs
 [defaults-derive]: ../../../crates/macros/src/defaults_derive.rs
 [enum-str]: ../../../crates/macros/src/enum_str.rs
 [state]: ../../../crates/bok/src/state.rs

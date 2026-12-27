@@ -1,21 +1,23 @@
-//! Builds `bok-macros` Rust source files from `codegen/schema/*.toml`.
+//! Generates `bok-macros` modules and JSON Schemas from TOML files.
 
-mod config_gen;
-mod defaults_gen;
 mod error;
-mod grammar_gen;
-mod grammar_schema;
+mod render;
+mod schema;
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::ExitCode;
 use std::{env, fs};
 
-use crate::config_gen::render_config;
-use crate::defaults_gen::render_defaults;
+use schemars::JsonSchema;
+
 use crate::error::{CodegenError, StaleFiles};
-use crate::grammar_gen::{load_grammar_schema, render_grammars};
+use crate::render::{format_rust, render_config, render_defaults, render_grammars};
+use crate::schema::bok::BokConfig;
+use crate::schema::config::ConfigSchema;
+use crate::schema::defaults::DefaultsSchema;
+use crate::schema::grammar::GrammarSchema;
+use crate::schema::{load_toml, render_toml_schema};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -34,38 +36,73 @@ fn main() -> ExitCode {
 }
 
 fn run() -> Result<(), CodegenError> {
-    let mode = if env::args().any(|arg| arg == "--check") {
-        RunMode::Check
-    } else {
-        RunMode::Write
-    };
-    let root = repo_root();
-    let schema_dir = root.join("codegen/schema");
+    let mode = parse_mode()?;
+    let files = build_outputs(&schema_dir())?;
+    sync_outputs(&repo_root(), files, mode)
+}
 
-    let grammar_schema = load_grammar_schema(&schema_dir.join("grammar.toml"))?;
-    let mut files: BTreeMap<String, String> = render_grammars(&grammar_schema)?;
-    files.insert(
-        String::from("crates/macros/src/syntax/config/generated.rs"),
-        render_config(&schema_dir.join("config.toml"), &grammar_schema.cfgs)?,
-    );
-    files.insert(
-        String::from("crates/macros/src/syntax/defaults/generated.rs"),
-        render_defaults(&schema_dir.join("defaults.toml"))?,
-    );
+fn parse_mode() -> Result<RunMode, CodegenError> {
+    let mut args = env::args_os().skip(1);
+    match (args.next(), args.next()) {
+        (None, _) => Ok(RunMode::Write),
+        (Some(flag), None) if flag == "--check" => Ok(RunMode::Check),
+        _ => Err(CodegenError::Usage {
+            detail: "expected no arguments or `--check`",
+        }),
+    }
+}
 
-    let rustfmt_config = root.join("rustfmt.toml");
+fn rust_entry(rel_path: &str, raw_source: &str) -> Result<(String, String), CodegenError> {
+    Ok((rel_path.to_owned(), format_rust(rel_path, raw_source)?))
+}
+
+fn schema_entry<T: JsonSchema>(rel_path: &'static str) -> Result<(String, String), CodegenError> {
+    Ok((String::from(rel_path), render_toml_schema::<T>(rel_path)?))
+}
+
+fn build_outputs(schema_dir: &Path) -> Result<BTreeMap<String, String>, CodegenError> {
+    let grammar: GrammarSchema = load_toml(&schema_dir.join("grammar.toml"))?;
+    let config: ConfigSchema = load_toml(&schema_dir.join("config.toml"))?;
+    let defaults: DefaultsSchema = load_toml(&schema_dir.join("defaults.toml"))?;
+    defaults.validate()?;
+
+    let mut files = BTreeMap::new();
+    for (rel_path, raw_source) in render_grammars(&grammar)? {
+        let (path, formatted) = rust_entry(&rel_path, &raw_source)?;
+        files.insert(path, formatted);
+    }
+    files.extend([
+        rust_entry(
+            "crates/macros/src/syntax/config/generated.rs",
+            &render_config(&config, &grammar.cfgs)?,
+        )?,
+        rust_entry(
+            "crates/macros/src/syntax/defaults/generated.rs",
+            &render_defaults(&defaults)?,
+        )?,
+        schema_entry::<GrammarSchema>("codegen/schema/grammar.schema.json")?,
+        schema_entry::<ConfigSchema>("codegen/schema/config.schema.json")?,
+        schema_entry::<DefaultsSchema>("codegen/schema/defaults.schema.json")?,
+        schema_entry::<BokConfig>("schemas/bok.schema.json")?,
+    ]);
+    Ok(files)
+}
+
+fn sync_outputs(
+    root: &Path,
+    files: BTreeMap<String, String>,
+    mode: RunMode,
+) -> Result<(), CodegenError> {
     let mut stale = Vec::new();
     let mut written = 0usize;
 
-    for (rel_path, raw_source) in files {
-        let formatted = format_rust(&rel_path, &raw_source, &rustfmt_config)?;
+    for (rel_path, content) in files {
         let dest = root.join(&rel_path);
-        let current = fs::read_to_string(&dest).ok();
-        if current.as_deref() == Some(formatted.as_str()) {
+        if fs::read_to_string(&dest).ok().as_deref() == Some(content.as_str()) {
             continue;
         }
         match mode {
-            RunMode::Check => stale.push(rel_path.clone()),
+            RunMode::Check => stale.push(rel_path),
             RunMode::Write => {
                 if let Some(parent) = dest.parent() {
                     fs::create_dir_all(parent).map_err(|source| CodegenError::Write {
@@ -73,7 +110,7 @@ fn run() -> Result<(), CodegenError> {
                         source,
                     })?;
                 }
-                fs::write(&dest, formatted)
+                fs::write(&dest, content)
                     .map_err(|source| CodegenError::Write { path: dest, source })?;
                 written += 1;
             }
@@ -88,54 +125,8 @@ fn run() -> Result<(), CodegenError> {
     Ok(())
 }
 
-fn format_rust(
-    rel_path: &str,
-    source: &str,
-    rustfmt_config: &Path,
-) -> Result<String, CodegenError> {
-    let mut cmd = Command::new("rustfmt");
-    if let Ok(toolchain) = env::var("RUSTFMT_TOOLCHAIN")
-        && !toolchain.is_empty()
-    {
-        cmd.arg(toolchain);
-    }
-    cmd.arg("--edition")
-        .arg("2024")
-        .arg("--config-path")
-        .arg(rustfmt_config)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    let mut child = cmd.spawn().map_err(|err| CodegenError::Format {
-        path: rel_path.to_owned(),
-        detail: format!("failed to spawn rustfmt: {err}"),
-    })?;
-    if let Some(mut stdin) = child.stdin.take() {
-        stdin
-            .write_all(source.as_bytes())
-            .map_err(|err| CodegenError::Format {
-                path: rel_path.to_owned(),
-                detail: format!("failed writing stdin to rustfmt: {err}"),
-            })?;
-    }
-    let output = child
-        .wait_with_output()
-        .map_err(|err| CodegenError::Format {
-            path: rel_path.to_owned(),
-            detail: format!("failed waiting for rustfmt: {err}"),
-        })?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(CodegenError::Format {
-            path: rel_path.to_owned(),
-            detail: format!("rustfmt exited {}: {stderr}", output.status),
-        });
-    }
-    String::from_utf8(output.stdout).map_err(|err| CodegenError::Format {
-        path: rel_path.to_owned(),
-        detail: format!("rustfmt emitted non-UTF-8 output: {err}"),
-    })
+pub(crate) fn schema_dir() -> PathBuf {
+    repo_root().join("codegen/schema")
 }
 
 fn repo_root() -> PathBuf {

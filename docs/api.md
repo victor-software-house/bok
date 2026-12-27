@@ -11,7 +11,7 @@ All Cargo features are additive.
 |:--|:--|:--|
 | `builder` | Yes | Typestate builders, `.to_builder()`, and `#[bok::builder]` |
 | `with` | Yes | Consuming `with_*` updates and nested transforms |
-| `getters` | Yes | Readers without a `get_` prefix |
+| `getter` | Yes | Readers without a `get_` prefix |
 | `enum-str` | Yes | `const fn as_str`, `Display`, `FromStr`, and `ParseEnumError` |
 | `partial` | Yes | Companion `Partial<Name>` overlay structs with `apply_to`, `merge`, and `is_empty` |
 | `defaults-toml` | No | Compile-time TOML defaults via `#[derive(Defaults)]` |
@@ -22,8 +22,11 @@ All Cargo features are additive.
 
 ## Crate-level defaults (`[package.metadata.bok]`)
 
-Set crate-wide defaults in `Cargo.toml` under `[package.metadata.bok]` or point to a crate-relative TOML file via `config = "bok.toml"` (tracked for rebuilds via `include_bytes!`; absolute paths and `..` segments are rejected).
-Precedence flows strictly from broadest to narrowest: built-in defaults → external `bok.toml` root → inline `[package.metadata.bok]` root → external `bok.toml` section → inline `[package.metadata.bok.<derive>]` section → item `#[bok(...)]` → `#[bok(on(...))]` → field/variant `#[bok(...)]`.
+Set crate-wide defaults in `Cargo.toml` under `[package.metadata.bok]`, or point to a crate-relative file with `config = "bok.toml"`.
+Paths are tracked for rebuilds via `include_bytes!`, and absolute or `..` paths are rejected.
+Standalone `bok.toml` files can validate against [`schemas/bok.schema.json`](../schemas/bok.schema.json).
+
+Precedence flows from broadest to narrowest: built-in defaults → external `bok.toml` root → inline `[package.metadata.bok]` root → external section → inline section → item `#[bok(...)]` → `#[bok(on(...))]` → field or variant `#[bok(...)]`.
 
 ```toml
 [package.metadata.bok]
@@ -52,7 +55,7 @@ getter = false
 to_builder = true
 default = false
 
-[package.metadata.bok.getters]
+[package.metadata.bok.getter]
 no_prefix = true    # or prefix = "get_"
 no_suffix = true    # or suffix = "_val"
 return = "smart"    # "smart" | "copy" | "ref" | "deref"
@@ -80,15 +83,17 @@ derives = ["Clone", "Debug", "PartialEq", "Eq"]
 ```
 
 Unknown keys, empty affixes, conflicting `prefix`/`no_prefix` pairs, and bare `prefix`/`no_prefix` under `[package.metadata.bok.builder]` fail at compile time with typo suggestions.
-`copy_types` applies across both `#[derive(Getters)]` and `Builder` `#[bok(getter)]` readers.
+`copy_types` applies across both `#[derive(Getter)]` and `Builder` `#[bok(builder(getter))]` readers.
 
 ## Shared attribute rules
 
-- **Scoped affixes on structs and fields:** `prefix`, `no_prefix`, `suffix`, `no_suffix`, `setter_prefix`, `no_setter_prefix`, `getter_prefix`, and `no_getter_prefix` must live inside their owning derive scope (`#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, or `#[bok(partial(...))]`).
+- **Strict per-derive scoping:** Affixes (`prefix`, `suffix`, `setter_prefix`, `getter_prefix`, and their `no_*` forms), field selection (`only`, `except`), field-level `skip`/`rename`/`vis`, builder `getter`/`no_getter`, and `preset(...)` belong inside their owning scope.
+  Write them inside `#[bok(with(...))]`, `#[bok(getter(...))]`, `#[bok(builder(...))]`, `#[bok(defaults(...))]`, or `#[bok(partial(...))]`.
+- **Unified field selection (`only` / `except`):** Every struct derive supports mutually exclusive `#[bok(<derive>(only(a, b)))]`, `#[bok(<derive>(only))]` paired with bare `#[bok(<derive>)]` field markers, and `#[bok(<derive>(except(a, b)))]`.
 - **Explicit builder affixes:** `Builder` and `#[bok::builder]` always use explicit `setter_prefix`/`no_setter_prefix` and `getter_prefix`/`no_getter_prefix`, never ambiguous bare `prefix`/`no_prefix`.
 - **No empty affixes:** `""` is rejected at compile time; use `no_prefix`, `no_suffix`, `no_setter_prefix`, or `no_getter_prefix` instead.
 - **Orthogonal policies:** `into` and `exact` control setter inputs only; `copy`, `ref`, and `deref` control what getters return.
-- **Unified toggles:** `const`/`no_const` works uniformly across `Builder`, `#[bok::builder]`, `With`, and `Defaults`; `default`/`no_default` toggles `impl Default` symmetrically across `Builder` and `Defaults`.
+- **Unified toggles:** `const`/`no_const` works uniformly across `Builder`, `#[bok::builder]`, `With` (both struct-level and per-field `with(const)`/`with(no_const)`), and `Defaults`; `default`/`no_default` toggles `impl Default` symmetrically across `Builder`, `Defaults`, and `Partial`.
 
 ## `#[derive(With)]`
 
@@ -111,7 +116,7 @@ pub struct HttpConfig {
     pub host: String,
     #[bok(iter)]
     pub headers: BTreeMap<String, String>,
-    #[bok(skip)]
+    #[bok(with(skip))]
     pub internal_id: usize,
 }
 
@@ -141,7 +146,7 @@ let cfg = AppConfig::default()
 - `Option<T>` fields emit `with_<field>(T)`, `without_<field>()`, and `maybe_<field>(Option<T>)`.
 - Field `#[cfg(...)]` attributes forward onto generated methods.
 - Every generated method carries `#[must_use]` and synthesized `///` rustdocs.
-- Combine multiple derives on one struct with scoped blocks: `#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, and `#[bok(defaults(...))]`.
+- Combine multiple derives on one struct with scoped blocks: `#[bok(with(...))]`, `#[bok(getter(...))]`, `#[bok(builder(...))]`, `#[bok(defaults(...))]`, and `#[bok(partial(...))]`.
 
 ### Struct options (`#[bok(...)]`)
 
@@ -153,13 +158,16 @@ let cfg = AppConfig::default()
 | `nested` / `no_nested` | Default composite fields to nested `FnOnce(T) -> T` updates (opt out per field with `no_nested`) |
 | `on(TypePattern, ...)` | Apply policies (`into`, `exact`, `flag`, `bool_param`, `iter`, `try_into`, `from_str`, `clone`) to matching field types |
 | `with(prefix = "set_")` / `with(no_prefix)` | Override the default `with_` method prefix |
+| `with(only(...))` / `with(only)` / `with(except(...))` | Select which fields receive `With` methods |
 | `vis = pub(crate)` | Override generated method visibility (defaults to struct visibility) |
 
 ### Field options (`#[bok(...)]`)
 
 | Option | Effect |
 |:--|:--|
-| `skip` | Omit all update methods for this field |
+| `with` | Bare marker selecting this field under `#[bok(with(only))]` |
+| `with(skip)` | Omit all `With` methods for this field |
+| `with(const)` / `with(no_const)` | Emit or suppress `const fn` for this field independently of struct-level `const` |
 | `into` / `exact` | Override `impl Into<T>` vs exact type for this field |
 | `flag` / `bool_param` | Choose zero-arg toggles or a `bool` parameter for this field |
 | `nested` / `no_nested` | Enable or opt out of `FnOnce(T) -> T` update (for `Option<T>`, initializes via `Default` and adds `without_<field>()`) |
@@ -170,8 +178,8 @@ let cfg = AppConfig::default()
 | `clone` | Accept `&T` and store `Clone::clone(value)` |
 | `map = \|a: T\| ...` | Run a custom typed closure; returns `Result<Self, E>` when the closure returns `Result` and the field type is not `Result` |
 | `with(prefix = "...")` / `with(no_prefix)` | Override the prefix for this field |
-| `rename = "stem"` | Change the generated method stem |
-| `vis = pub(crate)` | Override visibility for this field's methods |
+| `with(rename = "stem")` | Change the generated method stem |
+| `with(vis = pub(crate))` | Override visibility for this field's methods |
 
 ## `#[derive(EnumStr)]`
 
@@ -320,14 +328,42 @@ pub struct HttpDefaults {
 }
 ```
 
+### Example (multiple named presets on one struct)
+
+```rust
+use bok::{Defaults, Getter, With};
+
+#[derive(Clone, Debug, PartialEq, Eq, Defaults, With, Getter)]
+#[bok(
+    defaults(
+        file = "src/assets/glyphs.toml",
+        preset(section = "unicode", default),
+        preset(section = "ascii"),
+    ),
+    with(no_prefix),
+    getter(suffix = "_glyph")
+)]
+pub struct PromptGlyphs {
+    pointer: String,
+    done: String,
+    #[bok(with(const), getter(rename = "mask_char", no_suffix))]
+    mask: char,
+}
+
+let uni = PromptGlyphs::unicode(); // also implements Default
+let ascii = PromptGlyphs::ascii();
+```
+
 ### Struct options (`#[bok(...)]`)
 
 | Option | Effect |
 |:--|:--|
-| `file = "path"` | Required path relative to `CARGO_MANIFEST_DIR`; tracked via `include_bytes!` |
+| `file = "path"` | Path relative to `CARGO_MANIFEST_DIR`; tracked via `include_bytes!` (shared default for `preset(...)` entries when set on `defaults(...)`) |
 | `format = "toml"` / `"yaml"` | Override format auto-detection from extension |
-| `section = "a.b"` | Read defaults from a nested table or mapping |
-| `const` / `no_const` | Emit `pub const DEFAULTS: Self` and `pub const fn defaults() -> Self` |
+| `section = "a.b"` | Read defaults from a nested table or mapping (single-preset mode) |
+| `defaults(preset(...))` | Repeatable named preset (`file`, `format`, `section`, `fn_name`, `const_name`, `const`, `default`, `allow_unknown`, `vis`); infers `fn_name` and `const_name` |
+| `defaults(only(...))` / `defaults(only)` / `defaults(except(...))` | Select which fields load from files (excluded fields use `Default::default()` or explicit `default = expr`) |
+| `const` / `no_const` | Emit `pub const DEFAULTS: Self` and `pub const fn defaults() -> Self` (or per-preset `const` + `const fn`) |
 | `const_name = "NAME"` | Customize the generated `const` name |
 | `fn_name = "preset"` | Customize the constructor name (emitted alongside `Default` in runtime mode too) |
 | `default` / `no_default` | Emit (default) or omit `impl Default` |
@@ -338,17 +374,18 @@ pub struct HttpDefaults {
 
 | Option | Effect |
 |:--|:--|
+| `defaults` | Bare marker selecting this field under `#[bok(defaults(only))]` |
 | `key = "a.b"` | Read a nested dot-path key instead of the field name |
 | `nested` | Delegate to `<FieldType>::default()` (or `::DEFAULTS` in `const` mode) |
 | `inline` | Emit a struct literal from a nested table, `[[array_of_tables]]` (`&'static [T]`, `Vec<T>`, `[T; N]`), `BTreeMap`/`HashMap` of structs, or `Option<T>` |
 | `inline(default)` | Same as `inline`, adding `..Default::default()` on each runtime struct literal |
 | `map = \|raw: T\| ...` | Validate the raw value as `T` at compile time and transform it |
 | `default` / `default = expr` | Fallback when the key is omitted from the file |
-| `skip` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
+| `defaults(skip)` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
 
 Also supports `Box<str>` and `VecDeque<T>` in runtime mode.
 
-## `#[derive(Getters)]`
+## `#[derive(Getter)]`
 
 Generates field readers on named-field structs without a `get_` prefix.
 
@@ -358,9 +395,9 @@ Generates field readers on named-field structs without a `get_` prefix.
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use bok::{Getters, With};
+use bok::{Getter, With};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getter)]
 #[bok(with(prefix = "set_"))]
 pub struct ClientConfig {
     timeout: Duration,
@@ -372,7 +409,7 @@ pub struct ClientConfig {
     boxed_name: Box<str>,
     #[bok(mut, iter)]
     headers: BTreeMap<String, String>,
-    #[bok(getters(skip))]
+    #[bok(getter(skip))]
     write_only: usize,
 }
 
@@ -410,11 +447,12 @@ cfg.headers_mut().insert(String::from("accept"), String::from("application/json"
 | `ref` | Return exact `&T` instead of a deref or copy view |
 | `deref` | Return `&<T as Deref>::Target` |
 | `mut` / `no_mut` | Emit or suppress `const fn <field>_mut(&mut self) -> &mut T` |
-| `getters(prefix = "get_")` / `getters(no_prefix)` | Override prefix (default is bare names) |
-| `getters(suffix = "_val")` / `getters(no_suffix)` | Override suffix placed before `_mut` |
-| `rename = "stem"` | Change the getter and `<stem>_mut` method name |
-| `vis = pub(crate)` | Override generated method visibility |
-| `skip` | Omit getters for this field (use `getters(skip)` to skip only getters) |
+| `getter(only(...))` / `getter(only)` / `getter(except(...))` | Select which fields receive getters (pair bare `only` with `#[bok(getter)]` on fields) |
+| `getter(prefix = "get_")` / `getter(no_prefix)` | Override prefix (default is bare names) |
+| `getter(suffix = "_val")` / `getter(no_suffix)` | Override suffix placed before `_mut` |
+| `getter(rename = "stem")` | Change the getter and `<stem>_mut` method name |
+| `vis = pub(crate)` / `getter(vis = pub(crate))` | Override generated method visibility |
+| `getter(skip)` | Omit getters for this field |
 
 Field `#[cfg(...)]` attributes forward onto generated getter methods.
 
@@ -449,7 +487,7 @@ pub struct ClientConfig {
     pub tls: TlsConfig,
     #[bok(iter, default)]
     pub headers: BTreeMap<String, String>,
-    #[bok(skip, default = 1_usize)]
+    #[bok(builder(skip), default = 1_usize)]
     pub generation: usize,
 }
 
@@ -498,7 +536,8 @@ assert_eq!(staged.generation, 1);
 | `const` / `no_const` | Emit `const fn` builder methods for `Copy` / non-`Drop` field types |
 | `default` / `no_default` | Generate or suppress `impl Default` delegating to `Self::builder().build()` |
 | `derive(...)` | Opt in to builder `Clone`, value `Debug`, `PartialEq`, and `Eq` impls |
-| `getter` / `no_getter` | Enable or suppress typestate-checked readers on the builder |
+| `builder(getter)` / `builder(no_getter)` | Enable or suppress typestate-checked readers on the builder |
+| `builder(only(...))` / `builder(only)` / `builder(except(...))` | Select which fields expose builder setters (excluded fields use `Default::default()` or explicit `default = expr`) |
 | `on(TypePattern, ...)` | Apply policies (`into`, `exact`, `flag`, `bool_param`, `required`, `default`, `overwritable`, `no_overwritable`, `iter`, `try_into`, `from_str`, `clone`) to matching types (`on(_, default)` makes all fields optional) |
 | `overwritable` / `no_overwritable` | Allow or reject calling setters more than once |
 | `builder(setter_prefix = "set_")` / `builder(no_setter_prefix)` | Set or clear the builder setter prefix (default is bare names) |
@@ -524,12 +563,13 @@ assert_eq!(staged.generation, 1);
 | `from_str` | Accept `&str`, parse via `FromStr`, and return `Result<NextBuilder, <T as FromStr>::Err>` |
 | `clone` | Accept `&T` and store `Clone::clone(value)` |
 | `map = \|a: A, b: B\| ...` | Transform typed arguments; returns `Result<NextBuilder, E>` when the closure returns `Result` and the field type is not `Result` |
+| `builder` | Bare marker selecting this field under `#[bok(builder(only))]` |
 | `builder(setter_prefix = "...")` / `builder(no_setter_prefix)` | Override the setter prefix for this field |
-| `getter` / `getter = "name"` / `getter(...)` / `no_getter` | Emit or configure a typestate-checked reader (`copy`, `ref`, `deref`, `name = "..."`, `prefix = "..."`, `no_prefix`, `vis = ...`) |
+| `builder(getter)` / `builder(getter = "name")` / `builder(getter(...))` / `builder(no_getter)` | Emit or configure a typestate-checked reader (`copy`, `ref`, `deref`, `name = "..."`, `prefix = "..."`, `no_prefix`, `vis = ...`) |
 | `overwritable` / `no_overwritable` | Allow or reject setting this field multiple times |
-| `rename = "stem"` | Override setter method stem |
-| `vis = pub(crate)` | Override visibility of this field's setters |
-| `skip` | Omit setters; uses `default` on `builder()` and preserves value on `to_builder()` |
+| `builder(rename = "stem")` | Override setter method stem |
+| `builder(vis = pub(crate))` | Override visibility of this field's setters |
+| `builder(skip)` | Omit setters; uses `default` on `builder()` and preserves value on `to_builder()` |
 | `field` / `field = expr` | Keep a private mutable builder-local field with no typestate slot or setter |
 
 ## `#[bok::builder]`
@@ -617,7 +657,8 @@ let url = client.url().path("/v1/health").verbose().call();
 | `const` / `no_const` | Emit a `const fn` builder (inferred automatically on `const fn` items) |
 | `into_future` / `into_future(local)` / `into_future(send)` | Implement `IntoFuture` on `async fn` builders (`Send` by default, or `!Send` with `local`) |
 | `derive(...)` | Opt in to builder `Clone`, value `Debug`, `PartialEq`, and `Eq` impls |
-| `getter` / `no_getter` | Enable or suppress typestate-checked readers on the builder |
+| `builder(getter)` / `builder(no_getter)` | Enable or suppress typestate-checked readers on the builder |
+| `builder(only(...))` / `builder(only)` / `builder(except(...))` | Select which fields expose builder setters (excluded fields use `Default::default()` or explicit `default = expr`) |
 | `on(TypePattern, ...)` | Apply policies to matching parameter types |
 | `overwritable` / `no_overwritable` | Allow or reject calling setters more than once |
 | `setter_prefix = "set_"` / `no_setter_prefix` | Set or clear the setter prefix (default is bare parameter names) |
@@ -701,13 +742,15 @@ assert_eq!(updated.tls.min_version, "1.3");
 | `default` / `no_default` | Emit (default) or omit `impl Default` on the companion struct |
 | `wrap_option` / `flatten_option` | Wrap `Option<T>` fields as `Option<Option<T>>` or keep them flat as `Option<T>` (default) |
 | `derive(...)` / `no_derive` | Add extra derives to the companion struct or clear crate-configured derives |
+| `only(...)` / `only` / `except(...)` | Select which fields appear in the companion struct (pair bare `only` with `#[bok(partial)]` on fields) |
 | `attr(...)` | Forward arbitrary attributes (such as `serde(...)`) onto the companion struct |
 
 ### Field options (`#[bok(partial(...))]`)
 
 | Option | Effect |
 |:--|:--|
-| `skip` | Omit the field from the companion struct (also accepts top-level `#[bok(skip)]`) |
+| `partial` | Bare marker selecting this field under `#[bok(partial(only))]` |
+| `skip` | Omit the field from the companion struct |
 | `vis = pub(crate)` | Override field visibility on the companion struct |
 | `wrap_option` / `flatten_option` | Override `Option<T>` wrapping for this field |
 | `nested` / `nested = CustomPartial` | Project a composite field as `Option<PartialChild>` with recursive `is_empty`, `merge`, and `apply_to` |

@@ -38,7 +38,7 @@ fn expands_smart_defaults_and_overrides() {
             pub headers: BTreeMap<String, String>,
             #[bok(iter, exact)]
             pub ports: Vec<u16>,
-            #[bok(skip)]
+            #[bok(with(skip))]
             pub internal: usize,
         }
     "});
@@ -60,7 +60,7 @@ fn expands_nested_custom_prefix_and_generics() {
             pub tls: Option<TlsConfig>,
             #[bok(map = |secs: u64| Duration::from_secs(secs))]
             pub timeout: Duration,
-            #[bok(rename = "tag")]
+            #[bok(with(rename = "tag"))]
             pub r#type: &'a str,
             #[bok(with(no_prefix))]
             pub payload: T,
@@ -82,6 +82,29 @@ fn expands_const_struct_nested_accumulators_conversions_and_on_rules() {
         }
     "#});
     assert_snapshot!("with_const_and_deprecated", const_out);
+
+    let per_field_const = render_expansion(indoc! {"
+        #[derive(With)]
+        pub struct MixedConstWith {
+            pub label: String,
+            #[bok(with(const))]
+            pub mask: char,
+            #[bok(with(const, no_prefix))]
+            pub port: u16,
+        }
+    "});
+    assert_snapshot!("with_per_field_const", per_field_const);
+
+    let struct_const_opt_out = render_expansion(indoc! {"
+        #[derive(With)]
+        #[bok(const)]
+        pub struct OptOutConstWith {
+            pub port: u16,
+            #[bok(with(no_const))]
+            pub host: String,
+        }
+    "});
+    assert_snapshot!("with_struct_const_field_opt_out", struct_const_opt_out);
 
     let accums_out = render_expansion(indoc! {r#"
         #[derive(With)]
@@ -126,6 +149,32 @@ fn expands_const_struct_nested_accumulators_conversions_and_on_rules() {
     assert_snapshot!("with_conversions_and_results", convs_out);
 }
 
+#[test]
+fn expands_with_field_selection() {
+    let only_named = render_expansion(indoc! {"
+        #[derive(With)]
+        #[bok(with(only(mask, port)))]
+        pub struct Selected {
+            pub host: String,
+            #[bok(with(const))]
+            pub mask: char,
+            pub port: u16,
+        }
+    "});
+    assert_snapshot!("with_selection_only_named", only_named);
+
+    let only_marked = render_expansion(indoc! {"
+        #[derive(With)]
+        #[bok(with(only))]
+        pub struct Marked {
+            pub host: String,
+            #[bok(with)]
+            pub port: u16,
+        }
+    "});
+    assert_snapshot!("with_selection_only_marked", only_marked);
+}
+
 #[rstest]
 #[case::enum_rejected("pub enum Mode { Fast }")]
 #[case::tuple_struct_rejected("pub struct Wrapper(pub u32);")]
@@ -140,26 +189,31 @@ fn expands_const_struct_nested_accumulators_conversions_and_on_rules() {
 #[case::iter_on_non_collection("pub struct Bad { #[bok(iter)] pub count: u32 }")]
 #[case::unknown_field_option("pub struct Bad { #[bok(bogus)] pub count: u32 }")]
 #[case::unknown_struct_option("#[bok(bogus)] pub struct Bad { pub count: u32 }")]
-#[case::empty_rename(r#"pub struct Bad { #[bok(rename = "")] pub count: u32 }"#)]
-#[case::invalid_rename(r#"pub struct Bad { #[bok(rename = "1bad")] pub count: u32 }"#)]
+#[case::empty_rename(r#"pub struct Bad { #[bok(with(rename = ""))] pub count: u32 }"#)]
+#[case::invalid_rename(r#"pub struct Bad { #[bok(with(rename = "1bad"))] pub count: u32 }"#)]
 #[case::invalid_prefix(r#"#[bok(with(prefix = "1bad_"))] pub struct Bad { pub count: u32 }"#)]
 #[case::empty_prefix(r#"#[bok(with(prefix = ""))] pub struct Bad { pub count: u32 }"#)]
 #[case::unscoped_prefix(r#"#[bok(prefix = "set_")] pub struct Bad { pub count: u32 }"#)]
 #[case::unscoped_field_prefix(r#"pub struct Bad { #[bok(prefix = "set_")] pub count: u32 }"#)]
+#[case::unscoped_skip("pub struct Bad { #[bok(skip)] pub count: u32 }")]
+#[case::unscoped_rename(r#"pub struct Bad { #[bok(rename = "n")] pub count: u32 }"#)]
 #[case::nested_with_into("pub struct Bad { #[bok(nested, into)] pub child: Child }")]
 #[case::custom_map_exact("pub struct Bad { #[bok(exact, map = |n: u32| n)] pub count: u32 }")]
 #[case::custom_map_untyped_param("pub struct Bad { #[bok(map = |x| x)] pub count: u32 }")]
 #[case::custom_map_rejects_path("pub struct Bad { #[bok(map = FromStr::from_str)] pub n: u16 }")]
 #[case::no_prefix_reserved_self(
-    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(with(rename = "self"))] pub count: u32 }"#
 )]
 #[case::no_prefix_reserved_crate(
-    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "crate")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(with(rename = "crate"))] pub count: u32 }"#
 )]
 #[case::no_prefix_reserved_underscore(
-    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "_")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(with(rename = "_"))] pub count: u32 }"#
 )]
 #[case::const_rejects_heap_field("#[bok(const)] pub struct Bad { pub host: String }")]
+#[case::per_field_const_rejects_heap_field(
+    "pub struct Bad { #[bok(with(const))] pub host: String }"
+)]
 #[case::const_rejects_nested("#[bok(const)] pub struct Bad { #[bok(nested)] pub c: C }")]
 #[case::const_rejects_each(
     r#"#[bok(const)] pub struct Bad { #[bok(each = "add")] pub xs: Vec<u8> }"#

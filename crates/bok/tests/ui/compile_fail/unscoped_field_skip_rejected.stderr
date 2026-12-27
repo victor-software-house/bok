@@ -1,0 +1,6 @@
+error: `skip` must be scoped to its owning derive
+       help: use `#[bok(with(skip))]`, `#[bok(getter(skip))]`, `#[bok(builder(skip))]`, `#[bok(defaults(skip))]`, or `#[bok(partial(skip))]`
+ --> tests/ui/compile_fail/unscoped_field_skip_rejected.rs:5:11
+  |
+5 |     #[bok(skip)]
+  |           ^^^^

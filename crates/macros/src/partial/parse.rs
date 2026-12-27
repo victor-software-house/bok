@@ -9,13 +9,14 @@ use syn::{
 };
 
 use crate::attr::atoms::{
-    AffixAtom, CommonAtom, DefaultImplAtom, PartialNestedAtom, PartialWrapOptionAtom, SuffixAtom,
+    AffixAtom, CommonAtom, DefaultImplAtom, FieldSelectionAtom, PartialNestedAtom,
+    PartialWrapOptionAtom, SuffixAtom,
 };
 use crate::attr::field_grammar::{FieldAttr, PartialFieldAttr};
 use crate::attr::struct_grammar::{PartialStructAttr, StructAttr};
 use crate::attr::{
-    AttrSlot, DefaultImplMode, PartialNestedMode, PrefixPolicy, WrapOptionMode, cfg_attrs,
-    deprecated_attrs, parse_bok_attrs,
+    AttrSlot, DefaultImplMode, FieldMarkState, FieldSelection, PartialNestedMode, PrefixPolicy,
+    WrapOptionMode, cfg_attrs, deprecated_attrs, parse_bok_attrs,
 };
 use crate::classify::option_inner;
 use crate::config::CrateConfig;
@@ -28,6 +29,7 @@ pub(super) struct PartialStructOptions {
     pub(super) vis: Visibility,
     pub(super) prefix: String,
     pub(super) suffix: String,
+    pub(super) selection: FieldSelection,
     pub(super) default_impl: DefaultImplMode,
     pub(super) wrap_option: WrapOptionMode,
     pub(super) derives: Vec<RustPath>,
@@ -64,6 +66,7 @@ struct StructSlots {
     name: AttrSlot<Ident>,
     prefix: AttrSlot<PrefixPolicy>,
     suffix: AttrSlot<PrefixPolicy>,
+    selection: AttrSlot<FieldSelection>,
     top_default_impl: AttrSlot<DefaultImplMode>,
     scoped_default_impl: AttrSlot<DefaultImplMode>,
     wrap_option: AttrSlot<WrapOptionMode>,
@@ -84,6 +87,9 @@ impl StructSlots {
                 }
                 PartialStructAttr::Common(CommonAtom::Crate(path, span)) => {
                     let _ = (path, span);
+                }
+                PartialStructAttr::Selection(FieldSelectionAtom(sel, span)) => {
+                    self.selection.set(sel, span, "only/except")?;
                 }
                 PartialStructAttr::DefaultImpl(DefaultImplAtom(mode, span)) => {
                     self.scoped_default_impl
@@ -133,20 +139,19 @@ impl StructSlots {
             StructAttr::Const(_) => Ok(()),
             #[cfg(feature = "with")]
             StructAttr::Nested(_) | StructAttr::WithScope(_) => Ok(()),
-            #[cfg(feature = "getters")]
-            StructAttr::View(_) | StructAttr::Mut(_) | StructAttr::GettersScope(_) => Ok(()),
+            #[cfg(feature = "getter")]
+            StructAttr::View(_) | StructAttr::Mut(_) | StructAttr::GetterScope(_) => Ok(()),
             #[cfg(feature = "builder")]
             StructAttr::Naming(_)
             | StructAttr::ToBuilder(_)
             | StructAttr::Overwrite(_)
-            | StructAttr::Getter(_)
             | StructAttr::Derive(_)
             | StructAttr::BuilderScope(_) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
             StructAttr::Defaults(_) | StructAttr::DefaultsScope(_) => Ok(()),
             #[cfg(not(all(
                 feature = "with",
-                feature = "getters",
+                feature = "getter",
                 feature = "builder",
                 feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
@@ -241,6 +246,7 @@ pub(super) fn parse_struct_options(
             .unwrap_or_else(|| parsed.vis.clone()),
         prefix,
         suffix,
+        selection: slots.selection.get().cloned().unwrap_or_default(),
         default_impl: slots
             .scoped_default_impl
             .get()
@@ -261,22 +267,49 @@ pub(super) fn parse_struct_options(
 }
 
 #[derive(Default)]
-struct FieldSlots {
+pub(super) struct PartialFieldSlots {
+    pub(super) mark: FieldMarkState,
     skip: AttrSlot<()>,
-    top_vis: AttrSlot<Visibility>,
-    scoped_vis: AttrSlot<Visibility>,
+    vis: AttrSlot<Visibility>,
     wrap_option: AttrSlot<WrapOptionMode>,
     nested: AttrSlot<PartialNestedMode>,
     extra_attrs: Vec<TokenStream>,
 }
 
-impl FieldSlots {
+impl PartialFieldSlots {
+    pub(super) fn parse(attrs: &[Attribute]) -> Result<Self> {
+        let mut slots = Self::default();
+        for clause in parse_bok_attrs::<FieldAttr>(attrs)? {
+            slots.apply_top_level(clause)?;
+        }
+        Ok(slots)
+    }
+
+    pub(super) fn mark_state(&self) -> FieldMarkState {
+        FieldMarkState {
+            skip_span: self.skip.span(),
+            ..self.mark
+        }
+    }
+
+    pub(super) fn check_excluded_conflicts(&self) -> Result<()> {
+        if let (Some(skip_span), Some(_)) = (self.skip.span(), self.nested.span()) {
+            return Err(MacroError::Conflict {
+                left: "skip",
+                right: "nested",
+                span: skip_span,
+            }
+            .into());
+        }
+        Ok(())
+    }
+
     fn apply_scoped(&mut self, clauses: Vec<PartialFieldAttr>) -> Result<()> {
         for clause in clauses {
             match clause {
                 PartialFieldAttr::Skip(span) => self.skip.set_flag(span, "skip")?,
                 PartialFieldAttr::Vis(val, span) => {
-                    self.scoped_vis.set(val, span, "vis")?;
+                    self.vis.set(val, span, "vis")?;
                 }
                 PartialFieldAttr::WrapOption(PartialWrapOptionAtom(mode, span)) => {
                     self.wrap_option
@@ -293,9 +326,10 @@ impl FieldSlots {
 
     fn apply_top_level(&mut self, clause: FieldAttr) -> Result<()> {
         match clause {
-            FieldAttr::PartialScope(clauses) => self.apply_scoped(clauses),
-            FieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
-            FieldAttr::Vis(val, span) => self.top_vis.set(val, span, "vis"),
+            FieldAttr::PartialScope(clauses, span) => {
+                self.mark.record_scope(&clauses, span);
+                self.apply_scoped(clauses)
+            }
             #[cfg(any(feature = "with", feature = "builder"))]
             FieldAttr::Input(_)
             | FieldAttr::Bool(_)
@@ -312,9 +346,9 @@ impl FieldSlots {
             ))]
             FieldAttr::Nested(_) | FieldAttr::Map(_, _) => Ok(()),
             #[cfg(feature = "with")]
-            FieldAttr::NoNested(_) | FieldAttr::WithScope(_) => Ok(()),
-            #[cfg(feature = "getters")]
-            FieldAttr::View(_) | FieldAttr::Mut(_) | FieldAttr::GettersScope(_) => Ok(()),
+            FieldAttr::NoNested(_) | FieldAttr::WithScope(_, _) => Ok(()),
+            #[cfg(feature = "getter")]
+            FieldAttr::View(_) | FieldAttr::Mut(_) | FieldAttr::GetterScope(_, _) => Ok(()),
             #[cfg(any(
                 feature = "builder",
                 feature = "defaults-toml",
@@ -323,18 +357,17 @@ impl FieldSlots {
             FieldAttr::Default(_, _) => Ok(()),
             #[cfg(feature = "builder")]
             FieldAttr::Overwrite(_)
-            | FieldAttr::Getter(_)
             | FieldAttr::DirectField(_, _)
             | FieldAttr::StartFn(_)
             | FieldAttr::Required(_)
-            | FieldAttr::BuilderScope(_) => Ok(()),
+            | FieldAttr::BuilderScope(_, _) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-            FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_) => Ok(()),
-            #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-            FieldAttr::Rename(_, _) => Ok(()),
+            FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_, _) => {
+                Ok(())
+            }
             #[cfg(not(all(
                 feature = "with",
-                feature = "getters",
+                feature = "getter",
                 feature = "builder",
                 feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
@@ -344,32 +377,13 @@ impl FieldSlots {
     }
 }
 
-/// Parses one struct field into a [`PartialFieldSpec`], returning `None` when
-/// skipped.
-pub(super) fn parse_field_spec(
+/// Builds a [`PartialFieldSpec`] for an included field.
+pub(super) fn build_field_spec(
     field: &Field,
+    ident: Ident,
+    slots: PartialFieldSlots,
     opts: &PartialStructOptions,
-) -> Result<Option<PartialFieldSpec>> {
-    let Some(ident) = field.ident.clone() else {
-        return Ok(None);
-    };
-    let mut slots = FieldSlots::default();
-    for clause in parse_bok_attrs::<FieldAttr>(&field.attrs)? {
-        slots.apply_top_level(clause)?;
-    }
-
-    if let (Some(skip_span), Some(_)) = (slots.skip.span(), slots.nested.span()) {
-        return Err(MacroError::Conflict {
-            left: "skip",
-            right: "nested",
-            span: skip_span,
-        }
-        .into());
-    }
-    if slots.skip.is_set() {
-        return Ok(None);
-    }
-
+) -> Result<PartialFieldSpec> {
     let wrap_mode = slots.wrap_option.get().copied().unwrap_or(opts.wrap_option);
 
     let shape = match slots.nested.get() {
@@ -417,12 +431,11 @@ pub(super) fn parse_field_spec(
         .cloned()
         .collect();
 
-    Ok(Some(PartialFieldSpec {
+    Ok(PartialFieldSpec {
         ident,
         vis: slots
-            .scoped_vis
+            .vis
             .get()
-            .or_else(|| slots.top_vis.get())
             .cloned()
             .unwrap_or_else(|| field.vis.clone()),
         shape,
@@ -430,7 +443,7 @@ pub(super) fn parse_field_spec(
         cfg_attrs: cfg_attrs(&field.attrs),
         deprecated_attrs: deprecated_attrs(&field.attrs),
         extra_attrs: slots.extra_attrs,
-    }))
+    })
 }
 
 fn infer_nested_partial_ty(ty: &Type, prefix: &str, suffix: &str, span: Span) -> Result<Type> {

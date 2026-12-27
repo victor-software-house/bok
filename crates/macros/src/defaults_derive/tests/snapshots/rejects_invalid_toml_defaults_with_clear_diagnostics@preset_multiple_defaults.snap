@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+multiple `default` presets in `#[derive(Defaults)]`; at most one preset may implement `Default`
+help: remove `default` from all but one `preset(...)`

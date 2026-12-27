@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ConfigSchema",
+  "description": "Root schema for `codegen/schema/config.toml`.",
+  "type": "object",
+  "properties": {
+    "enums": {
+      "description": "Closed string enums shared across root and section config keys.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/EnumParserSchema"
+      }
+    },
+    "root": {
+      "description": "Root-level keys allowed directly under `[package.metadata.bok]` or\n`bok.toml`.",
+      "$ref": "#/$defs/RootSchema"
+    },
+    "sections": {
+      "description": "Per-derive configuration sections (`[with]`, `[builder]`, `[getter]`,\netc.).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SectionSchema"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "enums",
+    "root",
+    "sections"
+  ],
+  "$defs": {
+    "EnumChoiceSchema": {
+      "description": "One string-to-variant mapping inside [`EnumParserSchema`].",
+      "type": "object",
+      "properties": {
+        "key": {
+          "description": "TOML string value.",
+          "type": "string"
+        },
+        "variant": {
+          "description": "Rust enum variant identifier.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "variant"
+      ]
+    },
+    "EnumParserSchema": {
+      "description": "Closed string enum decoder definition.",
+      "type": "object",
+      "properties": {
+        "choices": {
+          "description": "Allowed TOML string keys and their Rust enum variants.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EnumChoiceSchema"
+          }
+        },
+        "fn_name": {
+          "description": "Generated Rust parser function name.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Logical enum name referenced by `enum_ref`.",
+          "type": "string"
+        },
+        "target": {
+          "description": "Target Rust policy enum type.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "fn_name",
+        "target",
+        "choices"
+      ]
+    },
+    "FieldParser": {
+      "description": "Parsing strategy for one key or affix pair inside a\n`[package.metadata.bok.*]` section.",
+      "oneOf": [
+        {
+          "description": "Pair of `prefix = \"...\"` and `no_prefix = true` validated as Rust\nidentifier prefixes.",
+          "type": "string",
+          "const": "prefix_pair"
+        },
+        {
+          "description": "Pair of `suffix = \"...\"` and `no_suffix = true` validated as Rust\nidentifier suffixes.",
+          "type": "string",
+          "const": "suffix_pair"
+        },
+        {
+          "description": "Closed string enum referencing an entry in `[[enums]]`.",
+          "type": "string",
+          "const": "enum_str"
+        },
+        {
+          "description": "Boolean flag selecting between two Rust enum variants (`on` / `off`).",
+          "type": "string",
+          "const": "toggle"
+        },
+        {
+          "description": "Case convention name validated against `defaults.toml`\n`[[case_styles]]`.",
+          "type": "string",
+          "const": "case_style"
+        },
+        {
+          "description": "List of Rust trait paths (for example `derives = [\"Clone\", \"Debug\"]`).",
+          "type": "string",
+          "const": "path_array"
+        }
+      ]
+    },
+    "RootSchema": {
+      "description": "Root-level key inventory for `[package.metadata.bok]` and `bok.toml`.",
+      "type": "object",
+      "properties": {
+        "keys": {
+          "description": "Allowed root-level scalar/array keys (section names are added\nautomatically).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "keys"
+      ]
+    },
+    "SectionFieldSchema": {
+      "description": "One key (or affix pair) inside a [`SectionSchema`].",
+      "type": "object",
+      "properties": {
+        "enum_ref": {
+          "description": "Referenced `[[enums]]` name when `parser = \"enum_str\"`.",
+          "type": "string"
+        },
+        "field": {
+          "description": "Target field name on the generated section config struct.",
+          "type": "string"
+        },
+        "key": {
+          "description": "Primary TOML key name.",
+          "type": "string"
+        },
+        "no_key": {
+          "description": "Companion boolean opt-out key for affix pairs (`no_prefix`, `no_suffix`,\netc.).",
+          "type": "string"
+        },
+        "off": {
+          "description": "Rust variant path when `parser = \"toggle\"` is `false`.",
+          "type": "string"
+        },
+        "on": {
+          "description": "Rust variant path when `parser = \"toggle\"` is `true`.",
+          "type": "string"
+        },
+        "parser": {
+          "description": "Decoder strategy for this key.",
+          "$ref": "#/$defs/FieldParser"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "key",
+        "parser",
+        "field"
+      ]
+    },
+    "SectionSchema": {
+      "description": "One per-derive configuration section table.",
+      "type": "object",
+      "properties": {
+        "cfg": {
+          "description": "Feature-gate alias from `grammar.toml` `[cfgs]`.",
+          "type": "string"
+        },
+        "fields": {
+          "description": "Keys allowed inside this section.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SectionFieldSchema"
+          }
+        },
+        "name": {
+          "description": "Section table name (`with`, `builder`, `getter`, `defaults`, `enum_str`,\n`partial`).",
+          "type": "string"
+        },
+        "reject_ambiguous_prefix": {
+          "description": "Reject bare `prefix`/`no_prefix` with an explicit builder disambiguation\ndiagnostic.",
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "cfg",
+        "fields"
+      ]
+    }
+  }
+}

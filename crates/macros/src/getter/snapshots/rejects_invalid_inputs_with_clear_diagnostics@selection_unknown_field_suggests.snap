@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+unknown field `portx` in `#[bok(getter(only(...)))]`; did you mean `port`?

@@ -16,7 +16,7 @@ fn generated_defaults_tables_cover_known_types_and_names() {
 
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml"
@@ -40,7 +40,7 @@ fn generated_defaults_tables_cover_known_types_and_names() {
         assert_eq!(append_method("HashMap"), Some(AppendMethod::InsertMap));
     }
 
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
     {
         assert!(is_reserved_bare("self"));
         assert!(!is_reserved_bare("host"));

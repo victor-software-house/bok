@@ -1,6 +1,0 @@
-error: `prefix` must be scoped to its owning derive
-       help: use `#[bok(with(prefix = "..."))]`, `#[bok(getters(prefix = "..."))]`, or `#[bok(builder(setter_prefix = "..."))]` / `#[bok(builder(getter_prefix = "..."))]`
- --> tests/ui/compile_fail/getters_conflicting_top_and_scoped_prefix.rs:4:7
-  |
-4 | #[bok(prefix = "a_", getters(prefix = "b_"))]
-  |       ^^^^^^

@@ -56,6 +56,7 @@ pub(crate) fn split_words(ident: &str) -> Vec<String> {
 }
 
 /// Uppercases the first ASCII letter of `word`.
+#[cfg(any(feature = "enum-str", feature = "builder"))]
 pub(crate) fn capitalize(word: &str) -> String {
     let mut chars = word.chars();
     let Some(first) = chars.next() else {
@@ -68,9 +69,19 @@ pub(crate) fn capitalize(word: &str) -> String {
 }
 
 /// Turns a name into `snake_case`.
-#[cfg(feature = "builder")]
+#[cfg(any(
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) fn to_snake_case(ident: &str) -> String {
     split_words(ident).join("_")
+}
+
+/// Turns a name into `SCREAMING_SNAKE_CASE`.
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+pub(crate) fn to_screaming_snake_case(ident: &str) -> String {
+    split_words(ident).join("_").to_ascii_uppercase()
 }
 
 /// Turns a name into `PascalCase`.

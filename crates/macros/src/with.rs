@@ -6,13 +6,12 @@ mod tests;
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility, parse2};
 
 use self::extra::{emit_accumulators, emit_conv, emit_conv_option};
 use crate::attr::{
-    ConstMode, DeriveTarget, FieldOptions, IntoPolicy, PrefixPolicy, StructOptions, cfg_attrs,
-    deprecated_attrs, doc_paragraph, expect_deprecated_attr, field_docs, named_fields,
+    ConstMode, DeriveTarget, FieldOptions, IntoPolicy, PrefixPolicy, SelectedField, StructOptions,
+    cfg_attrs, deprecated_attrs, doc_paragraph, expect_deprecated_attr, field_docs, named_fields,
     prefixed_ident, raw_stem,
 };
 use crate::classify::{CollectionShape, is_known_heap_owned};
@@ -20,8 +19,8 @@ use crate::config::CrateConfig;
 use crate::defaults::naming;
 use crate::error::{MacroError, combine_error};
 use crate::setter::{
-    Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
-    option_params_and_exprs, resolve_field_policy, resolve_setter_strategy,
+    Conversion, SetterStrategy, direct_param_and_expr, effective_const_mode,
+    iter_param_and_collect, option_params_and_exprs, resolve_field_policy, resolve_setter_strategy,
 };
 
 /// Expands `#[derive(With)]` for a named-field struct.
@@ -38,14 +37,26 @@ pub(crate) fn expand_with_config(
 ) -> Result<TokenStream> {
     let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::With, config)?;
     let fields = named_fields(parsed, "With")?;
+    let selected = struct_opts.selection.select_fields(
+        &fields,
+        "with",
+        |field| FieldOptions::parse(&field.attrs, DeriveTarget::With),
+        FieldOptions::mark_state,
+    )?;
     let struct_deprecated = deprecated_attrs(&parsed.attrs);
 
-    let mut methods = Vec::with_capacity(fields.len());
+    let mut methods = Vec::with_capacity(selected.len());
     let mut errors: Option<Error> = None;
-    for field in fields {
-        match FieldOptions::parse(&field.attrs, DeriveTarget::With)
-            .and_then(|field_opts| expand_field(field, &struct_opts, &field_opts, &parsed.vis))
-        {
+    for SelectedField {
+        field,
+        ident,
+        opts,
+        inclusion: _,
+    } in selected
+        .into_iter()
+        .filter(|entry| entry.inclusion.is_included())
+    {
+        match expand_field(field, ident, &struct_opts, &opts, &parsed.vis) {
             Ok(tokens) => methods.push(tokens),
             Err(err) => combine_error(&mut errors, err),
         }
@@ -82,18 +93,11 @@ pub(super) struct FieldContext<'a> {
 
 fn expand_field(
     field: &Field,
+    ident: &Ident,
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
     struct_vis: &Visibility,
 ) -> Result<TokenStream> {
-    let Some(ident) = field.ident.as_ref() else {
-        return Err(MacroError::InvalidUsage {
-            message: String::from("expected a named struct field"),
-            help: None,
-            span: field.span(),
-        }
-        .into());
-    };
     let vis = field_opts
         .vis
         .get()
@@ -108,7 +112,8 @@ fn expand_field(
     let prefix = field_prefix
         .layer_over(&struct_opts.prefix)
         .resolve(naming::WITH_PREFIX);
-    let const_kw = if struct_opts.const_mode.is_const() {
+    let const_mode = effective_const_mode(struct_opts, field_opts);
+    let const_kw = if const_mode.is_const() {
         quote! { const }
     } else {
         TokenStream::new()
@@ -129,14 +134,9 @@ fn expand_field(
     let accums = if matches!(strategy, SetterStrategy::Skip) {
         TokenStream::new()
     } else {
-        emit_accumulators(
-            &ctx,
-            &field_opts.accumulators,
-            policy.into,
-            struct_opts.const_mode,
-        )?
+        emit_accumulators(&ctx, &field_opts.accumulators, policy.into, const_mode)?
     };
-    let main = emit_strategy(&ctx, &strategy, struct_opts.const_mode)?;
+    let main = emit_strategy(&ctx, &strategy, const_mode)?;
     Ok(quote! {
         #main
         #accums

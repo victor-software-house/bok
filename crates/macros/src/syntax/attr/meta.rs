@@ -1,37 +1,38 @@
 //! Shared item, doc, name, `#[cfg]`, and `#[deprecated]` helpers.
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 use proc_macro2::Span;
 use proc_macro2::TokenStream;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 use quote::format_ident;
 use quote::quote;
 use syn::Attribute;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use syn::Ident;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
     feature = "partial"
 ))]
 use syn::{Data, DeriveInput, Field, Fields, Result};
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 use syn::{Expr, Lit, Meta, parse_str};
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 use crate::defaults::is_reserved_bare;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -71,7 +72,7 @@ pub(crate) fn emit_dep_track(file_rel: &str) -> TokenStream {
 /// Extracts all `#[cfg(...)]` attributes from an item or field.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "partial"
 ))]
@@ -100,10 +101,25 @@ pub(crate) fn cfg_pred(attrs: &[Attribute]) -> Option<TokenStream> {
     }
 }
 
+/// One named struct field paired with its guaranteed identifier.
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+#[derive(Clone, Copy)]
+pub(crate) struct NamedField<'a> {
+    pub(crate) field: &'a Field,
+    pub(crate) ident: &'a Ident,
+}
+
 /// Reads named fields from a struct or returns a clear error.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -112,10 +128,24 @@ pub(crate) fn cfg_pred(attrs: &[Attribute]) -> Option<TokenStream> {
 pub(crate) fn named_fields<'a>(
     input: &'a DeriveInput,
     derive_name: &str,
-) -> Result<Vec<&'a Field>> {
+) -> Result<Vec<NamedField<'a>>> {
     match &input.data {
         Data::Struct(data) => match &data.fields {
-            Fields::Named(named) => Ok(named.named.iter().collect()),
+            Fields::Named(named) => named
+                .named
+                .iter()
+                .map(|field| {
+                    let Some(ident) = field.ident.as_ref() else {
+                        return Err(MacroError::InvalidUsage {
+                            message: String::from("expected a named struct field"),
+                            help: None,
+                            span: input.ident.span(),
+                        }
+                        .into());
+                    };
+                    Ok(NamedField { field, ident })
+                })
+                .collect(),
             Fields::Unnamed(_) => Err(MacroError::InvalidUsage {
                 message: format!(
                     "`#[derive({derive_name})]` requires a struct with named fields; tuple structs are not supported"
@@ -153,7 +183,7 @@ pub(crate) fn named_fields<'a>(
 }
 
 /// Reads the first doc paragraph and any trailing reference-link definitions.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) fn doc_paragraph(attrs: &[Attribute]) -> Vec<String> {
     let raw_lines: Vec<String> = attrs
         .iter()
@@ -214,10 +244,11 @@ pub(crate) fn doc_paragraph(attrs: &[Attribute]) -> Vec<String> {
 /// Strips a leading `r#` raw prefix so `r#type` prints cleanly.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn raw_stem(ident: &Ident) -> String {
     ident.to_string().trim_prefix("r#").to_owned()
@@ -247,7 +278,7 @@ pub(crate) fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ide
 }
 
 /// Builds a method ident with an optional prefix and suffix.
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 pub(crate) fn affixed_ident(prefix: &str, stem: &str, suffix: &str, span: Span) -> Result<Ident> {
     if prefix.is_empty() && suffix.is_empty() {
         if is_reserved_bare(stem) {
@@ -268,7 +299,7 @@ pub(crate) fn affixed_ident(prefix: &str, stem: &str, suffix: &str, span: Span) 
 }
 
 /// Builds `///` rustdoc lines combining a summary with an optional field doc.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) fn field_docs(stem: &str, doc_lines: &[String], verb: &str, tail: &str) -> Vec<String> {
     let summary = if tail.is_empty() {
         format!(" {verb} `{stem}`.")

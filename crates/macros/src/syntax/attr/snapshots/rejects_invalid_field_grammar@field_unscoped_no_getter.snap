@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`no_getter` must be scoped to its owning derive
+help: use `#[bok(builder(no_getter))]`

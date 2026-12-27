@@ -5,10 +5,19 @@ use proc_macro2::Span;
 use syn::ext::IdentExt;
 use syn::parse::{Parse, ParseStream};
 use syn::punctuated::Punctuated;
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+use syn::token::Paren;
 use syn::{Attribute, Ident, LitStr, Result, Token};
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -18,7 +27,7 @@ use syn::{parenthesized, parse_str};
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -53,7 +62,14 @@ impl<T> AttrSlot<T> {
     }
 
     /// Returns the source span when present.
-    #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getter",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ))]
     pub(crate) fn span(&self) -> Option<Span> {
         self.0.as_ref().map(|(_, span)| *span)
     }
@@ -61,7 +77,6 @@ impl<T> AttrSlot<T> {
     /// Returns `true` when the slot has been assigned.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
@@ -99,7 +114,7 @@ impl<T: Copy> AttrSlot<T> {
     /// Returns the stored entry or `fallback`.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "enum-str",
         feature = "defaults-toml",
@@ -114,7 +129,7 @@ impl AttrSlot<()> {
     /// Records a unit flag once, rejecting duplicates.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
@@ -151,7 +166,7 @@ pub(crate) fn parse_eq<T: Parse>(input: ParseStream<'_>) -> Result<T> {
 /// Parses a parenthesized comma-separated list `(T, T, ...)`.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -164,10 +179,27 @@ pub(crate) fn parse_scope_list<T: Parse>(input: ParseStream<'_>) -> Result<Vec<T
     Ok(entries.into_iter().collect())
 }
 
+/// Parses an optional parenthesized comma-separated list `(T, T, ...)`,
+/// returning an empty vector for bare field markers like `#[bok(getter)]`.
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+pub(crate) fn parse_optional_scope_list<T: Parse>(input: ParseStream<'_>) -> Result<Vec<T>> {
+    if !input.peek(Paren) {
+        return Ok(Vec::new());
+    }
+    parse_scope_list(input)
+}
+
 /// Parses `= "ident"` and validates it as a Rust identifier.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -209,7 +241,7 @@ pub(crate) fn parse_non_empty_str(
 /// Parses `= "stem"` for `rename` / `each` / `getter = "..."`.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -238,7 +270,7 @@ pub(crate) fn parse_ident_stem(
 /// Parses `= "prefix"` and rejects empty or invalid Rust identifier prefixes.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -276,7 +308,7 @@ pub(crate) fn parse_prefix_lit(
 /// Parses `= "suffix"` and rejects empty or invalid Rust identifier suffixes.
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",

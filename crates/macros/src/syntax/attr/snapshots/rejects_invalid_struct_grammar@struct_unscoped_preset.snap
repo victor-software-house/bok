@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`preset` must be scoped to its owning derive
+help: use `#[bok(defaults(preset(...)))]`

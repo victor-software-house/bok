@@ -1,13 +1,28 @@
 mod errors;
 
+use std::collections::BTreeMap;
+
 use indoc::indoc;
 use insta::assert_snapshot;
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::TokenStream;
 use syn::{DeriveInput, File, parse2};
 
+use super::expand_from_sources;
 use super::node::SourceFormat;
-use super::{DefaultsStructOptions, expand_from_source};
 use crate::config::CrateConfig;
+
+pub(super) fn render_inline_many(source: &str, sources: &[(&str, &str, SourceFormat)]) -> String {
+    let tokens: TokenStream = source.parse().expect("valid Rust test struct");
+    let parsed: DeriveInput = parse2(tokens).expect("DeriveInput parses");
+    let config = CrateConfig::default();
+    let map: BTreeMap<&str, (&str, SourceFormat)> = sources
+        .iter()
+        .map(|&(file_rel, content, format)| (file_rel, (content, format)))
+        .collect();
+    let expanded = expand_from_sources(&parsed, &config, &map).expect("macro expansion succeeds");
+    let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
+    prettyplease::unparse(&file)
+}
 
 pub(super) fn render_inline(
     source: &str,
@@ -15,22 +30,7 @@ pub(super) fn render_inline(
     content: &str,
     format: SourceFormat,
 ) -> String {
-    let tokens: TokenStream = source.parse().expect("valid Rust test struct");
-    let parsed: DeriveInput = parse2(tokens).expect("DeriveInput parses");
-    let config = CrateConfig::default();
-    let opts = DefaultsStructOptions::parse(&parsed.attrs, &config).expect("attributes parse");
-    let expanded = expand_from_source(
-        &parsed,
-        &opts,
-        &config,
-        file_rel,
-        Span::call_site(),
-        content,
-        format,
-    )
-    .expect("macro expansion succeeds");
-    let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
-    prettyplease::unparse(&file)
+    render_inline_many(source, &[(file_rel, content, format)])
 }
 
 pub(super) fn inline_error(
@@ -42,21 +42,10 @@ pub(super) fn inline_error(
     let tokens: TokenStream = source.parse().expect("valid Rust test struct");
     let parsed: DeriveInput = parse2(tokens).expect("DeriveInput parses");
     let config = CrateConfig::default();
-    let opts = match DefaultsStructOptions::parse(&parsed.attrs, &config) {
-        Ok(opts) => opts,
-        Err(err) => return err.to_string(),
-    };
-    expand_from_source(
-        &parsed,
-        &opts,
-        &config,
-        file_rel,
-        Span::call_site(),
-        content,
-        format,
-    )
-    .expect_err("invalid input must fail expansion")
-    .to_string()
+    let map = BTreeMap::from([(file_rel, (content, format))]);
+    expand_from_sources(&parsed, &config, &map)
+        .expect_err("invalid input must fail expansion")
+        .to_string()
 }
 
 #[cfg(feature = "defaults-toml")]
@@ -129,7 +118,7 @@ fn expands_yaml_runtime_defaults_with_nested_keys_maps_and_map_closure() {
                 pub note: Option<String>,
                 #[bok(default = 42_usize)]
                 pub fallback_limit: usize,
-                #[bok(skip)]
+                #[bok(defaults(skip))]
                 pub runtime_id: usize,
             }
         "#},
@@ -241,7 +230,7 @@ fn expands_const_nested_and_explicit_const_fallback() {
             pub struct Parent {
                 #[bok(nested)]
                 pub child: Child,
-                #[bok(skip, default = 9_u8)]
+                #[bok(defaults(skip), default = 9_u8)]
                 pub skipped: u8,
             }
         "#},
@@ -309,4 +298,70 @@ fn expands_inline_structs_slices_maps_box_and_vec_deque() {
         SourceFormat::Toml,
     );
     assert_snapshot!("defaults_toml_runtime_inline", runtime_rendered);
+}
+
+#[cfg(feature = "defaults-toml")]
+#[test]
+fn expands_multi_preset_defaults_same_file_and_multi_file() {
+    let glyphs_toml = indoc! {r#"
+        [unicode]
+        pointer = "›"
+        mask = "•"
+
+        [ascii]
+        pointer = ">"
+        mask = "*"
+    "#};
+    let rendered = render_inline(
+        indoc! {r#"
+            #[derive(Defaults)]
+            #[bok(defaults(
+                file = "glyphs.toml",
+                preset(section = "unicode", default),
+                preset(section = "ascii"),
+            ))]
+            pub struct PromptGlyphs {
+                pub pointer: String,
+                pub mask: char,
+            }
+        "#},
+        "glyphs.toml",
+        glyphs_toml,
+        SourceFormat::Toml,
+    );
+    assert_snapshot!("defaults_multi_preset_runtime", rendered);
+
+    let const_multi = render_inline_many(
+        indoc! {r#"
+            #[derive(Defaults)]
+            #[bok(defaults(
+                const,
+                preset(file = "fast.toml", fn_name = "fast", default),
+                preset(file = "safe.toml", fn_name = "safe", vis = pub(crate)),
+            ))]
+            pub struct Limits {
+                pub retries: u8,
+                pub timeout: Duration,
+            }
+        "#},
+        &[
+            (
+                "fast.toml",
+                indoc! {r#"
+                    retries = 1
+                    timeout = "500ms"
+                "#},
+                SourceFormat::Toml,
+            ),
+            (
+                "safe.toml",
+                indoc! {r#"
+                    retries = 5
+                    timeout = "5s"
+                "#},
+                SourceFormat::Toml,
+            ),
+        ],
+    );
+    assert_snapshot!("defaults_multi_preset_const_files", const_multi);
 }

@@ -1,10 +1,11 @@
 //! Built-in defaults generated from `codegen/schema/defaults.toml`.
 
+#[rustfmt::skip]
 mod generated;
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::generated::is_reserved_bare;
 #[cfg(feature = "builder")]
 pub(crate) use self::generated::is_reserved_builder_field;
@@ -15,7 +16,7 @@ pub(crate) use self::generated::{CaseRule, naming};
 pub(crate) use self::generated::{DURATION_SPECS, DurationSpec, format_canonical};
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",

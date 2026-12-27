@@ -1,4 +1,4 @@
-#[cfg(any(feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "getter", feature = "builder"))]
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
@@ -11,7 +11,7 @@ use rstest::{Context, rstest};
 use super::CrateConfig;
 #[cfg(feature = "with")]
 use crate::attr::NestedDefault;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 use crate::attr::PrefixPolicy;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use crate::attr::UnknownPolicy;
@@ -21,7 +21,7 @@ use crate::attr::{BoolPolicy, ConstMode, IntoPolicy};
 use crate::attr::{BuilderGetterDefault, DefaultImplMode, OverwritePolicy, ToBuilderMode};
 #[cfg(feature = "enum-str")]
 use crate::attr::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use crate::attr::{GetterReturn, MutPolicy};
 #[cfg(feature = "enum-str")]
 use crate::defaults::CaseRule;
@@ -36,7 +36,7 @@ fn parses_full_metadata_and_cascades_shared_defaults(
     let cfg = CrateConfig::parse_metadata_str(&manifest, "Cargo.toml").unwrap();
     assert!(cfg.config_file.is_none());
 
-    #[cfg(any(feature = "getters", feature = "builder"))]
+    #[cfg(any(feature = "getter", feature = "builder"))]
     assert_eq!(
         cfg.copy_idents,
         BTreeSet::from([String::from("Timestamp"), String::from("UserId")])
@@ -70,15 +70,15 @@ fn parses_full_metadata_and_cascades_shared_defaults(
         assert_eq!(cfg.builder.default_impl, Some(DefaultImplMode::Emit));
     }
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     {
-        assert_eq!(cfg.getters.prefix, PrefixPolicy::None);
+        assert_eq!(cfg.getter.prefix, PrefixPolicy::None);
         assert_eq!(
-            cfg.getters.suffix,
+            cfg.getter.suffix,
             PrefixPolicy::Custom(String::from("_val"))
         );
-        assert_eq!(cfg.getters.getter_return, Some(GetterReturn::Deref));
-        assert_eq!(cfg.getters.mut_policy, Some(MutPolicy::WithMut));
+        assert_eq!(cfg.getter.getter_return, Some(GetterReturn::Deref));
+        assert_eq!(cfg.getter.mut_policy, Some(MutPolicy::WithMut));
     }
 
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -212,7 +212,7 @@ fn external_section_overrides_manifest_root_shared_keys() {
     bool = "always"
 "#})]
 #[case::invalid_return_value(indoc! {r#"
-    [package.metadata.bok.getters]
+    [package.metadata.bok.getter]
     return = "owned"
 "#})]
 #[case::invalid_crate_path(indoc! {r#"
@@ -220,7 +220,7 @@ fn external_section_overrides_manifest_root_shared_keys() {
     crate = "123 bad"
 "#})]
 #[case::conflicting_suffix_and_no_suffix(indoc! {r#"
-    [package.metadata.bok.getters]
+    [package.metadata.bok.getter]
     suffix = "_val"
     no_suffix = true
 "#})]
@@ -228,8 +228,8 @@ fn external_section_overrides_manifest_root_shared_keys() {
     [package.metadata.bok.with]
     bogus = true
 "})]
-#[case::unknown_getters_key(indoc! {"
-    [package.metadata.bok.getters]
+#[case::unknown_getter_key(indoc! {"
+    [package.metadata.bok.getter]
     bogus = true
 "})]
 #[case::unknown_defaults_key(indoc! {"
@@ -284,7 +284,7 @@ fn rejects_invalid_crate_config(#[context] ctx: Context, #[case] raw: &str) {
 
 #[cfg(all(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str"
 ))]
@@ -295,7 +295,7 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
     use proc_macro2::TokenStream;
     use syn::{DeriveInput, File, parse_str, parse2};
 
-    use crate::{builder, enum_str, getters, with};
+    use crate::{builder, enum_str, getter, with};
 
     let manifest = fs::read_to_string(&path).expect("reads end_to_end_metadata fixture");
     let cfg = CrateConfig::parse_metadata_str(&manifest, "Cargo.toml").expect("valid config");
@@ -316,9 +316,9 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
     let with_out = pretty(with::expand_with_config(&struct_input, &cfg).expect("With expands"));
     assert_snapshot!("config_flows_to_with", with_out);
 
-    let getters_out =
-        pretty(getters::expand_with_config(&struct_input, &cfg).expect("Getters expands"));
-    assert_snapshot!("config_flows_to_getters_with_copy_types", getters_out);
+    let getter_out =
+        pretty(getter::expand_with_config(&struct_input, &cfg).expect("Getter expands"));
+    assert_snapshot!("config_flows_to_getter_with_copy_types", getter_out);
 
     let builder_out =
         pretty(builder::expand_derive_with_config(&struct_input, &cfg).expect("Builder expands"));

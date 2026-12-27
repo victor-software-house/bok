@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`rename` must be scoped to its owning derive
+help: use `#[bok(with(rename = "..."))]`, `#[bok(getter(rename = "..."))]`, or `#[bok(builder(rename = "..."))]`

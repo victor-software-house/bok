@@ -1,5 +1,5 @@
-error: nested `#[bok(getters(...))]` scope is not allowed inside another derive scope
+error: nested `#[bok(getter(...))]` scope is not allowed inside another derive scope
  --> tests/ui/compile_fail/nested_scope_rejected.rs:4:12
   |
-4 | #[bok(with(getters(mut)))]
-  |            ^^^^^^^
+4 | #[bok(with(getter(mut)))]
+  |            ^^^^^^

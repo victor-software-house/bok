@@ -1,136 +1,118 @@
-//! Renders `Default` and inherent constructors for `#[derive(Defaults)]`.
+//! Renders `Default`, `const` defaults, and named preset constructors for
+//! `#[derive(Defaults)]`.
 
-use proc_macro2::{Span, TokenStream};
+use std::collections::BTreeSet;
+
+use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Attribute, DeriveInput, Ident, Visibility};
+use syn::{Attribute, DeriveInput};
 
-use super::DefaultsStructOptions;
+use super::ResolvedPreset;
 use crate::attr::{
     ConstMode, DefaultImplMode, deprecated_attrs, emit_dep_track, expect_deprecated_attr,
 };
 use crate::config::CrateConfig;
-use crate::defaults::naming;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RuntimeFnPolicy {
+pub(super) enum RuntimeFnPolicy {
     Emit,
     Omit,
 }
 
-struct RenderContext<'a> {
-    parsed: &'a DeriveInput,
-    vis: &'a Visibility,
-    deprecated: &'a [Attribute],
-    file_rel: &'a str,
-    mode: ConstMode,
-    runtime_fn: RuntimeFnPolicy,
-    default_policy: DefaultImplMode,
-    const_name: Ident,
-    fn_name: Ident,
-    field_inits: &'a [TokenStream],
+pub(super) struct RenderedPreset<'a> {
+    pub(super) spec: &'a ResolvedPreset,
+    pub(super) field_inits: Vec<TokenStream>,
 }
 
 pub(super) fn emit_impls(
     parsed: &DeriveInput,
-    struct_opts: &DefaultsStructOptions,
     config: &CrateConfig,
-    file_rel: &str,
-    field_inits: &[TokenStream],
+    presets: &[RenderedPreset<'_>],
 ) -> TokenStream {
-    let vis = struct_opts.vis.get().unwrap_or(&parsed.vis);
     let deprecated = deprecated_attrs(&parsed.attrs);
-    let const_name = struct_opts
-        .const_name
-        .get()
-        .cloned()
-        .unwrap_or_else(|| Ident::new(naming::DEFAULTS_CONST, Span::call_site()));
-    let fn_name = struct_opts
-        .fn_name
-        .get()
-        .cloned()
-        .unwrap_or_else(|| Ident::new(naming::DEFAULTS_FN, Span::call_site()));
-    let default_policy = struct_opts.default_impl;
-    let runtime_fn = if default_policy == DefaultImplMode::Omit
-        || struct_opts.fn_name.is_set()
-        || struct_opts.is_scoped_vis()
-    {
-        RuntimeFnPolicy::Emit
-    } else {
-        RuntimeFnPolicy::Omit
-    };
-
-    let ctx = RenderContext {
-        parsed,
-        vis,
-        deprecated: &deprecated,
-        file_rel,
-        mode: struct_opts.const_mode,
-        runtime_fn,
-        default_policy,
-        const_name,
-        fn_name,
-        field_inits,
-    };
-
+    let expect_dep = expect_deprecated_attr(&deprecated);
     let config_track = config.dep_track();
-    let file_track = emit_dep_track(file_rel);
-    let ctor_block = emit_ctor_block(&ctx);
-    let default_impl = emit_default_impl(&ctx);
+
+    let mut seen_files = BTreeSet::new();
+    let mut file_tracks = Vec::new();
+    for preset in presets {
+        if seen_files.insert(preset.spec.file_rel.as_str()) {
+            file_tracks.push(emit_dep_track(&preset.spec.file_rel));
+        }
+    }
+
+    let ctor_items: Vec<TokenStream> = presets
+        .iter()
+        .map(|preset| emit_preset_members(preset, &deprecated))
+        .filter(|tokens| !tokens.is_empty())
+        .collect();
+
+    let name = &parsed.ident;
+    let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
+    let ctor_block = if ctor_items.is_empty() {
+        TokenStream::new()
+    } else {
+        quote! {
+            #expect_dep
+            impl #impl_generics #name #ty_generics #where_clause {
+                #(#ctor_items)*
+            }
+        }
+    };
+
+    let default_impl = presets
+        .iter()
+        .find(|preset| preset.spec.default_impl == DefaultImplMode::Emit)
+        .map_or_else(TokenStream::new, |preset| {
+            emit_default_impl(parsed, preset, expect_dep.as_ref())
+        });
 
     quote! {
         #config_track
-        #file_track
+        #(#file_tracks)*
         #ctor_block
         #default_impl
     }
 }
 
-fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
-    let name = &ctx.parsed.ident;
-    let vis = ctx.vis;
-    let deprecated = ctx.deprecated;
-    let const_name = &ctx.const_name;
-    let fn_name = &ctx.fn_name;
-    let field_inits = ctx.field_inits;
-    let (impl_generics, ty_generics, where_clause) = ctx.parsed.generics.split_for_impl();
-    let expect_dep = expect_deprecated_attr(deprecated);
-    match (ctx.mode, ctx.runtime_fn) {
+fn emit_preset_members(preset: &RenderedPreset<'_>, deprecated: &[Attribute]) -> TokenStream {
+    let spec = preset.spec;
+    let vis = &spec.vis;
+    let const_name = &spec.const_name;
+    let fn_name = &spec.fn_name;
+    let field_inits = &preset.field_inits;
+    let source_desc = spec.section.as_ref().map_or_else(
+        || format!("`{}`", spec.file_rel),
+        |(section, _)| format!("section `{section}` of `{}`", spec.file_rel),
+    );
+    match (spec.const_mode, spec.runtime_fn) {
         (ConstMode::Const, _) => {
-            let const_doc = format!(" Compile-time defaults loaded from `{}`.", ctx.file_rel);
-            let fn_doc = format!(
-                " Returns compile-time defaults loaded from `{}`.",
-                ctx.file_rel
-            );
+            let const_doc = format!(" Compile-time defaults loaded from {source_desc}.");
+            let fn_doc = format!(" Returns compile-time defaults loaded from {source_desc}.");
             quote! {
-                #expect_dep
-                impl #impl_generics #name #ty_generics #where_clause {
-                    #[doc = #const_doc]
-                    #(#deprecated)*
-                    #vis const #const_name: Self = Self {
-                        #(#field_inits,)*
-                    };
+                #[doc = #const_doc]
+                #(#deprecated)*
+                #vis const #const_name: Self = Self {
+                    #(#field_inits,)*
+                };
 
-                    #[doc = #fn_doc]
-                    #(#deprecated)*
-                    #[must_use]
-                    #vis const fn #fn_name() -> Self {
-                        Self::#const_name
-                    }
+                #[doc = #fn_doc]
+                #(#deprecated)*
+                #[must_use]
+                #vis const fn #fn_name() -> Self {
+                    Self::#const_name
                 }
             }
         }
         (ConstMode::Runtime, RuntimeFnPolicy::Emit) => {
-            let fn_doc = format!(" Returns defaults loaded from `{}`.", ctx.file_rel);
+            let fn_doc = format!(" Returns defaults loaded from {source_desc}.");
             quote! {
-                #expect_dep
-                impl #impl_generics #name #ty_generics #where_clause {
-                    #[doc = #fn_doc]
-                    #(#deprecated)*
-                    #[must_use]
-                    #vis fn #fn_name() -> Self {
-                        Self {
-                            #(#field_inits,)*
-                        }
+                #[doc = #fn_doc]
+                #(#deprecated)*
+                #[must_use]
+                #vis fn #fn_name() -> Self {
+                    Self {
+                        #(#field_inits,)*
                     }
                 }
             }
@@ -139,15 +121,19 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
     }
 }
 
-fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
-    let name = &ctx.parsed.ident;
-    let expect_dep = expect_deprecated_attr(ctx.deprecated);
-    let const_name = &ctx.const_name;
-    let fn_name = &ctx.fn_name;
-    let field_inits = ctx.field_inits;
-    let (impl_generics, ty_generics, where_clause) = ctx.parsed.generics.split_for_impl();
-    match (ctx.default_policy, ctx.mode, ctx.runtime_fn) {
-        (DefaultImplMode::Emit, ConstMode::Const, _) => quote! {
+fn emit_default_impl(
+    parsed: &DeriveInput,
+    preset: &RenderedPreset<'_>,
+    expect_dep: Option<&TokenStream>,
+) -> TokenStream {
+    let name = &parsed.ident;
+    let spec = preset.spec;
+    let const_name = &spec.const_name;
+    let fn_name = &spec.fn_name;
+    let field_inits = &preset.field_inits;
+    let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
+    match (spec.const_mode, spec.runtime_fn) {
+        (ConstMode::Const, _) => quote! {
             #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
@@ -155,7 +141,7 @@ fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
                 }
             }
         },
-        (DefaultImplMode::Emit, ConstMode::Runtime, RuntimeFnPolicy::Emit) => quote! {
+        (ConstMode::Runtime, RuntimeFnPolicy::Emit) => quote! {
             #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
@@ -163,7 +149,7 @@ fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
                 }
             }
         },
-        (DefaultImplMode::Emit, ConstMode::Runtime, RuntimeFnPolicy::Omit) => quote! {
+        (ConstMode::Runtime, RuntimeFnPolicy::Omit) => quote! {
             #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
@@ -173,6 +159,5 @@ fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
                 }
             }
         },
-        (DefaultImplMode::Omit, _, _) => TokenStream::new(),
     }
 }

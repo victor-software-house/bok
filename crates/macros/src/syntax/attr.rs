@@ -2,27 +2,37 @@
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
     feature = "partial"
 ))]
 pub(crate) mod complex;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 mod container;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 mod field;
+#[rustfmt::skip]
 pub(crate) mod generated;
 mod meta;
 pub(crate) mod parse;
 pub(crate) mod policies;
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+pub(crate) mod selection;
 
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::container::StructOptions;
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::field::FieldMode;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::field::FieldOptions;
 #[cfg(any(
     feature = "with",
@@ -37,7 +47,7 @@ pub(crate) use self::generated::atoms;
 pub(crate) use self::generated::enum_grammar;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -50,11 +60,13 @@ pub(crate) use self::generated::sub_grammars;
     feature = "partial"
 ))]
 pub(crate) use self::generated::{field_grammar, struct_grammar};
-#[cfg(feature = "getters")]
+#[cfg(feature = "builder")]
+pub(crate) use self::meta::NamedField;
+#[cfg(feature = "getter")]
 pub(crate) use self::meta::affixed_ident;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "partial"
 ))]
@@ -63,7 +75,7 @@ pub(crate) use self::meta::cfg_attrs;
 pub(crate) use self::meta::cfg_pred;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -74,14 +86,14 @@ pub(crate) use self::meta::named_fields;
 pub(crate) use self::meta::prefixed_ident;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
 pub(crate) use self::meta::raw_stem;
 pub(crate) use self::meta::{deprecated_attrs, emit_dep_track, expect_deprecated_attr};
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::meta::{doc_paragraph, field_docs};
 #[cfg(any(
     feature = "with",
@@ -120,15 +132,31 @@ pub(crate) use self::policies::{
 };
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::policies::{EachSpec, FieldConv, FieldReqPolicy};
+#[cfg(any(
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+pub(crate) use self::selection::FieldInclusion;
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+pub(crate) use self::selection::{FieldMarkState, FieldSelection, SelectedField};
 
 /// Marks which struct derive macro reads shared `#[bok(...)]` flags.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DeriveTarget {
     #[cfg(feature = "with")]
     With,
-    #[cfg(feature = "getters")]
-    Getters,
+    #[cfg(feature = "getter")]
+    Getter,
     #[cfg(feature = "builder")]
     Builder,
 }
@@ -138,9 +166,9 @@ pub(super) fn matches_with(target: DeriveTarget) -> bool {
     target == DeriveTarget::With
 }
 
-#[cfg(feature = "getters")]
-pub(super) fn matches_getters(target: DeriveTarget) -> bool {
-    target == DeriveTarget::Getters
+#[cfg(feature = "getter")]
+pub(super) fn matches_getter(target: DeriveTarget) -> bool {
+    target == DeriveTarget::Getter
 }
 
 #[cfg(feature = "builder")]
@@ -151,7 +179,7 @@ pub(super) fn matches_builder(target: DeriveTarget) -> bool {
 #[cfg(all(
     test,
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",

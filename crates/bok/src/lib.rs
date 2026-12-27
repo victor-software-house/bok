@@ -1,26 +1,27 @@
 //! Rust struct and enum ergonomics between `bon` and Lombok.
 //!
 //! `bok` combines compile-time typestate builders ([`Builder`], [`builder`]),
-//! functional `with_*` updates ([`With`]), borrowed readers ([`Getters`]),
+//! functional `with_*` updates ([`With`]), borrowed readers ([`Getter`]),
 //! `#![no_std]` unit-enum codecs ([`EnumStr`]), and compile-time declarative
 //! defaults ([`Defaults`]) behind one shared `#[bok(...)]` attribute.
 //!
 //! ## Quick start
 //!
 //! ```
-//! # #[cfg(all(feature = "builder", feature = "with", feature = "getters", feature = "std"))]
+//! # #[cfg(all(feature = "builder", feature = "with", feature = "getter", feature = "std"))]
 //! # {
 //! use core::time::Duration;
-//! use bok::{Builder, Getters, With};
 //!
-//! #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+//! use bok::{Builder, Getter, With};
+//!
+//! #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getter)]
 //! pub struct HttpConfig {
 //!     pub timeout: Duration,
 //!     pub allow_private_hosts: bool,
 //!     pub user_agent: Option<String>,
 //! }
 //!
-//! #[derive(Clone, Debug, PartialEq, Eq, Builder, Getters)]
+//! #[derive(Clone, Debug, PartialEq, Eq, Builder, Getter)]
 //! pub struct AppConfig {
 //!     pub host: String,
 //!     #[bok(nested, default)]
@@ -46,7 +47,7 @@
 //!
 //! - `[package.metadata.bok]` (or an external `config = "bok.toml"` file) sets
 //!   crate-wide defaults, per-derive policies, and custom `copy_types` shared
-//!   across [`Getters`] and [`Builder`] getters.
+//!   across [`Getter`] and [`Builder`] getters.
 //! - [`ParseEnumError`], [`ParseEnumReason`], [`CaseSensitivity`], and
 //!   [`ParseEnumFormatter`] provide `#![no_std]` `Copy` error metadata and
 //!   deferred i18n formatting for [`EnumStr`].
@@ -62,7 +63,7 @@
 //!   [`builder`] attribute for functions and inherent `impl` blocks.
 //! - `with` *(default)*: [`With`] derive for consuming `with_*` updates, nested
 //!   transforms, and flag toggles.
-//! - `getters` *(default)*: [`Getters`] derive for `foo()` and `foo_mut()`
+//! - `getter` *(default)*: [`Getter`] derive for `foo()` and `foo_mut()`
 //!   readers with no `get_` prefix.
 //! - `enum-str` *(default)*: [`EnumStr`] derive and [`ParseEnumError`].
 //! - `partial` *(default)*: [`Partial`] derive for companion `Partial<Name>`
@@ -113,8 +114,8 @@ pub mod state;
 pub use bok_macros::Defaults;
 #[cfg(feature = "enum-str")]
 pub use bok_macros::EnumStr;
-#[cfg(feature = "getters")]
-pub use bok_macros::Getters;
+#[cfg(feature = "getter")]
+pub use bok_macros::Getter;
 #[cfg(feature = "partial")]
 pub use bok_macros::Partial;
 #[cfg(feature = "with")]

@@ -1,9 +1,9 @@
 //! Syntactic Rust type classification backed by declarative `defaults.toml`.
 
-#[cfg(any(feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "getter", feature = "builder"))]
 pub(crate) mod view;
 
-#[cfg(any(feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "getter", feature = "builder"))]
 use std::collections::BTreeSet;
 
 use syn::{GenericArgument, Ident, PathArguments, PathSegment, Type, TypePath, TypeReference};
@@ -21,7 +21,7 @@ pub(crate) enum FieldShape<'a> {
     OwnedPath,
     /// Shared reference (`&T`) only; `&mut T` is classified as [`Self::Other`].
     Reference,
-    #[cfg(any(feature = "getters", feature = "builder"))]
+    #[cfg(any(feature = "getter", feature = "builder"))]
     Vec(&'a Type),
     Option(&'a Type),
     Other,
@@ -52,7 +52,7 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
 
 /// Classifies `ty`, treating any type name in `extra_copy` as
 /// [`FieldShape::CopyPrim`].
-#[cfg(any(feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "getter", feature = "builder"))]
 pub(crate) fn classify_with_copy<'a>(
     ty: &'a Type,
     extra_copy: &BTreeSet<String>,
@@ -62,8 +62,8 @@ pub(crate) fn classify_with_copy<'a>(
 
 fn classify_inner<'a>(
     ty: &'a Type,
-    #[cfg(any(feature = "getters", feature = "builder"))] extra_copy: Option<&BTreeSet<String>>,
-    #[cfg(not(any(feature = "getters", feature = "builder")))] extra_copy: Option<&()>,
+    #[cfg(any(feature = "getter", feature = "builder"))] extra_copy: Option<&BTreeSet<String>>,
+    #[cfg(not(any(feature = "getter", feature = "builder")))] extra_copy: Option<&()>,
 ) -> FieldShape<'a> {
     if matches!(
         ty,
@@ -80,7 +80,7 @@ fn classify_inner<'a>(
     if let Some(inner) = single_type_arg(ty, "Option") {
         return FieldShape::Option(inner);
     }
-    #[cfg(any(feature = "getters", feature = "builder"))]
+    #[cfg(any(feature = "getter", feature = "builder"))]
     if let Some(elem) = single_type_arg(ty, "Vec") {
         return FieldShape::Vec(elem);
     }
@@ -92,7 +92,7 @@ fn classify_inner<'a>(
             Some(LeafClass::OwnedString) => FieldShape::OwnedString,
             Some(LeafClass::OwnedPath) => FieldShape::OwnedPath,
             None => {
-                #[cfg(any(feature = "getters", feature = "builder"))]
+                #[cfg(any(feature = "getter", feature = "builder"))]
                 if extra_copy.is_some_and(|set| set.contains(&name)) {
                     return FieldShape::CopyPrim;
                 }
@@ -114,7 +114,7 @@ fn classify_inner<'a>(
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
-        #[cfg(any(feature = "getters", feature = "builder"))]
+        #[cfg(any(feature = "getter", feature = "builder"))]
         FieldShape::Vec(_) => None,
         FieldShape::Bool
         | FieldShape::CopyPrim
@@ -146,7 +146,7 @@ pub(crate) fn is_result_path(ty: &Type) -> bool {
 pub(crate) fn is_known_heap_owned(ty: &Type) -> bool {
     match classify(ty) {
         FieldShape::OwnedString | FieldShape::OwnedPath => true,
-        #[cfg(any(feature = "getters", feature = "builder"))]
+        #[cfg(any(feature = "getter", feature = "builder"))]
         FieldShape::Vec(_) => true,
         FieldShape::Option(inner) => is_known_heap_owned(inner),
         FieldShape::Bool | FieldShape::CopyPrim | FieldShape::Reference | FieldShape::Other => {

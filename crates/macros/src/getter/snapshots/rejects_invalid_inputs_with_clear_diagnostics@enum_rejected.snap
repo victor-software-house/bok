@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`#[derive(Getter)]` only supports structs with named fields, not enums

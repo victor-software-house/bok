@@ -13,7 +13,7 @@ use thiserror::Error;
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -40,17 +40,25 @@ pub(crate) enum MacroError {
     #[error("duplicate or conflicting `#[bok({group})]` option")]
     DuplicateOption { group: &'static str, span: Span },
     /// Two clashing options on the same item or field.
-    #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getter",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ))]
     #[error("`{left}` cannot be combined with `{right}`")]
     Conflict {
         left: &'static str,
         right: &'static str,
         span: Span,
     },
-    /// An affix placed at struct or field top level instead of a derive scope.
+    /// A derive-specific option placed at struct or field top level instead of
+    /// its owning derive scope.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
@@ -60,7 +68,7 @@ pub(crate) enum MacroError {
         "`{key}` must be scoped to its owning derive{}",
         HelpLine::required(help)
     )]
-    UnscopedAffix {
+    UnscopedOption {
         key: String,
         help: &'static str,
         span: Span,
@@ -68,7 +76,7 @@ pub(crate) enum MacroError {
     /// Ambiguous bare `prefix`/`no_prefix` inside a `Builder` scope.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
@@ -82,7 +90,7 @@ pub(crate) enum MacroError {
     /// A nested derive scope inside another derive scope.
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
@@ -158,21 +166,20 @@ impl MacroError {
             } => *span,
             #[cfg(any(
                 feature = "with",
-                feature = "getters",
+                feature = "getter",
                 feature = "builder",
                 feature = "defaults-toml",
                 feature = "defaults-yaml",
                 feature = "partial"
             ))]
-            Self::UnscopedAffix {
+            Self::UnscopedOption {
                 span,
                 key: _,
                 help: _,
             }
             | Self::AmbiguousBuilderAffix { span, key: _ }
-            | Self::NestedScope { span, scope: _ } => *span,
-            #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
-            Self::Conflict {
+            | Self::NestedScope { span, scope: _ }
+            | Self::Conflict {
                 span,
                 left: _,
                 right: _,
@@ -216,7 +223,7 @@ struct HelpLine<'a>(Option<&'a str>);
 impl<'a> HelpLine<'a> {
     #[cfg(any(
         feature = "with",
-        feature = "getters",
+        feature = "getter",
         feature = "builder",
         feature = "defaults-toml",
         feature = "defaults-yaml",
