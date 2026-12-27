@@ -7,12 +7,23 @@ impl Provider {
     pub const VARIANTS: &'static [Self] = &[Self::Exa, Self::DuckDuckGo];
     /// Canonical string names of every `Provider` variant.
     pub const NAMES: &'static [&'static str] = &["exa", "duckduckgo"];
+    /// Canonical names and aliases of every `Provider` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &["exa", "duckduckgo"];
     /// Returns the canonical string name of this variant.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Exa => "exa",
             Self::DuckDuckGo => "duckduckgo",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        match ::core::primitive::str::as_bytes(input) {
+            b"exa" => ::core::option::Option::Some(Self::Exa),
+            b"duckduckgo" => ::core::option::Option::Some(Self::DuckDuckGo),
+            _ => ::core::option::Option::None,
         }
     }
 }

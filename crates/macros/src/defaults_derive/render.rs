@@ -104,6 +104,8 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
     let fn_name = &ctx.fn_name;
     let field_inits = ctx.field_inits;
     let (impl_generics, ty_generics, where_clause) = ctx.parsed.generics.split_for_impl();
+    let expect_dep = (!deprecated.is_empty())
+        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     match (ctx.mode, ctx.runtime_fn) {
         (ConstMode::Const, _) => {
             let const_doc = format!(" Compile-time defaults loaded from `{}`.", ctx.file_rel);
@@ -112,14 +114,16 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
                 ctx.file_rel
             );
             quote! {
-                #(#deprecated)*
+                #expect_dep
                 impl #impl_generics #name #ty_generics #where_clause {
                     #[doc = #const_doc]
+                    #(#deprecated)*
                     #vis const #const_name: Self = Self {
                         #(#field_inits,)*
                     };
 
                     #[doc = #fn_doc]
+                    #(#deprecated)*
                     #[must_use]
                     #vis const fn #fn_name() -> Self {
                         Self::#const_name
@@ -130,9 +134,10 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
         (ConstMode::Runtime, RuntimeFnPolicy::Emit) => {
             let fn_doc = format!(" Returns defaults loaded from `{}`.", ctx.file_rel);
             quote! {
-                #(#deprecated)*
+                #expect_dep
                 impl #impl_generics #name #ty_generics #where_clause {
                     #[doc = #fn_doc]
+                    #(#deprecated)*
                     #[must_use]
                     #vis fn #fn_name() -> Self {
                         Self {
@@ -148,14 +153,15 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
 
 fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
     let name = &ctx.parsed.ident;
-    let deprecated = ctx.deprecated;
+    let expect_dep = (!ctx.deprecated.is_empty())
+        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     let const_name = &ctx.const_name;
     let fn_name = &ctx.fn_name;
     let field_inits = ctx.field_inits;
     let (impl_generics, ty_generics, where_clause) = ctx.parsed.generics.split_for_impl();
     match (ctx.default_policy, ctx.mode, ctx.runtime_fn) {
         (DefaultImplPolicy::Emit, ConstMode::Const, _) => quote! {
-            #(#deprecated)*
+            #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
                     Self::#const_name
@@ -163,7 +169,7 @@ fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
             }
         },
         (DefaultImplPolicy::Emit, ConstMode::Runtime, RuntimeFnPolicy::Emit) => quote! {
-            #(#deprecated)*
+            #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
                     Self::#fn_name()
@@ -171,7 +177,7 @@ fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
             }
         },
         (DefaultImplPolicy::Emit, ConstMode::Runtime, RuntimeFnPolicy::Omit) => quote! {
-            #(#deprecated)*
+            #expect_dep
             impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
                 fn default() -> Self {
                     Self {

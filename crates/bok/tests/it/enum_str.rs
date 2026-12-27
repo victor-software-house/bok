@@ -175,3 +175,64 @@ fn supports_all_rename_all_styles_and_trait_opt_outs() {
     assert_eq!(CopyProvider::Exa.to_string(), "exa");
     assert_eq!(CopyProvider::DuckDuckGo.as_ref(), "duckduckgo");
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CustomParseErr(String);
+
+impl From<ParseEnumError> for CustomParseErr {
+    fn from(err: ParseEnumError) -> Self {
+        Self(err.to_string())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+#[bok(trim, case_insensitive, err = CustomParseErr)]
+enum TrimmedMode {
+    #[bok(alias = "f")]
+    Fast,
+    #[bok(alias = "s")]
+    Safe,
+}
+
+const CONST_SENSITIVE: Option<OutputFormat> = OutputFormat::parse_str("yml");
+const CONST_INSENSITIVE: Option<TrimmedMode> = TrimmedMode::parse_str("  FAST\t");
+const CONST_MISS: Option<TrimmedMode> = TrimmedMode::parse_str("slow");
+
+#[deprecated(since = "0.0.1", note = "use TrimmedMode instead")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+enum DeprecatedEnumTarget {
+    Alpha,
+    Beta,
+}
+
+#[test]
+fn supports_all_names_const_parse_str_trim_and_custom_error() {
+    assert_eq!(
+        OutputFormat::ALL_NAMES,
+        &["json", "yaml", "yml", "YAML", "ndjson", "http2-stream"]
+    );
+    assert_eq!(CONST_SENSITIVE, Some(OutputFormat::Yaml));
+    assert_eq!(CONST_INSENSITIVE, Some(TrimmedMode::Fast));
+    assert_eq!(CONST_MISS, None);
+    assert_eq!(TrimmedMode::from_str("  f  "), Ok(TrimmedMode::Fast));
+    assert_eq!(TrimmedMode::from_str(" \tSafe\t "), Ok(TrimmedMode::Safe));
+    let err = TrimmedMode::from_str("  slow  ").expect_err("unknown trimmed mode");
+    assert_snapshot!(
+        err.0,
+        @r#"invalid TrimmedMode "slow"; expected one of: fast, safe"#
+    );
+}
+
+#[test]
+#[expect(deprecated, reason = "exercises EnumStr on a deprecated enum")]
+fn compiles_cleanly_for_deprecated_enum_str() {
+    assert_eq!(
+        DeprecatedEnumTarget::parse_str("alpha"),
+        Some(DeprecatedEnumTarget::Alpha)
+    );
+    assert_eq!(
+        DeprecatedEnumTarget::from_str("beta"),
+        Ok(DeprecatedEnumTarget::Beta)
+    );
+    assert_eq!(DeprecatedEnumTarget::Alpha.as_ref(), "alpha");
+}

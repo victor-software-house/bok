@@ -9,6 +9,7 @@ use syn::spanned::Spanned;
 use syn::{Error, ExprClosure, Field, Ident, Pat, PatType, Path, Result};
 
 use super::emit::{ConstMode, emit_typed_expr};
+use super::emit_inline::emit_inline_field;
 use super::node::ConfigNode;
 use super::{DefaultsFieldOptions, DefaultsStructOptions, FallbackDefault, UnknownPolicy};
 use crate::attr::{combine_error, raw_stem};
@@ -218,6 +219,17 @@ fn resolve_field_init(
 
     if let Some((closure, closure_span)) = &field_opts.custom_with {
         return emit_custom_with_default(node, closure, key_path, mode, crate_path, *closure_span);
+    }
+    if let Some((inline_mode, inline_span)) = field_opts.inline {
+        return emit_inline_field(
+            node,
+            &field.ty,
+            key_path,
+            mode,
+            inline_mode,
+            crate_path,
+            inline_span,
+        );
     }
     emit_typed_expr(node, &field.ty, key_path, mode, crate_path, ident.span())
 }

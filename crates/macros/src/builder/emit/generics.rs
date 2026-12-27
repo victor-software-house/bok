@@ -88,6 +88,14 @@ impl SplitGenerics {
         &self.state_ident
     }
 
+    pub(super) fn lifetime_args(&self) -> &[TokenStream] {
+        &self.lifetime_args
+    }
+
+    pub(super) fn type_args(&self) -> &[TokenStream] {
+        &self.type_args
+    }
+
     /// Places `State = Empty` after all user type and const params so default
     /// type arguments stay valid even when const generics are present.
     pub(super) fn struct_header(&self, state_mod: &Ident) -> TokenStream {

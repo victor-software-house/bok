@@ -1,7 +1,7 @@
 #[cfg(feature = "defaults-toml")]
 mod toml_defaults {
     use std::borrow::Cow;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::{BTreeMap, BTreeSet, VecDeque};
     use std::num::NonZeroU16;
     use std::path::PathBuf;
     use std::time::Duration;
@@ -97,6 +97,116 @@ mod toml_defaults {
             .with_tls(TlsDefaults::with_allow_insecure);
         assert_eq!(tuned.host, "staging.example.com");
         assert!(tuned.tls.allow_insecure);
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct StaticOverride {
+        mask: &'static str,
+        ip: &'static str,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    struct ConstUpstream {
+        host: &'static str,
+        port: u16,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+    #[bok(
+        file = "tests/fixtures/inline_defaults.toml",
+        section = "dns",
+        allow_unknown,
+        const_defaults
+    )]
+    struct ConstInlineDnsDefaults {
+        ttl_secs: u16,
+        #[bok(inline)]
+        upstream: ConstUpstream,
+        #[bok(inline)]
+        overrides: &'static [StaticOverride],
+    }
+
+    const CONST_OVERRIDE_COUNT: usize = ConstInlineDnsDefaults::DEFAULTS.overrides.len();
+    const FIRST_MASK: &str = ConstInlineDnsDefaults::DEFAULTS.overrides[0].mask;
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
+    struct RouteEntry {
+        host: String,
+        port: u16,
+    }
+
+    #[derive(Clone, Debug, PartialEq, Eq, Defaults)]
+    #[bok(file = "tests/fixtures/inline_defaults.toml", section = "dns")]
+    struct RuntimeInlineDnsDefaults {
+        ttl_secs: u16,
+        fallback: Box<str>,
+        queue: VecDeque<String>,
+        #[bok(inline)]
+        upstream: RouteEntry,
+        #[bok(inline)]
+        overrides: Vec<StaticOverride>,
+        #[bok(inline)]
+        routes: BTreeMap<String, RouteEntry>,
+        #[bok(inline(default))]
+        missing_optional_route: Option<RouteEntry>,
+    }
+
+    #[deprecated(since = "0.0.1", note = "use ConstInlineDnsDefaults instead")]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults)]
+    #[bok(
+        file = "tests/fixtures/inline_defaults.toml",
+        section = "dns",
+        allow_unknown,
+        const_defaults
+    )]
+    struct DeprecatedDefaultsTarget {
+        ttl_secs: u16,
+    }
+
+    #[test]
+    fn loads_inline_tables_array_of_tables_and_extended_containers() {
+        assert_eq!(CONST_OVERRIDE_COUNT, 2);
+        assert_eq!(FIRST_MASK, "*.internal");
+        assert_eq!(
+            ConstInlineDnsDefaults::DEFAULTS.upstream.host,
+            "dns.example.com"
+        );
+        assert_eq!(ConstInlineDnsDefaults::DEFAULTS.upstream.port, 853);
+        assert_eq!(
+            ConstInlineDnsDefaults::DEFAULTS.overrides[1],
+            StaticOverride {
+                mask: "*.staging",
+                ip: "198.51.100.53",
+            }
+        );
+
+        let rt = RuntimeInlineDnsDefaults::default();
+        assert_eq!(rt.ttl_secs, 300);
+        assert_eq!(&*rt.fallback, "1.1.1.1");
+        assert_eq!(
+            rt.queue,
+            VecDeque::from([String::from("primary"), String::from("secondary")])
+        );
+        assert_eq!(
+            rt.upstream,
+            RouteEntry {
+                host: String::from("dns.example.com"),
+                port: 853,
+            }
+        );
+        assert_eq!(rt.overrides.len(), 2);
+        assert_eq!(rt.routes.get("api").map(|r| r.port), Some(8443));
+        assert_eq!(
+            rt.routes.get("web").map(|r| r.host.as_str()),
+            Some("web.internal")
+        );
+        assert_eq!(rt.missing_optional_route, None);
+    }
+
+    #[test]
+    #[expect(deprecated, reason = "exercises Defaults on a deprecated struct")]
+    fn compiles_cleanly_for_deprecated_defaults_struct() {
+        assert_eq!(DeprecatedDefaultsTarget::default().ttl_secs, 300);
     }
 }
 

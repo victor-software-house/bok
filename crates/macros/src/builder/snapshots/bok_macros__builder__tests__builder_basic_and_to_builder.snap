@@ -435,6 +435,29 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
+    /// Sets `allow_private_hosts` to `value`.
+    #[must_use]
+    pub fn set_allow_private_hosts(
+        self,
+        value: bool,
+    ) -> ClientConfigBuilder<client_config_builder::SetAllowPrivateHosts<__BokState>>
+    where
+        __BokState::AllowPrivateHosts: ::bok::state::CanAssign<
+            client_config_builder::members::AllowPrivateHosts,
+        >,
+    {
+        ClientConfigBuilder {
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_allow_private_hosts: value,
+            __bok_field_user_agent: self.__bok_field_user_agent,
+            __bok_field_retries: self.__bok_field_retries,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_headers: self.__bok_field_headers,
+            __bok_field_internal_id: self.__bok_field_internal_id,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
     /// Sets `user_agent` to `Some(...)`.
     #[must_use]
     pub fn user_agent(

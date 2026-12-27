@@ -179,9 +179,10 @@ fn emit_path_expr(
         }
         "Cow" => emit_cow(node, full_ty, segment, field_name, mode, crate_path, span),
         "Option" => emit_option(node, segment, field_name, mode, crate_path, span),
-        "Vec" | "VecDeque" | "BTreeSet" | "HashSet" => emit_sequence(
+        "Vec" | "VecDeque" | "LinkedList" | "BinaryHeap" | "BTreeSet" | "HashSet" => emit_sequence(
             node, full_ty, segment, &name, field_name, mode, crate_path, span,
         ),
+        "Box" => emit_box(node, full_ty, segment, field_name, mode, crate_path, span),
         "BTreeMap" | "HashMap" => emit_map(
             node, full_ty, segment, &name, field_name, mode, crate_path, span,
         ),
@@ -258,6 +259,12 @@ fn emit_sequence(
         "Vec" => quote! { #crate_path::__private::alloc::vec![#(#rendered),*] },
         "VecDeque" => quote! {
             #crate_path::__private::alloc::collections::VecDeque::from([#(#rendered),*])
+        },
+        "LinkedList" => quote! {
+            #crate_path::__private::alloc::collections::LinkedList::from([#(#rendered),*])
+        },
+        "BinaryHeap" => quote! {
+            #crate_path::__private::alloc::collections::BinaryHeap::from([#(#rendered),*])
         },
         "BTreeSet" => quote! {
             #crate_path::__private::alloc::collections::BTreeSet::from([#(#rendered),*])
@@ -405,7 +412,12 @@ fn pair_type_args<'a>(
     Ok((first, second))
 }
 
-fn require_runtime(mode: ConstMode, ty_name: &str, field_name: &str, span: Span) -> Result<()> {
+pub(super) fn require_runtime(
+    mode: ConstMode,
+    ty_name: &str,
+    field_name: &str,
+    span: Span,
+) -> Result<()> {
     if mode == ConstMode::Const {
         return Err(Error::new(
             span,
@@ -415,4 +427,46 @@ fn require_runtime(mode: ConstMode, ty_name: &str, field_name: &str, span: Span)
         ));
     }
     Ok(())
+}
+
+fn emit_box(
+    node: &ConfigNode,
+    full_ty: &Type,
+    segment: &PathSegment,
+    field_name: &str,
+    mode: ConstMode,
+    crate_path: &Path,
+    span: Span,
+) -> Result<TokenStream> {
+    require_runtime(mode, "Box", field_name, span)?;
+    let inner = first_type_arg(segment, full_ty, field_name, span)?;
+    if let Type::Path(TypePath {
+        qself: None,
+        path,
+        attrs: _,
+    }) = inner
+        && path.is_ident("str")
+    {
+        let text = expect_str(node, "Box<str>", field_name, span)?;
+        return Ok(quote! { #crate_path::__private::alloc::boxed::Box::<str>::from(#text) });
+    }
+    if let Type::Slice(slice) = inner {
+        let items = expect_seq(node, "Box<[T]>", field_name, span)?;
+        let mut rendered = Vec::with_capacity(items.len());
+        for entry in items {
+            rendered.push(emit_typed_expr(
+                entry,
+                &slice.elem,
+                field_name,
+                mode,
+                crate_path,
+                span,
+            )?);
+        }
+        return Ok(quote! {
+            #crate_path::__private::alloc::boxed::Box::from([#(#rendered),*])
+        });
+    }
+    let expr = emit_typed_expr(node, inner, field_name, mode, crate_path, span)?;
+    Ok(quote! { #crate_path::__private::alloc::boxed::Box::new(#expr) })
 }

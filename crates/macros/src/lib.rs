@@ -83,6 +83,8 @@ pub(crate) use self::syntax::setter;
     feature = "defaults-yaml"
 ))]
 pub(crate) use self::syntax::suggest;
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) use self::syntax::type_pattern;
 
 /// Derives a typestate builder and `.to_builder()` for named-field structs.
 ///

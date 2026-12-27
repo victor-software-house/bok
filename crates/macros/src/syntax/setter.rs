@@ -1,14 +1,24 @@
 //! Shared setter logic for `With` and `Builder`.
 
-use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
-use syn::spanned::Spanned;
-use syn::{Error, ExprClosure, Ident, Pat, PatType, Result, Type};
+mod extra;
 
-use crate::attr::{BoolPolicy, FieldMode, FieldOptions, IntoPolicy, IterMode, StructOptions};
+use proc_macro2::{Span, TokenStream};
+use quote::quote;
+use syn::{Error, Result, Type};
+
+pub(crate) use self::extra::{accum_params_and_stmt, custom_with_emission};
+#[cfg(feature = "with")]
+use crate::attr::NestedDefault;
+#[cfg(feature = "builder")]
+use crate::attr::OverwritePolicy;
+use crate::attr::{
+    BoolPolicy, BoolSetterPolicy, CustomWithTarget, FieldMode, FieldOptions, FieldReqPolicy,
+    IntoPolicy, IterMode, StructOptions,
+};
 use crate::classify::{
     CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
 };
+use crate::type_pattern::matches_type_pattern;
 
 /// How a setter takes its value.
 #[derive(Clone, Copy)]
@@ -17,17 +27,111 @@ pub(crate) enum Conversion {
     Into,
 }
 
+/// Resolved per-field policy after layering `#[bok(on(...))]` and field opts.
+#[derive(Clone, Copy)]
+pub(crate) struct ResolvedPolicy {
+    pub(crate) into: IntoPolicy,
+    pub(crate) bool_policy: BoolPolicy,
+    pub(crate) required: FieldReqPolicy,
+    #[cfg(feature = "builder")]
+    pub(crate) overwrite: OverwritePolicy,
+    pub(crate) iter_from_on: Option<IterMode>,
+    pub(crate) bool_setter: BoolSetterPolicy,
+}
+
+/// Resolves effective field policy from struct defaults, `on(...)`, and field
+/// options.
+pub(crate) fn resolve_field_policy(
+    ty: &Type,
+    struct_opts: &StructOptions,
+    field_opts: &FieldOptions,
+) -> ResolvedPolicy {
+    let mut into = if struct_opts.const_mode.is_const() {
+        IntoPolicy::Exact
+    } else {
+        struct_opts.into
+    };
+    let mut bool_policy = struct_opts.bool_policy;
+    let mut required = FieldReqPolicy::Infer;
+    #[cfg(feature = "builder")]
+    let mut overwrite = struct_opts.overwrite;
+    let mut iter_from_on = None;
+    let mut bool_setter = struct_opts.bool_setter;
+
+    for rule in &struct_opts.on_rules {
+        if !matches_type_pattern(&rule.pattern, ty) {
+            continue;
+        }
+        if let Some(p) = rule.policies.into {
+            into = p;
+        }
+        if let Some(p) = rule.policies.bool_policy {
+            bool_policy = p;
+        }
+        if rule.policies.required {
+            required = FieldReqPolicy::Required;
+        }
+        #[cfg(feature = "builder")]
+        if rule.policies.overwritable {
+            overwrite = OverwritePolicy::Overwritable;
+        }
+        if let Some(mode) = rule.policies.iter {
+            iter_from_on = Some(mode);
+        }
+        if rule.policies.no_bool_setter {
+            bool_setter = BoolSetterPolicy::Omit;
+        }
+    }
+
+    if let Some((p, _)) = field_opts.into {
+        into = p;
+    }
+    if let Some((p, _)) = field_opts.bool_policy {
+        bool_policy = p;
+    }
+    #[cfg(feature = "builder")]
+    if field_opts.required.is_some() {
+        required = FieldReqPolicy::Required;
+    }
+    #[cfg(feature = "builder")]
+    if field_opts.overwritable.is_some() {
+        overwrite = OverwritePolicy::Overwritable;
+    }
+    if field_opts.no_bool_setter.is_some() {
+        bool_setter = BoolSetterPolicy::Omit;
+    }
+
+    ResolvedPolicy {
+        into,
+        bool_policy,
+        required,
+        #[cfg(feature = "builder")]
+        overwrite,
+        iter_from_on,
+        bool_setter,
+    }
+}
+
 /// Resolved setter shape for one field or param.
 pub(crate) enum SetterStrategy {
     Skip,
-    Flag,
+    Flag {
+        bool_setter: BoolSetterPolicy,
+    },
     Nested(Box<Type>),
     NestedOption(Box<Type>),
     Iter {
         mode: IterMode,
         shape: Box<CollectionShape>,
     },
-    CustomWith(Box<ExprClosure>),
+    CustomWith {
+        target: Box<CustomWithTarget>,
+        ty: Box<Type>,
+    },
+    CustomWithOption {
+        target: Box<CustomWithTarget>,
+        inner: Box<Type>,
+    },
     Optional {
         inner: Box<Type>,
         conversion: Conversion,
@@ -47,36 +151,39 @@ pub(crate) fn resolve_setter_strategy(
     if field_opts.skip.is_some() {
         return Ok(SetterStrategy::Skip);
     }
+    let policy = resolve_field_policy(ty, struct_opts, field_opts);
+
     if let Some((mode, span)) = &field_opts.mode {
-        return match mode {
-            FieldMode::Nested => Ok(option_inner(ty).map_or_else(
-                || SetterStrategy::Nested(Box::new(ty.clone())),
-                |inner| SetterStrategy::NestedOption(Box::new(inner.clone())),
-            )),
-            FieldMode::Iter(iter_mode) => {
-                let Some(shape) = collection_shape(ty) else {
-                    return Err(Error::new(
-                        *span,
-                        "`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)",
-                    ));
-                };
-                Ok(SetterStrategy::Iter {
-                    mode: *iter_mode,
-                    shape: Box::new(shape),
-                })
-            }
-            FieldMode::CustomWith(closure) => {
-                Ok(SetterStrategy::CustomWith(Box::new(closure.clone())))
-            }
-        };
+        return resolve_explicit_mode(ty, mode, *span, policy.required);
+    }
+
+    #[cfg(feature = "with")]
+    if struct_opts.nested_default == NestedDefault::Nested
+        && field_opts.no_nested.is_none()
+        && field_opts.into.is_none()
+        && field_opts.bool_policy.is_none()
+        && field_opts.accumulators.is_empty()
+    {
+        return Ok(option_inner(ty).map_or_else(
+            || SetterStrategy::Nested(Box::new(ty.clone())),
+            |inner| SetterStrategy::NestedOption(Box::new(inner.clone())),
+        ));
+    }
+
+    if let Some(iter_mode) = policy.iter_from_on
+        && let Some(shape) = collection_shape(ty)
+    {
+        return Ok(SetterStrategy::Iter {
+            mode: iter_mode,
+            shape: Box::new(shape),
+        });
     }
 
     if matches!(classify(ty), FieldShape::Bool) {
-        let policy = field_opts
-            .bool_policy
-            .map_or(struct_opts.bool_policy, |(policy, _)| policy);
-        return Ok(match policy {
-            BoolPolicy::Flag => SetterStrategy::Flag,
+        return Ok(match policy.bool_policy {
+            BoolPolicy::Flag => SetterStrategy::Flag {
+                bool_setter: policy.bool_setter,
+            },
             BoolPolicy::Param => SetterStrategy::Direct {
                 ty: Box::new(ty.clone()),
                 conversion: Conversion::Exact,
@@ -91,19 +198,68 @@ pub(crate) fn resolve_setter_strategy(
         ));
     }
 
-    let into_policy = field_opts
-        .into
-        .map_or(struct_opts.into, |(policy, _)| policy);
     if let Some(inner) = option_inner(ty) {
+        if policy.required == FieldReqPolicy::Required {
+            let conv = if policy.into == IntoPolicy::Into {
+                Conversion::Into
+            } else {
+                Conversion::Exact
+            };
+            return Ok(SetterStrategy::Direct {
+                ty: Box::new(ty.clone()),
+                conversion: conv,
+            });
+        }
         return Ok(SetterStrategy::Optional {
             inner: Box::new(inner.clone()),
-            conversion: resolve_conversion(inner, into_policy),
+            conversion: resolve_conversion(inner, policy.into),
         });
     }
     Ok(SetterStrategy::Direct {
         ty: Box::new(ty.clone()),
-        conversion: resolve_conversion(ty, into_policy),
+        conversion: resolve_conversion(ty, policy.into),
     })
+}
+
+fn resolve_explicit_mode(
+    ty: &Type,
+    mode: &FieldMode,
+    span: Span,
+    required: FieldReqPolicy,
+) -> Result<SetterStrategy> {
+    match mode {
+        FieldMode::Nested => Ok(option_inner(ty).map_or_else(
+            || SetterStrategy::Nested(Box::new(ty.clone())),
+            |inner| SetterStrategy::NestedOption(Box::new(inner.clone())),
+        )),
+        FieldMode::Iter(iter_mode) => {
+            let Some(shape) = collection_shape(ty) else {
+                return Err(Error::new(
+                    span,
+                    "`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)",
+                ));
+            };
+            Ok(SetterStrategy::Iter {
+                mode: *iter_mode,
+                shape: Box::new(shape),
+            })
+        }
+        FieldMode::CustomWith(target) => {
+            if required == FieldReqPolicy::Infer
+                && let Some(inner) = option_inner(ty)
+            {
+                Ok(SetterStrategy::CustomWithOption {
+                    target: target.clone(),
+                    inner: Box::new(inner.clone()),
+                })
+            } else {
+                Ok(SetterStrategy::CustomWith {
+                    target: target.clone(),
+                    ty: Box::new(ty.clone()),
+                })
+            }
+        }
+    }
 }
 
 /// Picks `Into<T>` or exact `T` for a type.
@@ -191,35 +347,4 @@ pub(crate) fn iter_param_and_collect(
             },
         ),
     }
-}
-
-/// Params and call expr for a custom `with` closure.
-pub(crate) fn custom_with_params_and_expr(
-    closure: &ExprClosure,
-) -> Result<(Vec<TokenStream>, TokenStream)> {
-    let mut params = Vec::with_capacity(closure.inputs.len());
-    let mut arg_names: Vec<Ident> = Vec::with_capacity(closure.inputs.len());
-    for (index, input) in closure.inputs.iter().enumerate() {
-        let Pat::Type(PatType {
-            pat,
-            ty,
-            attrs: _,
-            colon_token: _,
-        }) = input
-        else {
-            return Err(Error::new(
-                input.span(),
-                "`#[bok(with = |...| ...)]` requires explicit parameter types (e.g. `|a: T, b: U| ...`)",
-            ));
-        };
-        let arg = if let Pat::Ident(pat_ident) = pat.as_ref() {
-            pat_ident.ident.clone()
-        } else {
-            format_ident!("__bok_arg_{index}", span = pat.span())
-        };
-        params.push(quote! { #arg: #ty });
-        arg_names.push(arg);
-    }
-    let expr = quote! { ::core::convert::identity(#closure)(#(#arg_names),*) };
-    Ok((params, expr))
 }

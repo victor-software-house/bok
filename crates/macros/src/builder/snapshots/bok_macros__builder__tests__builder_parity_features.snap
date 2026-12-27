@@ -1,0 +1,419 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`RequestBuilder`].
+pub mod request_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `trace_id`.
+        type TraceId: ::bok::state::FieldSlot;
+        /// Typestate slot for `tags`.
+        type Tags: ::bok::state::FieldSlot;
+        /// Typestate slot for `dry_run`.
+        type DryRun: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type TraceId = ::bok::state::Unset;
+        type Tags = ::bok::state::Unset;
+        type DryRun = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type TraceId = ::bok::state::PreSet<members::TraceId>;
+        type Tags = ::bok::state::PreSet<members::Tags>;
+        type DryRun = ::bok::state::PreSet<members::DryRun>;
+    }
+    /// Transition marking `trace_id` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTraceId<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTraceId<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTraceId<S> {
+        type TraceId = ::bok::state::Set<members::TraceId>;
+        type Tags = S::Tags;
+        type DryRun = S::DryRun;
+    }
+    /// Transition marking `tags` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTags<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTags<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTags<S> {
+        type TraceId = S::TraceId;
+        type Tags = ::bok::state::Set<members::Tags>;
+        type DryRun = S::DryRun;
+    }
+    /// Transition marking `dry_run` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetDryRun<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetDryRun<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetDryRun<S> {
+        type TraceId = S::TraceId;
+        type Tags = S::Tags;
+        type DryRun = ::bok::state::Set<members::DryRun>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            TraceId: ::bok::state::AssignedSlot<members::TraceId>,
+            Tags: ::bok::state::AssignedSlot<members::Tags>,
+        > {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::TraceId: ::bok::state::AssignedSlot<members::TraceId>,
+        S::Tags: ::bok::state::AssignedSlot<members::Tags>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `trace_id`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct TraceId;
+        /// Field marker for `tags`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Tags;
+        /// Field marker for `dry_run`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct DryRun;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`Request`].
+#[must_use]
+pub struct RequestBuilder<__BokState: request_builder::State = request_builder::Empty> {
+    __bok_field_method: String,
+    __bok_field_trace_id: <__BokState::TraceId as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >,
+    __bok_field_tags: <__BokState::Tags as ::bok::state::FieldSlot>::Storage<
+        Vec<String>,
+    >,
+    __bok_field_dry_run: <__BokState::DryRun as ::bok::state::FieldSlot>::Storage<bool>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<__BokState: request_builder::State> ::core::fmt::Debug
+for RequestBuilder<__BokState>
+where
+    String: ::core::fmt::Debug,
+    <__BokState::TraceId as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >: ::core::fmt::Debug,
+    <__BokState::Tags as ::bok::state::FieldSlot>::Storage<
+        Vec<String>,
+    >: ::core::fmt::Debug,
+    <__BokState::DryRun as ::bok::state::FieldSlot>::Storage<bool>: ::core::fmt::Debug,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(RequestBuilder))
+            .field(::core::stringify!(method), &self.__bok_field_method)
+            .field_with(
+                ::core::stringify!(trace_id),
+                |f| {
+                    <__BokState::TraceId as ::bok::state::FieldSlot>::fmt_slot_debug::<
+                        Option<String>,
+                    >(&self.__bok_field_trace_id, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(tags),
+                |f| {
+                    <__BokState::Tags as ::bok::state::FieldSlot>::fmt_slot_debug::<
+                        Vec<String>,
+                    >(&self.__bok_field_tags, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(dry_run),
+                |f| {
+                    <__BokState::DryRun as ::bok::state::FieldSlot>::fmt_slot_debug::<
+                        bool,
+                    >(&self.__bok_field_dry_run, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<__BokState: request_builder::State> ::core::clone::Clone
+for RequestBuilder<__BokState>
+where
+    String: ::core::clone::Clone,
+    <__BokState::TraceId as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >: ::core::clone::Clone,
+    <__BokState::Tags as ::bok::state::FieldSlot>::Storage<
+        Vec<String>,
+    >: ::core::clone::Clone,
+    <__BokState::DryRun as ::bok::state::FieldSlot>::Storage<bool>: ::core::clone::Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            __bok_field_method: ::core::clone::Clone::clone(&self.__bok_field_method),
+            __bok_field_trace_id: ::core::clone::Clone::clone(
+                &self.__bok_field_trace_id,
+            ),
+            __bok_field_tags: ::core::clone::Clone::clone(&self.__bok_field_tags),
+            __bok_field_dry_run: ::core::clone::Clone::clone(&self.__bok_field_dry_run),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+impl<__BokState: request_builder::State> ::core::cmp::PartialEq
+for RequestBuilder<__BokState>
+where
+    String: ::core::cmp::PartialEq,
+    <__BokState::TraceId as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >: ::core::cmp::PartialEq,
+    <__BokState::Tags as ::bok::state::FieldSlot>::Storage<
+        Vec<String>,
+    >: ::core::cmp::PartialEq,
+    <__BokState::DryRun as ::bok::state::FieldSlot>::Storage<
+        bool,
+    >: ::core::cmp::PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        ::core::cmp::PartialEq::eq(&self.__bok_field_method, &other.__bok_field_method)
+            && ::core::cmp::PartialEq::eq(
+                &self.__bok_field_trace_id,
+                &other.__bok_field_trace_id,
+            )
+            && ::core::cmp::PartialEq::eq(
+                &self.__bok_field_tags,
+                &other.__bok_field_tags,
+            )
+            && ::core::cmp::PartialEq::eq(
+                &self.__bok_field_dry_run,
+                &other.__bok_field_dry_run,
+            )
+    }
+}
+impl<__BokState: request_builder::State> ::core::cmp::Eq for RequestBuilder<__BokState>
+where
+    String: ::core::cmp::Eq,
+    <__BokState::TraceId as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >: ::core::cmp::Eq,
+    <__BokState::Tags as ::bok::state::FieldSlot>::Storage<Vec<String>>: ::core::cmp::Eq,
+    <__BokState::DryRun as ::bok::state::FieldSlot>::Storage<bool>: ::core::cmp::Eq,
+{}
+impl<__BokState: request_builder::State> RequestBuilder<__BokState> {
+    /// Sets `trace_id`.
+    #[must_use]
+    pub fn trace_id(
+        self,
+        value: Option<String>,
+    ) -> RequestBuilder<request_builder::SetTraceId<__BokState>>
+    where
+        __BokState::TraceId: ::bok::state::CanAssign<request_builder::members::TraceId>,
+    {
+        RequestBuilder {
+            __bok_field_method: self.__bok_field_method,
+            __bok_field_trace_id: value,
+            __bok_field_tags: self.__bok_field_tags,
+            __bok_field_dry_run: self.__bok_field_dry_run,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tags`.
+    #[must_use]
+    pub fn tags(
+        self,
+        value: Vec<String>,
+    ) -> RequestBuilder<request_builder::SetTags<__BokState>>
+    where
+        __BokState::Tags: ::bok::state::CanAssign<request_builder::members::Tags>,
+    {
+        RequestBuilder {
+            __bok_field_method: self.__bok_field_method,
+            __bok_field_trace_id: self.__bok_field_trace_id,
+            __bok_field_tags: value,
+            __bok_field_dry_run: self.__bok_field_dry_run,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Appends to `tags`.
+    #[must_use]
+    pub fn add_tag(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> RequestBuilder<request_builder::SetTags<__BokState>>
+    where
+        Vec<String>: ::core::default::Default,
+    {
+        let mut __bok_acc: Vec<String> = ::core::option::Option::unwrap_or_default(
+            <__BokState::Tags as ::bok::state::FieldSlot>::into_option(
+                self.__bok_field_tags,
+            ),
+        );
+        __bok_acc.push(::core::convert::Into::into(value));
+        RequestBuilder {
+            __bok_field_method: self.__bok_field_method,
+            __bok_field_trace_id: self.__bok_field_trace_id,
+            __bok_field_tags: __bok_acc,
+            __bok_field_dry_run: self.__bok_field_dry_run,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `dry_run` to `true`.
+    #[must_use]
+    pub fn dry_run(self) -> RequestBuilder<request_builder::SetDryRun<__BokState>>
+    where
+        __BokState::DryRun: ::bok::state::CanAssign<request_builder::members::DryRun>,
+    {
+        RequestBuilder {
+            __bok_field_method: self.__bok_field_method,
+            __bok_field_trace_id: self.__bok_field_trace_id,
+            __bok_field_tags: self.__bok_field_tags,
+            __bok_field_dry_run: true,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `dry_run` to `false`.
+    #[must_use]
+    pub fn without_dry_run(
+        self,
+    ) -> RequestBuilder<request_builder::SetDryRun<__BokState>>
+    where
+        __BokState::DryRun: ::bok::state::CanAssign<request_builder::members::DryRun>,
+    {
+        RequestBuilder {
+            __bok_field_method: self.__bok_field_method,
+            __bok_field_trace_id: self.__bok_field_trace_id,
+            __bok_field_tags: self.__bok_field_tags,
+            __bok_field_dry_run: false,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `method`.
+    #[must_use]
+    pub fn get_method(&self) -> &str {
+        ::core::ops::Deref::deref(&self.__bok_field_method)
+    }
+    /// Returns `trace_id`.
+    #[must_use]
+    pub fn get_trace_id(&self) -> ::core::option::Option<&str>
+    where
+        __BokState::TraceId: ::bok::state::AssignedSlot<
+            request_builder::members::TraceId,
+        >,
+    {
+        ::core::option::Option::as_deref(
+            <__BokState::TraceId as ::bok::state::AssignedSlot<
+                request_builder::members::TraceId,
+            >>::as_value(&self.__bok_field_trace_id),
+        )
+    }
+    /// Returns `tags`.
+    #[must_use]
+    pub fn get_tags(&self) -> &[String]
+    where
+        __BokState::Tags: ::bok::state::AssignedSlot<request_builder::members::Tags>,
+    {
+        ::core::ops::Deref::deref(
+            <__BokState::Tags as ::bok::state::AssignedSlot<
+                request_builder::members::Tags,
+            >>::as_value(&self.__bok_field_tags),
+        )
+    }
+    /// Returns `dry_run`.
+    #[must_use]
+    pub fn get_dry_run(&self) -> ::core::option::Option<bool> {
+        match <__BokState::DryRun as ::bok::state::FieldSlot>::as_option(
+            &self.__bok_field_dry_run,
+        ) {
+            ::core::option::Option::Some(__bok_v) => {
+                ::core::option::Option::Some(*__bok_v)
+            }
+            ::core::option::Option::None => ::core::option::Option::None,
+        }
+    }
+    /// Builds [`Request`].
+    #[must_use]
+    pub fn build(self) -> Request
+    where
+        __BokState::TraceId: ::bok::state::AssignedSlot<
+            request_builder::members::TraceId,
+        >,
+        __BokState::Tags: ::bok::state::AssignedSlot<request_builder::members::Tags>,
+    {
+        Request {
+            method: self.__bok_field_method,
+            trace_id: <__BokState::TraceId as ::bok::state::AssignedSlot<
+                request_builder::members::TraceId,
+            >>::into_value(self.__bok_field_trace_id),
+            tags: <__BokState::Tags as ::bok::state::AssignedSlot<
+                request_builder::members::Tags,
+            >>::into_value(self.__bok_field_tags),
+            dry_run: ::core::option::Option::unwrap_or(
+                <__BokState::DryRun as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_dry_run,
+                ),
+                false,
+            ),
+        }
+    }
+}
+impl Request {
+    /// Starts a new [`RequestBuilder`] for [`Request`].
+    #[must_use]
+    pub fn builder(
+        method: impl ::core::convert::Into<String>,
+    ) -> RequestBuilder<request_builder::Empty> {
+        RequestBuilder {
+            __bok_field_method: ::core::convert::Into::into(method),
+            __bok_field_trace_id: (),
+            __bok_field_tags: (),
+            __bok_field_dry_run: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`RequestBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> RequestBuilder<request_builder::AllSet> {
+        RequestBuilder {
+            __bok_field_method: self.method,
+            __bok_field_trace_id: self.trace_id,
+            __bok_field_tags: self.tags,
+            __bok_field_dry_run: self.dry_run,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}

@@ -53,6 +53,9 @@ sequence = [
   "HashSet",
   "IndexSet",
 ]
+push_seq = ["Vec", "BinaryHeap"]
+push_back_seq = ["VecDeque", "LinkedList"]
+insert_seq = ["BTreeSet", "HashSet", "IndexSet"]
 map = ["BTreeMap", "HashMap", "IndexMap"]
 
 [identifiers]
@@ -64,6 +67,8 @@ crate_path = "::bok"
 with_prefix = "with_"
 clear_prefix = "without_"
 maybe_prefix = "maybe_"
+bool_setter_prefix = "set_"
+builder_getter_prefix = "get_"
 getters_prefix = ""
 mut_suffix = "_mut"
 builder_prefix = ""
@@ -85,8 +90,10 @@ struct = [
   "exact",
   "flag",
   "bool_param",
+  "no_bool_setter",
   "prefix",
   "no_prefix",
+  "suffix",
   "vis",
   "copy",
   "ref",
@@ -100,6 +107,14 @@ struct = [
   "to_builder_fn",
   "no_to_builder",
   "overwritable",
+  "on",
+  "getter",
+  "no_getter",
+  "derive",
+  "const",
+  "const_fn",
+  "default_impl",
+  "nested",
   "crate",
   "with",
   "getters",
@@ -120,9 +135,15 @@ field = [
   "exact",
   "flag",
   "bool_param",
+  "no_bool_setter",
   "nested",
+  "no_nested",
   "iter",
   "iter_into",
+  "push",
+  "push_into",
+  "insert",
+  "insert_into",
   "with",
   "rename",
   "vis",
@@ -134,17 +155,24 @@ field = [
   "overwritable",
   "default",
   "field",
+  "start_fn",
+  "required",
+  "getter",
+  "no_getter",
   "getters",
   "builder",
   "defaults",
   "key",
+  "inline",
 ]
 enum = [
   "rename_all",
   "case_insensitive",
+  "trim",
   "copy",
   "no_display",
   "no_from_str",
+  "err",
   "vis",
   "crate",
 ]
@@ -154,6 +182,7 @@ fn_builder = [
   "exact",
   "flag",
   "bool_param",
+  "no_bool_setter",
   "prefix",
   "no_prefix",
   "builder_name",
@@ -161,6 +190,13 @@ fn_builder = [
   "start_fn",
   "finish_fn",
   "overwritable",
+  "on",
+  "getter",
+  "no_getter",
+  "derive",
+  "const",
+  "const_fn",
+  "into_future",
   "vis",
   "crate",
 ]

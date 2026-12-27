@@ -102,10 +102,15 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
 }
 
 #[rstest]
-#[case::const_fn_rejected(
-    "",
-    "pub const fn bad(x: u8) -> u8 { x }",
-    "`#[bok::builder]` does not support `const fn`"
+#[case::const_async_rejected(
+    "const",
+    "pub async fn bad(x: u8) -> u8 { x }",
+    "`#[bok::builder]` cannot combine `const` and `async`"
+)]
+#[case::into_future_requires_async(
+    "into_future",
+    "pub fn bad(x: u8) -> u8 { x }",
+    "`#[bok(into_future)]` requires an `async fn`"
 )]
 #[case::extern_fn_rejected(
     "",
@@ -115,17 +120,12 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
 #[case::struct_guided_to_derive(
     "",
     "pub struct Config { pub port: u16 }",
-    "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and inherent `impl` blocks"
+    "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and `impl` blocks"
 )]
 #[case::enum_rejected(
     "",
     "pub enum Mode { Fast }",
-    "`#[bok::builder]` only supports free functions and inherent `impl` blocks"
-)]
-#[case::trait_impl_rejected(
-    "",
-    "impl Default for Foo { fn default() -> Self { Foo } }",
-    "`#[bok::builder]` only supports free functions and inherent `impl` blocks, not trait `impl` blocks"
+    "`#[bok::builder]` only supports free functions and `impl` blocks"
 )]
 #[case::impl_without_builder_methods(
     "",
@@ -137,20 +137,15 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
     "impl Foo { #[builder] #[bok::builder] pub fn dup(&self) {} }",
     "duplicate `#[builder]` attribute on method"
 )]
-#[case::destructured_param_rejected(
+#[case::destructured_param_requires_rename(
     "",
     "pub fn bad((a, b): (u8, u8)) -> u8 { a + b }",
-    "`#[bok::builder]` parameters must be simple identifiers"
+    r#"destructured parameter pattern in `#[bok::builder]` requires `#[bok(rename = "...")]`"#
 )]
-#[case::impl_trait_param_rejected(
+#[case::wildcard_param_requires_rename_skip_or_default(
     "",
-    "pub fn bad(x: impl Copy) -> bool { let _ = x; true }",
-    "`impl Trait` parameter types are not supported in `#[bok::builder]`; use a named generic type parameter instead"
-)]
-#[case::arbitrary_self_receiver_rejected(
-    "",
-    "impl Foo { #[builder] pub fn bad(self: Box<Self>) {} }",
-    "`#[bok::builder]` does not support arbitrary `self: Type` receivers"
+    "pub fn bad(_: u8) -> u8 { 1 }",
+    r#"wildcard `_` parameter in `#[bok::builder]` requires `#[bok(rename = "...")]`, `#[bok(skip)]`, or `#[bok(default)]`"#
 )]
 #[case::to_builder_rejected_on_fn(
     "no_to_builder",
@@ -166,11 +161,6 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
     r#"finish_fn = "123""#,
     "pub fn bad(x: u8) -> u8 { x }",
     "`finish_fn` must be a valid Rust identifier: expected identifier"
-)]
-#[case::nested_impl_trait_rejected(
-    "",
-    "pub fn bad(x: Option<(u8, impl Copy)>) -> bool { let _ = x; true }",
-    "`impl Trait` parameter types are not supported in `#[bok::builder]`; use a named generic type parameter instead"
 )]
 #[case::name_value_method_builder_rejected(
     "",
@@ -221,6 +211,18 @@ fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
 #[case::self_inside_nested_types(
     "",
     "impl Client { #[builder] pub fn pair(&self, other: Option<(Self, &[Self])>) -> Option<(Self, &Self)> where Self: Clone { let _ = other; None } }"
+)]
+#[case::const_and_start_fn(
+    "",
+    "pub const fn sum(#[bok(start_fn)] base: u32, delta: u32) -> u32 { base + delta }"
+)]
+#[case::into_future_and_impl_trait(
+    "into_future",
+    r#"pub async fn send(msg: impl AsRef<str>, #[bok(rename = "pair")] (a, b): (u8, u8)) -> usize { msg.as_ref().len() + usize::from(a) + usize::from(b) }"#
+)]
+#[case::trait_impl_and_boxed_self(
+    "",
+    r#"impl Greeter for Friendly { #[builder(builder_name = "GreeterGreetBuilder")] fn greet(self: Box<Self>, name: &str) -> String { format!("{}: {name}", self.prefix) } }"#
 )]
 fn expands_additional_fn_options_and_nested_type_rewrites(
     #[context] ctx: Context,

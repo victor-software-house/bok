@@ -7,6 +7,12 @@ impl LogLevel {
     pub(crate) const VARIANTS: &'static [Self] = &[Self::Warning, Self::HTTPTrace];
     /// Canonical string names of every `LogLevel` variant.
     pub(crate) const NAMES: &'static [&'static str] = &["warning", "http_trace"];
+    /// Canonical names and aliases of every `LogLevel` variant.
+    pub(crate) const ALL_NAMES: &'static [&'static str] = &[
+        "warning",
+        "warn",
+        "http_trace",
+    ];
     /// Returns the canonical string name of this variant.
     #[must_use]
     pub(crate) const fn as_str(&self) -> &'static str {
@@ -14,6 +20,19 @@ impl LogLevel {
             Self::Warning => "warning",
             Self::HTTPTrace => "http_trace",
         }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub(crate) const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        if my_bok::__private::eq_ignore_ascii_case(input, "warning")
+            || my_bok::__private::eq_ignore_ascii_case(input, "warn")
+        {
+            return ::core::option::Option::Some(Self::Warning);
+        }
+        if my_bok::__private::eq_ignore_ascii_case(input, "http_trace") {
+            return ::core::option::Option::Some(Self::HTTPTrace);
+        }
+        ::core::option::Option::None
     }
 }
 impl ::core::convert::AsRef<str> for LogLevel {

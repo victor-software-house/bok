@@ -14,12 +14,18 @@
 
 ## 2. Full `bon` parity and helpers (`BOK-002`)
 
-- [ ] 2.1 Add `#[bok(start_fn)]`, `#[bok(required)]` on `Option<T>`, `#[bok(on(TypePattern, ...))]`, builder `#[bok(getter)]`, and `#[bok(derive(...))]`.
-  Verify: expansion snapshots and runtime `rstest` tests pass.
-- [ ] 2.2 Add `#[bok(with = path)]`, `Result` `with`, `with` on `Option<T>`, `#[bok(const)]`, `#[bok(into_future)]`, `impl Trait` args, custom `self`, arg patterns/`_`, and trait `impl`s.
-  Verify: expansion snapshots and runtime `rstest` tests pass.
-- [ ] 2.3 Add runtime `bool` flag setters, `push`/`push_into`/`insert_into`, `const_fn`, `#[cfg]` forwarding, `Defaults` inline sub-structs/`[[array_of_tables]]`/full std types, `EnumStr` `trim`/`const fn parse_str`/`err`/`ALL_NAMES`, `Builder` `default_impl`, `With` struct `nested`, and `Getters` `suffix`.
-  Verify: `INSTA_UPDATE=no mise run -c verify` passes with zero warnings.
+- [x] 2.1 Add `start_fn`, `required`, `on(...)`, builder `getter`, and `derive(...)`.
+  Verify: expansion snapshots and runtime tests pass.
+  Evidence (2026-12-27 UTC): Verified in [builder/parity.rs][builder-parity].
+  All tests and snapshots passed.
+- [x] 2.2 Add `with = path`, `Result` `with`, `const`, `into_future`, `impl Trait`, custom `self`, patterns, and trait `impl`s.
+  Verify: expansion snapshots and runtime tests pass.
+  Evidence (2026-12-27 UTC): Verified in [builder/parity.rs][builder-parity] and [fn_builder/parity.rs][fn-builder-parity].
+  All tests passed.
+- [x] 2.3 Add `set_<flag>`, `push`/`insert`, `const_fn`, `#[cfg]`, inline `Defaults`, `EnumStr` extras, `default_impl`, struct `nested`, and `suffix`.
+  Verify: `INSTA_UPDATE=no mise run -c verify` passes.
+  Evidence (2026-12-27 UTC): Fixed [PR 25][bok#25] review threads and verified [defaults.rs][defaults-it], [enum_str.rs][enum-str-it], [getters.rs][getters-it], and [with.rs][with-it].
+  Full `verify` passed with zero warnings.
 
 ## 3. Full test suite and docs (`BOK-003`)
 
@@ -31,3 +37,10 @@
 [defaults-toml]: ../../../crates/macros/src/assets/defaults.toml
 [defaults-parser]: ../../../crates/macros/src/syntax/defaults/parser.rs
 [api-docs]: ../../../docs/api.md
+[builder-parity]: ../../../crates/bok/tests/it/builder/parity.rs
+[fn-builder-parity]: ../../../crates/bok/tests/it/fn_builder/parity.rs
+[defaults-it]: ../../../crates/bok/tests/it/defaults.rs
+[enum-str-it]: ../../../crates/bok/tests/it/enum_str.rs
+[getters-it]: ../../../crates/bok/tests/it/getters.rs
+[with-it]: ../../../crates/bok/tests/it/with.rs
+[bok#25]: https://github.com/victor-software-house/bok/pull/25

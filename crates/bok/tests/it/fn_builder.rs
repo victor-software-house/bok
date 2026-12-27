@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use insta::assert_snapshot;
 use rstest::rstest;
 
-fn block_on<F: Future + Send>(future: F) -> F::Output {
+pub(super) fn block_on_local<F: Future>(future: F) -> F::Output {
     let waker = Waker::noop();
     let mut cx = Context::from_waker(waker);
     let mut pinned = pin!(future);
@@ -16,6 +16,10 @@ fn block_on<F: Future + Send>(future: F) -> F::Output {
             return output;
         }
     }
+}
+
+pub(super) fn block_on<F: Future + Send>(future: F) -> F::Output {
+    block_on_local(future)
 }
 
 #[bok::builder]
@@ -244,3 +248,5 @@ fn handles_concrete_type_named_s_self_assoc_where_bounds_and_cfg_attrs() {
     assert_eq!(next, S { count: 15 });
     assert_eq!(base.convert().other(next).call(), 25);
 }
+
+mod parity;

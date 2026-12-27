@@ -98,6 +98,25 @@ fn expands_custom_names_no_to_builder_and_scoped_options() {
     assert_snapshot!("builder_custom_names_no_to_builder_and_scoped", output);
 }
 
+#[test]
+fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
+    let output = render_expansion(indoc! {r#"
+        #[derive(Builder)]
+        #[bok(derive(Clone, Debug, PartialEq, Eq), on(String, into), getter)]
+        pub struct Request {
+            #[bok(start_fn)]
+            pub method: String,
+            #[bok(required)]
+            pub trace_id: Option<String>,
+            #[bok(push_into = "add_tag")]
+            pub tags: Vec<String>,
+            #[bok(no_bool_setter)]
+            pub dry_run: bool,
+        }
+    "#});
+    assert_snapshot!("builder_parity_features", output);
+}
+
 #[rstest]
 #[case::public("pub", 1, "pub")]
 #[case::public_nested("pub", 2, "pub")]

@@ -4,9 +4,15 @@
 mod container;
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 mod field;
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+mod parse_opts;
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+mod policies;
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+mod validate;
 
 use proc_macro2::Span;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "builder"))]
 use quote::format_ident;
 #[cfg(any(
     feature = "with",
@@ -47,7 +53,29 @@ pub(crate) use self::field::DefaultFallback;
 pub(crate) use self::field::FieldOptions;
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::field::{FieldMode, IterMode};
+#[cfg(feature = "getters")]
+pub(crate) use self::parse_opts::{affixed_ident, validate_suffix};
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+pub(crate) use self::parse_opts::{cfg_attrs, normalize_stem, validate_prefix};
+#[cfg(feature = "builder")]
+pub(crate) use self::parse_opts::{
+    cfg_pred, parse_builder_getter, parse_derive_list, parse_into_future,
+};
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) use self::parse_opts::{parse_push_spec, parse_with_target};
+#[cfg(feature = "with")]
+pub(crate) use self::policies::NestedDefault;
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) use self::policies::{
+    AccumConv, AccumOp, BoolSetterPolicy, ConstMode, CustomWithTarget, FieldReqPolicy, PushSpec,
+    WithPathTarget,
+};
+#[cfg(feature = "builder")]
+pub(crate) use self::policies::{
+    BuilderDerives, BuilderGetterConfig, BuilderGetterDefault, BuilderGetterToggle,
+    DefaultImplMode, IntoFutureMode, OverwritePolicy, ParamMut, ToBuilderMode,
+};
+#[cfg(any(feature = "with", feature = "builder"))]
 use crate::defaults::MacroDefaults;
 use crate::suggest;
 
@@ -87,8 +115,8 @@ pub(crate) enum BoolPolicy {
     Param,
 }
 
-/// Controls how `#[derive(Getters)]` returns a field.
-#[cfg(feature = "getters")]
+/// Controls how getters return a field.
+#[cfg(any(feature = "getters", feature = "builder"))]
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum GetterReturn {
     /// Smart borrowed views and `Copy` primitives by value.
@@ -282,7 +310,7 @@ pub(crate) fn raw_stem(ident: &Ident) -> String {
 
 /// Builds a safe method ident from `prefix` and `stem`, rejecting reserved
 /// non-raw identifiers when `prefix` is empty.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ident> {
     if prefix.is_empty() {
         if MacroDefaults::get().is_reserved_bare(stem) {
@@ -402,43 +430,6 @@ pub(crate) fn parse_ident_lit(meta: &ParseNestedMeta<'_>, name: &str) -> Result<
             format!("`{name}` must be a valid Rust identifier: {err}"),
         )
     })
-}
-
-/// Validates and strips an optional leading `r#` from a `rename = "..."` stem.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(super) fn normalize_stem(text: &str, span: Span) -> Result<String> {
-    let stem = text.strip_prefix("r#").unwrap_or(text);
-    if stem.is_empty() {
-        return Err(Error::new(span, "`rename` must not be empty"));
-    }
-    if !is_ident_fragment(stem) {
-        return Err(Error::new(
-            span,
-            "`rename` must be a valid Rust identifier stem",
-        ));
-    }
-    Ok(stem.to_owned())
-}
-
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(crate) fn validate_prefix(text: &str, span: Span) -> Result<()> {
-    if !text.is_empty() && !is_ident_fragment(text) {
-        return Err(Error::new(
-            span,
-            "`prefix` must be empty or a valid Rust identifier prefix",
-        ));
-    }
-    Ok(())
-}
-
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-fn is_ident_fragment(text: &str) -> bool {
-    if text.is_empty() || text.contains(char::is_whitespace) || text.starts_with("r#") {
-        return false;
-    }
-    parse_str::<Ident>(text).is_ok()
-        || parse_str::<Ident>(&format!("r#{text}")).is_ok()
-        || parse_str::<Ident>(&format!("{text}_")).is_ok()
 }
 
 pub(crate) fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {

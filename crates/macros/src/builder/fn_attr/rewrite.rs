@@ -1,66 +1,161 @@
-//! `Self` type/expression substitution and `impl Trait` guards for
-//! `#[bok::builder]`.
+//! Rewrites `Self` and `impl Trait` args.
+
+use std::collections::BTreeSet;
 
 use proc_macro2::Span;
+use quote::format_ident;
 use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
 use syn::{
-    Error, Expr, GenericArgument, GenericParam, Generics, Ident, Path, PathArguments, QSelf,
-    Result, ReturnType, Token, Type, TypeParamBound, WhereClause, WherePredicate,
+    Expr, GenericArgument, GenericParam, Generics, Ident, Path, PathArguments, QSelf, ReturnType,
+    Token, Type, TypeParam, TypeParamBound, TypePath, WhereClause, WherePredicate,
 };
 
-/// Rejects `impl Trait` in builder param types.
-pub(super) fn reject_impl_trait(ty: &Type) -> Result<()> {
-    match ty {
-        Type::ImplTrait(_) => Err(Error::new(
-            ty.span(),
-            "`impl Trait` parameter types are not supported in `#[bok::builder]`; use a named generic type parameter instead",
-        )),
-        Type::Reference(node) => reject_impl_trait(&node.elem),
-        Type::Slice(node) => reject_impl_trait(&node.elem),
-        Type::Array(node) => reject_impl_trait(&node.elem),
-        Type::Paren(node) => reject_impl_trait(&node.elem),
-        Type::Group(node) => reject_impl_trait(&node.elem),
-        Type::Ptr(node) => reject_impl_trait(&node.elem),
-        Type::Tuple(node) => {
-            for elem in &node.elems {
-                reject_impl_trait(elem)?;
-            }
-            Ok(())
-        }
-        Type::Path(node) => {
-            if let Some(qself) = &node.qself {
-                reject_impl_trait(&qself.ty)?;
-            }
-            for seg in &node.path.segments {
-                match &seg.arguments {
-                    PathArguments::None => {}
-                    PathArguments::AngleBracketed(args) => {
-                        for arg in &args.args {
-                            if let GenericArgument::Type(inner) = arg {
-                                reject_impl_trait(inner)?;
-                            }
-                        }
+/// Rewrites every `impl Trait` inside `ty` into synthetic generic type params.
+pub(super) struct ImplTraitDesugarer {
+    next_index: usize,
+    used_names: BTreeSet<String>,
+    pub(super) synthetic: Vec<TypeParam>,
+}
+
+impl ImplTraitDesugarer {
+    pub(super) fn new(existing: &[&Generics]) -> Self {
+        let mut used_names = BTreeSet::new();
+        for generics in existing {
+            for param in &generics.params {
+                match param {
+                    GenericParam::Type(tp) => {
+                        used_names.insert(tp.ident.to_string());
                     }
-                    PathArguments::Parenthesized(args) => {
-                        for input in &args.inputs {
-                            reject_impl_trait(&input.ty)?;
-                        }
-                        if let ReturnType::Type(_, out) = &args.output {
-                            reject_impl_trait(out)?;
+                    GenericParam::Const(cp) => {
+                        used_names.insert(cp.ident.to_string());
+                    }
+                    GenericParam::Lifetime(_) => {}
+                }
+            }
+        }
+        Self {
+            next_index: 0,
+            used_names,
+            synthetic: Vec::new(),
+        }
+    }
+
+    pub(super) fn desugar_ty(&mut self, ty: &mut Type) {
+        match ty {
+            Type::ImplTrait(impl_trait) => {
+                for bound in &mut impl_trait.bounds {
+                    if let TypeParamBound::Trait(trait_bound) = bound {
+                        self.desugar_path_args(&mut trait_bound.path);
+                    }
+                }
+                let ident = self.fresh_ident(impl_trait.impl_token.span);
+                let bounds = impl_trait.bounds.clone();
+                self.synthetic.push(TypeParam {
+                    attrs: Vec::new(),
+                    ident: ident.clone(),
+                    colon_token: Some(Token![:](impl_trait.impl_token.span)),
+                    bounds,
+                    default: None,
+                });
+                *ty = Type::Path(TypePath {
+                    qself: None,
+                    path: Path::from(ident),
+                    attrs: Vec::new(),
+                });
+            }
+            Type::Reference(node) => self.desugar_ty(&mut node.elem),
+            Type::Slice(node) => self.desugar_ty(&mut node.elem),
+            Type::Array(node) => self.desugar_ty(&mut node.elem),
+            Type::Paren(node) => self.desugar_ty(&mut node.elem),
+            Type::Group(node) => self.desugar_ty(&mut node.elem),
+            Type::Ptr(node) => self.desugar_ty(&mut node.elem),
+            Type::Tuple(node) => {
+                for elem in &mut node.elems {
+                    self.desugar_ty(elem);
+                }
+            }
+            Type::Path(node) => {
+                if let Some(qself) = &mut node.qself {
+                    self.desugar_ty(&mut qself.ty);
+                }
+                self.desugar_path_args(&mut node.path);
+            }
+            Type::FnPtr(_)
+            | Type::Infer(_)
+            | Type::Macro(_)
+            | Type::Never(_)
+            | Type::TraitObject(_)
+            | Type::Verbatim(_)
+            | _ => {}
+        }
+    }
+
+    /// Inserts synthetic type params after lifetimes and existing type params
+    /// (and before any const params).
+    pub(super) fn insert_into(&self, generics: &mut Generics) {
+        if self.synthetic.is_empty() {
+            return;
+        }
+        let existing: Vec<GenericParam> = generics.params.iter().cloned().collect();
+        let mut rebuilt = Punctuated::new();
+        rebuilt.extend(
+            existing
+                .iter()
+                .filter(|p| matches!(p, GenericParam::Lifetime(_)))
+                .cloned(),
+        );
+        rebuilt.extend(
+            existing
+                .iter()
+                .filter(|p| matches!(p, GenericParam::Type(_)))
+                .cloned(),
+        );
+        rebuilt.extend(self.synthetic.iter().cloned().map(GenericParam::Type));
+        rebuilt.extend(
+            existing
+                .into_iter()
+                .filter(|p| matches!(p, GenericParam::Const(_))),
+        );
+        generics.params = rebuilt;
+    }
+
+    fn desugar_path_args(&mut self, path: &mut Path) {
+        for seg in &mut path.segments {
+            match &mut seg.arguments {
+                PathArguments::None => {}
+                PathArguments::AngleBracketed(args) => {
+                    for arg in &mut args.args {
+                        match arg {
+                            GenericArgument::Type(inner) => self.desugar_ty(inner),
+                            GenericArgument::AssocType(assoc) => self.desugar_ty(&mut assoc.ty),
+                            GenericArgument::Lifetime(_)
+                            | GenericArgument::Const(_)
+                            | GenericArgument::AssocConst(_)
+                            | GenericArgument::Constraint(_)
+                            | _ => {}
                         }
                     }
                 }
+                PathArguments::Parenthesized(args) => {
+                    for input in &mut args.inputs {
+                        self.desugar_ty(&mut input.ty);
+                    }
+                    if let ReturnType::Type(_, out) = &mut args.output {
+                        self.desugar_ty(out);
+                    }
+                }
             }
-            Ok(())
         }
-        Type::FnPtr(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::TraitObject(_)
-        | Type::Verbatim(_)
-        | _ => Ok(()),
+    }
+
+    fn fresh_ident(&mut self, span: Span) -> Ident {
+        loop {
+            let name = format!("__BokImpl{}", self.next_index);
+            self.next_index += 1;
+            if self.used_names.insert(name.clone()) {
+                return format_ident!("{name}", span = span);
+            }
+        }
     }
 }
 

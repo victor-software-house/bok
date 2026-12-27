@@ -3,7 +3,7 @@
 use syn::{GenericArgument, Ident, PathArguments, PathSegment, Type, TypePath, TypeReference};
 
 #[cfg(any(feature = "with", feature = "builder"))]
-use crate::defaults::ContainerArity;
+use crate::defaults::{AppendMethod, ContainerArity};
 use crate::defaults::{LeafClass, MacroDefaults};
 
 /// Classified syntactic shape of a struct field type.
@@ -15,7 +15,7 @@ pub(crate) enum FieldShape<'a> {
     OwnedPath,
     /// Shared reference (`&T`) only; `&mut T` is classified as [`Self::Other`].
     Reference,
-    #[cfg(feature = "getters")]
+    #[cfg(any(feature = "getters", feature = "builder"))]
     Vec(&'a Type),
     Option(&'a Type),
     Other,
@@ -50,7 +50,7 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
     if let Some(inner) = single_type_arg(ty, "Option") {
         return FieldShape::Option(inner);
     }
-    #[cfg(feature = "getters")]
+    #[cfg(any(feature = "getters", feature = "builder"))]
     if let Some(elem) = single_type_arg(ty, "Vec") {
         return FieldShape::Vec(elem);
     }
@@ -73,7 +73,7 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {
         FieldShape::Option(inner) => Some(inner),
-        #[cfg(feature = "getters")]
+        #[cfg(any(feature = "getters", feature = "builder"))]
         FieldShape::Vec(_) => None,
         FieldShape::Bool
         | FieldShape::CopyPrim
@@ -110,6 +110,17 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
             val: Box::new(types.next()?.clone()),
         }),
     }
+}
+
+/// Extracts the append method and element types for collections listed in
+/// `defaults.toml`.
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) fn collection_append(ty: &Type) -> Option<(AppendMethod, CollectionShape)> {
+    let segment = last_segment(ty)?;
+    let name = segment.ident.to_string();
+    let method = MacroDefaults::get().append_method(&name)?;
+    let shape = collection_shape(ty)?;
+    Some((method, shape))
 }
 
 /// Yields generic type arguments from an angle-bracketed path segment.

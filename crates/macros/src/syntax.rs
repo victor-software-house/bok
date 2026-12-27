@@ -39,3 +39,5 @@ pub(crate) mod setter;
     feature = "defaults-yaml"
 ))]
 pub(crate) mod suggest;
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) mod type_pattern;
