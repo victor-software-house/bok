@@ -5,7 +5,7 @@ use proc_macro2::Span;
 use syn::Ident;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
-use syn::{Attribute, LitStr, Path, Result, Visibility};
+use syn::{Attribute, Error, LitStr, Path, Result, Visibility};
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 use super::PrefixPolicy;
@@ -51,7 +51,7 @@ pub(crate) struct StructOptions {
     pub(crate) vis: Option<Visibility>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum AttrScope {
     TopLevel,
     Scoped,
@@ -105,6 +105,14 @@ impl StructOptions {
         let key = ident.to_string();
         match key.as_str() {
             "with" | "getters" | "builder" | "defaults" => {
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        format!(
+                            "nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"
+                        ),
+                    ));
+                }
                 self.apply_scope(key.as_str(), meta, spans, target)
             }
             "into" | "exact" | "flag" | "bool_param" => {
@@ -121,10 +129,10 @@ impl StructOptions {
                 let lit: LitStr = meta.value()?.parse()?;
                 let text = lit.value();
                 validate_prefix(&text, lit.span())?;
-                if matches_builder(target) && matches!(scope, AttrScope::TopLevel) {
+                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
+                if matches_builder(target) && scope == AttrScope::TopLevel {
                     return Ok(());
                 }
-                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
                     self.prefix = if text.is_empty() {
@@ -136,10 +144,10 @@ impl StructOptions {
                 Ok(())
             }
             "no_prefix" => {
-                if matches_builder(target) && matches!(scope, AttrScope::TopLevel) {
+                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
+                if matches_builder(target) && scope == AttrScope::TopLevel {
                     return Ok(());
                 }
-                set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
                 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
                 {
                     self.prefix = PrefixPolicy::None;
@@ -177,7 +185,7 @@ impl StructOptions {
             if active {
                 self.apply_meta(&nested, spans, target, AttrScope::Scoped)
             } else {
-                skip_meta(&nested)
+                validate_inactive_struct_option(&nested)
             }
         })
     }
@@ -363,4 +371,29 @@ impl StructOptions {
         }
         Ok(())
     }
+}
+
+fn validate_inactive_struct_option(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    let Some(ident) = meta.path.get_ident() else {
+        return Err(unknown_option(
+            meta,
+            "struct",
+            &MacroDefaults::get().options.struct_opts,
+        ));
+    };
+    let key = ident.to_string();
+    if matches!(key.as_str(), "with" | "getters" | "builder" | "defaults") {
+        return Err(Error::new(
+            meta.path.span(),
+            format!("nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"),
+        ));
+    }
+    if !MacroDefaults::get().is_known_struct_opt(&key) {
+        return Err(unknown_option(
+            meta,
+            "struct",
+            &MacroDefaults::get().options.struct_opts,
+        ));
+    }
+    skip_meta(meta)
 }

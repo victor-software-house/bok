@@ -3,10 +3,8 @@
 
 mod emit;
 mod fn_attr;
-mod fn_opts;
 #[cfg(test)]
 mod fn_tests;
-mod rewrite;
 mod setters;
 mod spec;
 mod state_mod;

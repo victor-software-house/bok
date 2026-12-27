@@ -1,6 +1,12 @@
 # OpenSpec reads the project context and the per-artifact rules from here.
 schema: spec-driven
 
+context: |
+  Every reference to a file, repository, PR, commit, run, or tool is a
+  clickable reference-style link defined at the end of the file.
+  Never use bare URLs in prose, lists, or tables.
+  Keep sentences short and plain so prose checks stay under grade 8.
+
 # specs:budget fails a change file over its word budget. A word is a
 # whitespace-separated token, and a reference-style link definition does not
 # count. The budgets bound a change's scope: a change that outgrows one is

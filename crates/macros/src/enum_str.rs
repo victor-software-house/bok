@@ -14,7 +14,7 @@ use syn::{
     parse_quote, parse_str, parse2,
 };
 
-use crate::attr::{set_once, unknown_option};
+use crate::attr::{combine_error, deprecated_attrs, set_once, unknown_option};
 use crate::case::{capitalize, split_words};
 use crate::defaults::MacroDefaults;
 use crate::suggest;
@@ -250,27 +250,34 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let variants = unit_variants(&parsed, &options)?;
     let vis = options.vis.as_ref().unwrap_or(&parsed.vis);
     let name = &parsed.ident;
+    let deprecated = deprecated_attrs(&parsed.attrs);
 
-    let inherent = emit_inherent(name, vis, options.receiver_mode, &variants);
+    let inherent = emit_inherent(name, vis, options.receiver_mode, &variants, &deprecated);
+    let as_ref_body = match options.receiver_mode {
+        ReceiverMode::Ref => quote! { Self::as_str(self) },
+        ReceiverMode::Copy => quote! { Self::as_str(*self) },
+    };
     let as_ref = quote! {
+        #(#deprecated)*
         impl ::core::convert::AsRef<str> for #name {
             fn as_ref(&self) -> &str {
-                self.as_str()
+                #as_ref_body
             }
         }
     };
     let display = match options.display {
         EmitToggle::Emit => quote! {
+            #(#deprecated)*
             impl ::core::fmt::Display for #name {
                 fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    f.write_str(self.as_str())
+                    ::core::fmt::Formatter::write_str(f, #as_ref_body)
                 }
             }
         },
         EmitToggle::Skip => TokenStream::new(),
     };
     let from_str = match options.from_str {
-        EmitToggle::Emit => emit_from_str(name, &options, &variants),
+        EmitToggle::Emit => emit_from_str(name, &options, &variants, &deprecated),
         EmitToggle::Skip => TokenStream::new(),
     };
 
@@ -295,8 +302,15 @@ fn unit_variants<'a>(
 
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
     let mut out = Vec::with_capacity(data.variants.len());
+    let mut errors: Option<Error> = None;
     for variant in &data.variants {
-        out.push(parse_variant(variant, options, &mut seen)?);
+        match parse_variant(variant, options, &mut seen) {
+            Ok(parsed) => out.push(parsed),
+            Err(err) => combine_error(&mut errors, err),
+        }
+    }
+    if let Some(err) = errors {
+        return Err(err);
     }
     Ok(out)
 }
@@ -363,6 +377,7 @@ fn emit_inherent(
     vis: &Visibility,
     receiver_mode: ReceiverMode,
     variants: &[ParsedVariant<'_>],
+    deprecated: &[Attribute],
 ) -> TokenStream {
     let variant_idents: Vec<&Ident> = variants.iter().map(|variant| variant.ident).collect();
     let canonical_names: Vec<&str> = variants
@@ -398,6 +413,7 @@ fn emit_inherent(
     let names_doc = format!(" Canonical string names of every `{name}` variant.");
 
     quote! {
+        #(#deprecated)*
         impl #name {
             #[doc = #variants_doc]
             #vis const VARIANTS: &'static [Self] = &[#(Self::#variant_idents),*];
@@ -414,6 +430,7 @@ fn emit_from_str(
     name: &Ident,
     options: &EnumOptions,
     variants: &[ParsedVariant<'_>],
+    deprecated: &[Attribute],
 ) -> TokenStream {
     let crate_path = &options.crate_path;
     let sensitivity = match options.match_mode {
@@ -429,43 +446,48 @@ fn emit_from_str(
         )
     };
 
-    let body = match options.match_mode {
-        MatchMode::Sensitive => {
-            let arms = variants.iter().map(|variant| {
-                let ident = variant.ident;
-                let tokens = iter::once(variant.canonical.as_str())
-                    .chain(variant.aliases.iter().map(String::as_str));
-                quote! { #(#tokens)|* => ::core::result::Result::Ok(Self::#ident) }
-            });
-            quote! {
-                match input {
-                    #(#arms,)*
-                    _ => ::core::result::Result::Err(#err_expr),
-                }
-            }
-        }
-        MatchMode::Insensitive => {
-            let checks = variants.iter().map(|variant| {
-                let ident = variant.ident;
-                let conds = iter::once(variant.canonical.as_str())
-                    .chain(variant.aliases.iter().map(String::as_str))
-                    .map(|token| {
-                        quote! { ::core::primitive::str::eq_ignore_ascii_case(input, #token) }
-                    });
+    let body = if variants.is_empty() {
+        quote! { ::core::result::Result::Err(#err_expr) }
+    } else {
+        match options.match_mode {
+            MatchMode::Sensitive => {
+                let arms = variants.iter().map(|variant| {
+                    let ident = variant.ident;
+                    let tokens = iter::once(variant.canonical.as_str())
+                        .chain(variant.aliases.iter().map(String::as_str));
+                    quote! { #(#tokens)|* => ::core::result::Result::Ok(Self::#ident) }
+                });
                 quote! {
-                    if #(#conds)||* {
-                        return ::core::result::Result::Ok(Self::#ident);
+                    match input {
+                        #(#arms,)*
+                        _ => ::core::result::Result::Err(#err_expr),
                     }
                 }
-            });
-            quote! {
-                #(#checks)*
-                ::core::result::Result::Err(#err_expr)
+            }
+            MatchMode::Insensitive => {
+                let checks = variants.iter().map(|variant| {
+                    let ident = variant.ident;
+                    let conds = iter::once(variant.canonical.as_str())
+                        .chain(variant.aliases.iter().map(String::as_str))
+                        .map(|token| {
+                            quote! { ::core::primitive::str::eq_ignore_ascii_case(input, #token) }
+                        });
+                    quote! {
+                        if #(#conds)||* {
+                            return ::core::result::Result::Ok(Self::#ident);
+                        }
+                    }
+                });
+                quote! {
+                    #(#checks)*
+                    ::core::result::Result::Err(#err_expr)
+                }
             }
         }
     };
 
     quote! {
+        #(#deprecated)*
         impl ::core::str::FromStr for #name {
             type Err = #crate_path::ParseEnumError;
 

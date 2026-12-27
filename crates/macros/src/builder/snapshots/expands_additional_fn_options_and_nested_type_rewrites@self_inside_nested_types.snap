@@ -37,26 +37,39 @@ pub mod client_pair_builder {
         type Other: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type Other = ::bok::state::Unset;
     }
     /// Transition marking `other` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetOther<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetOther<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetOther<S> {
         type Other = ::bok::state::Set<members::Other>;
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> IsComplete for S {}
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `other`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Other;
     }
     mod private {
@@ -164,24 +177,16 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<
-    '__bok_self,
-    '__bok_0,
-    __BokState: client_pair_builder::State,
-> ClientPairBuilder<'__bok_self, '__bok_0, __BokState>
-where
-    Client: Clone,
-{
     /// Calls `pair` with the configured arguments.
     pub fn call(self) -> Option<(Client, &'__bok_self Client)> {
         <Client>::__bok_call_pair(
             self.__bok_receiver,
             (
-                <__BokState::Other as ::bok::state::FieldSlot>::into_option(
+                ::core::option::Option::flatten(
+                    <__BokState::Other as ::bok::state::FieldSlot>::into_option(
                         self.__bok_field_other,
-                    )
-                    .flatten(),
+                    ),
+                ),
             ),
         )
     }

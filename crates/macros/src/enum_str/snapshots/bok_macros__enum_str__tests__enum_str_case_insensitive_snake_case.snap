@@ -18,7 +18,7 @@ impl LogLevel {
 }
 impl ::core::convert::AsRef<str> for LogLevel {
     fn as_ref(&self) -> &str {
-        self.as_str()
+        Self::as_str(self)
     }
 }
 impl ::core::str::FromStr for LogLevel {

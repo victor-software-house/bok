@@ -12,25 +12,43 @@ pub(crate) mod custom_state {
         type Port: my_bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type Type = my_bok::state::Unset;
         type Port = my_bok::state::Unset;
     }
     /// Transition marking `r#type` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct SetType<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetType<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetType<S> {
         type Type = my_bok::state::Set<members::Type>;
         type Port = S::Port;
     }
     /// Transition marking `port` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetPort<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetPort<S> {
         type Type = S::Type;
         type Port = my_bok::state::Set<members::Port>;
@@ -40,6 +58,7 @@ pub(crate) mod custom_state {
             Type: my_bok::state::AssignedSlot<members::Type>,
             Port: my_bok::state::AssignedSlot<members::Port>,
         > {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -49,10 +68,10 @@ pub(crate) mod custom_state {
     /// Field marker types for readable compiler errors.
     pub(crate) mod members {
         /// Field marker for `r#type`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub(crate) struct Type;
         /// Field marker for `port`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub(crate) struct Port;
     }
     mod private {
@@ -104,8 +123,6 @@ impl<__BokState: custom_state::State> CustomMaker<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: custom_state::State> CustomMaker<__BokState> {
     /// Sets `port`.
     #[must_use]
     pub fn port(self, value: u16) -> CustomMaker<custom_state::SetPort<__BokState>> {
@@ -115,8 +132,6 @@ impl<__BokState: custom_state::State> CustomMaker<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: custom_state::State> CustomMaker<__BokState> {
     /// Builds [`Service`].
     #[must_use]
     pub(crate) fn finish(self) -> Service

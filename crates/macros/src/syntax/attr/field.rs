@@ -8,8 +8,8 @@ use syn::{Attribute, Error, Expr, ExprClosure, LitStr, Result, Token, Visibility
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::{BoolPolicy, IntoPolicy};
 use super::{
-    DeriveTarget, matches_builder, matches_getters, matches_with, set_once, set_pair_once,
-    skip_meta, unknown_option, validate_stem,
+    DeriveTarget, matches_builder, matches_getters, matches_with, normalize_stem, set_once,
+    set_pair_once, skip_meta, unknown_option,
 };
 #[cfg(feature = "getters")]
 use super::{GetterReturn, MutPolicy};
@@ -71,6 +71,12 @@ pub(crate) struct FieldOptions {
     pub(crate) vis: Option<(Visibility, Span)>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AttrScope {
+    TopLevel,
+    Scoped,
+}
+
 #[derive(Default)]
 struct FieldSpans {
     into: Option<Span>,
@@ -89,7 +95,9 @@ impl FieldOptions {
         let mut spans = FieldSpans::default();
 
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| options.apply_meta(&meta, &mut spans, target))?;
+            attr.parse_nested_meta(|meta| {
+                options.apply_meta(&meta, &mut spans, target, AttrScope::TopLevel)
+            })?;
         }
         options.validate()?;
         Ok(options)
@@ -100,6 +108,7 @@ impl FieldOptions {
         meta: &ParseNestedMeta<'_>,
         spans: &mut FieldSpans,
         target: DeriveTarget,
+        scope: AttrScope,
     ) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
@@ -124,6 +133,14 @@ impl FieldOptions {
                 Ok(())
             }
             "with" | "getters" | "builder" | "defaults" => {
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        format!(
+                            "nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"
+                        ),
+                    ));
+                }
                 self.apply_scope(key.as_str(), meta, spans, target)
             }
             "into" | "exact" | "flag" | "bool_param" | "nested" | "iter" | "iter_into" => {
@@ -147,9 +164,8 @@ impl FieldOptions {
             "field" => skip_meta(meta),
             "rename" => {
                 let lit: LitStr = meta.value()?.parse()?;
-                let text = lit.value();
-                validate_stem(&text, lit.span())?;
-                set_pair_once(&mut self.rename, (text, span), "rename")
+                let stem = normalize_stem(&lit.value(), lit.span())?;
+                set_pair_once(&mut self.rename, (stem, span), "rename")
             }
             "vis" => {
                 let vis: Visibility = meta.value()?.parse()?;
@@ -213,9 +229,9 @@ impl FieldOptions {
         };
         meta.parse_nested_meta(|nested| {
             if active {
-                self.apply_meta(&nested, spans, target)
+                self.apply_meta(&nested, spans, target, AttrScope::Scoped)
             } else {
-                skip_meta(&nested)
+                validate_inactive_field_option(&nested)
             }
         })
     }
@@ -390,6 +406,33 @@ impl FieldOptions {
     fn validate(&self) -> Result<()> {
         Ok(())
     }
+}
+
+fn validate_inactive_field_option(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    let Some(ident) = meta.path.get_ident() else {
+        return Err(unknown_option(
+            meta,
+            "field",
+            &MacroDefaults::get().options.field_opts,
+        ));
+    };
+    let key = ident.to_string();
+    if matches!(key.as_str(), "getters" | "builder" | "defaults")
+        || (key == "with" && !meta.input.peek(Token![=]))
+    {
+        return Err(Error::new(
+            meta.path.span(),
+            format!("nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"),
+        ));
+    }
+    if !MacroDefaults::get().is_known_field_opt(&key) {
+        return Err(unknown_option(
+            meta,
+            "field",
+            &MacroDefaults::get().options.field_opts,
+        ));
+    }
+    skip_meta(meta)
 }
 
 fn set_mode_span(slot: &mut Option<Span>, span: Span) -> Result<()> {

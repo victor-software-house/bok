@@ -5,13 +5,6 @@ error[E0277]: builder field `Host` was already set
    |          ^^^^ cannot set `Host` twice unless marked `#[bok(overwritable)]`
    |
    = help: the trait `CanAssign<Host>` is not implemented for `Set<Host>`
-help: the following other types implement trait `CanAssign<Field>`
-  --> src/state.rs
-   |
-   | impl<Field> CanAssign<Field> for Unset {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `Unset`
-   | impl<T, Field> CanAssign<Field> for PreSet<T> {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `PreSet<T>`
 note: required by a bound in `EndpointBuilder::<__BokState>::host`
   --> tests/fixtures/compile_fail/builder_duplicate_setter.rs:3:10
    |

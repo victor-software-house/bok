@@ -8,19 +8,17 @@ pub(crate) fn closest<'a, S: AsRef<str>>(input: &str, candidates: &'a [S]) -> Op
     if input.is_empty() {
         return None;
     }
-    let mut best: Option<(&'a str, u8)> = None;
-    for candidate_entry in candidates {
-        let candidate = candidate_entry.as_ref();
-        let Some(distance) = bounded_osa(input, candidate) else {
-            continue;
-        };
-        let max_len = input.chars().count().max(candidate.chars().count());
-        let threshold = if max_len <= 4 { 1_u8 } else { 2_u8 };
-        if distance <= threshold && best.is_none_or(|(_, prev)| distance < prev) {
-            best = Some((candidate, distance));
-        }
-    }
-    best.map(|(candidate, _)| candidate)
+    candidates
+        .iter()
+        .map(AsRef::as_ref)
+        .filter_map(|candidate| {
+            let distance = bounded_osa(input, candidate)?;
+            let max_len = input.chars().count().max(candidate.chars().count());
+            let threshold = if max_len <= 4 { 1_u8 } else { 2_u8 };
+            (distance <= threshold).then_some((candidate, distance))
+        })
+        .min_by_key(|&(_, distance)| distance)
+        .map(|(candidate, _)| candidate)
 }
 
 /// Formats a did-you-mean suffix when a close match exists.
@@ -44,31 +42,33 @@ fn bounded_osa(left: &str, right: &str) -> Option<u8> {
         *slot = u8::try_from(col).unwrap_or(MAX_COST);
     }
 
-    for row in 1..=len_a {
+    let a_slice = a.get(..len_a)?;
+    let b_slice = b.get(..len_b)?;
+    for (row_idx, &a_cur) in a_slice.iter().enumerate() {
+        let row = row_idx + 1;
+        let a_prev = row_idx
+            .checked_sub(1)
+            .and_then(|idx| a_slice.get(idx))
+            .copied();
         if let Some(slot) = curr.first_mut() {
             *slot = u8::try_from(row).unwrap_or(MAX_COST);
         }
-        let a_cur = a.get(row - 1).copied().unwrap_or('\0');
-        let a_prev = row
-            .checked_sub(2)
-            .and_then(|idx| a.get(idx).copied())
-            .unwrap_or('\0');
-
-        for col in 1..=len_b {
-            let b_cur = b.get(col - 1).copied().unwrap_or('\0');
-            let b_prev = col
-                .checked_sub(2)
-                .and_then(|idx| b.get(idx).copied())
-                .unwrap_or('\0');
-
+        for (col_idx, &b_cur) in b_slice.iter().enumerate() {
+            let col = col_idx + 1;
+            let b_prev = col_idx
+                .checked_sub(1)
+                .and_then(|idx| b_slice.get(idx))
+                .copied();
             let sub_cost = u8::from(a_cur != b_cur);
             let deletion = prev.get(col).copied().unwrap_or(MAX_COST) + 1;
-            let insertion = curr.get(col - 1).copied().unwrap_or(MAX_COST) + 1;
-            let substitution = prev.get(col - 1).copied().unwrap_or(MAX_COST) + sub_cost;
+            let insertion = curr.get(col_idx).copied().unwrap_or(MAX_COST) + 1;
+            let substitution = prev.get(col_idx).copied().unwrap_or(MAX_COST) + sub_cost;
             let mut cost = deletion.min(insertion).min(substitution);
-
-            if row > 1 && col > 1 && a_cur == b_prev && a_prev == b_cur {
-                let transpose = prev_prev.get(col - 2).copied().unwrap_or(MAX_COST) + 1;
+            if a_prev == Some(b_cur)
+                && b_prev == Some(a_cur)
+                && let Some(prev_col) = col_idx.checked_sub(1)
+            {
+                let transpose = prev_prev.get(prev_col).copied().unwrap_or(MAX_COST) + 1;
                 cost = cost.min(transpose);
             }
             if let Some(slot) = curr.get_mut(col) {

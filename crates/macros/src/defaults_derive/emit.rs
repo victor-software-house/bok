@@ -1,13 +1,15 @@
 //! Emit typed Rust expressions from parsed config nodes.
 
-use proc_macro2::{Literal, Span, TokenStream};
+use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::spanned::Spanned;
-use syn::{Error, Expr, Ident, Lit, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
+use syn::{Error, Expr, Lit, Path, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
 
+use super::emit_scalar::{
+    emit_char, emit_duration, emit_float, emit_int, emit_net_addr, emit_non_zero, expect_seq,
+    expect_str, type_mismatch, unsupported_field,
+};
 use super::node::ConfigNode;
 use crate::classify::type_args;
-use crate::defaults::{DurationSpec, MacroDefaults};
 
 /// Whether the emitted initializer must be valid in a `const` context.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +24,7 @@ pub(crate) fn emit_typed_expr(
     ty: &Type,
     field_name: &str,
     mode: ConstMode,
+    crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
     match ty {
@@ -31,14 +34,14 @@ pub(crate) fn emit_typed_expr(
             and_token: _,
             lifetime: _,
             attrs: _,
-        }) => emit_ref(node, elem, field_name, mode, span),
+        }) => emit_ref(node, elem, field_name, mode, crate_path, span),
         Type::Array(TypeArray {
             elem,
             len,
             bracket_token: _,
             semi_token: _,
             attrs: _,
-        }) => emit_array(node, elem, len, field_name, mode, span),
+        }) => emit_array(node, elem, len, field_name, mode, crate_path, span),
         Type::Path(TypePath {
             qself: None,
             path,
@@ -47,7 +50,7 @@ pub(crate) fn emit_typed_expr(
             let Some(segment) = path.segments.last() else {
                 return Err(unsupported_field(ty, field_name, span));
             };
-            emit_path_expr(node, ty, segment, field_name, mode, span)
+            emit_path_expr(node, ty, segment, field_name, mode, crate_path, span)
         }
         Type::Reference(_)
         | Type::Path(_)
@@ -71,6 +74,7 @@ fn emit_ref(
     elem: &Type,
     field_name: &str,
     mode: ConstMode,
+    crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
     if let Type::Path(TypePath {
@@ -87,7 +91,14 @@ fn emit_ref(
         let items = expect_seq(node, "&[T]", field_name, span)?;
         let mut rendered = Vec::with_capacity(items.len());
         for entry in items {
-            rendered.push(emit_typed_expr(entry, &slice.elem, field_name, mode, span)?);
+            rendered.push(emit_typed_expr(
+                entry,
+                &slice.elem,
+                field_name,
+                mode,
+                crate_path,
+                span,
+            )?);
         }
         return Ok(quote! { &[#(#rendered),*] });
     }
@@ -100,6 +111,7 @@ fn emit_array(
     len_expr: &Expr,
     field_name: &str,
     mode: ConstMode,
+    crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
     let items = expect_seq(node, "[T; N]", field_name, span)?;
@@ -118,7 +130,9 @@ fn emit_array(
     }
     let mut rendered = Vec::with_capacity(items.len());
     for entry in items {
-        rendered.push(emit_typed_expr(entry, elem, field_name, mode, span)?);
+        rendered.push(emit_typed_expr(
+            entry, elem, field_name, mode, crate_path, span,
+        )?);
     }
     Ok(quote! { [#(#rendered),*] })
 }
@@ -129,6 +143,7 @@ fn emit_path_expr(
     segment: &PathSegment,
     field_name: &str,
     mode: ConstMode,
+    crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
     let name = segment.ident.to_string();
@@ -139,86 +154,206 @@ fn emit_path_expr(
             };
             Ok(quote! { #flag })
         }
-        "char" => {
-            let text = expect_str(node, "char", field_name, span)?;
-            let mut chars = text.chars();
-            let Some(ch) = chars.next() else {
-                return Err(Error::new(
-                    span,
-                    format!("field `{field_name}` expects a single character, found empty string"),
-                ));
-            };
-            if chars.next().is_some() {
-                return Err(Error::new(
-                    span,
-                    format!("field `{field_name}` expects a single character, found `{text}`"),
-                ));
-            }
-            Ok(quote! { #ch })
-        }
+        "char" => emit_char(node, field_name, span),
         "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128"
         | "isize" => emit_int(node, &name, field_name, span),
         "f32" | "f64" => emit_float(node, &name, field_name, span),
-        "NonZeroU8" | "NonZeroU16" | "NonZeroU32" | "NonZeroU64" | "NonZeroU128"
+        "NonZero" | "NonZeroU8" | "NonZeroU16" | "NonZeroU32" | "NonZeroU64" | "NonZeroU128"
         | "NonZeroUsize" | "NonZeroI8" | "NonZeroI16" | "NonZeroI32" | "NonZeroI64"
-        | "NonZeroI128" | "NonZeroIsize" => emit_non_zero(node, full_ty, &name, field_name, span),
+        | "NonZeroI128" | "NonZeroIsize" => {
+            emit_non_zero(node, full_ty, &name, segment, field_name, span)
+        }
         "Duration" => emit_duration(node, field_name, span),
+        "IpAddr" | "Ipv4Addr" | "Ipv6Addr" | "SocketAddr" | "SocketAddrV4" | "SocketAddrV6" => {
+            emit_net_addr(node, &name, field_name, span)
+        }
         "String" => {
             require_runtime(mode, "String", field_name, span)?;
             let text = expect_str(node, "String", field_name, span)?;
-            Ok(quote! { ::std::string::String::from(#text) })
+            Ok(quote! { #crate_path::__private::alloc::string::String::from(#text) })
         }
         "PathBuf" => {
             require_runtime(mode, "PathBuf", field_name, span)?;
             let text = expect_str(node, "PathBuf", field_name, span)?;
-            Ok(quote! { ::std::path::PathBuf::from(#text) })
+            Ok(quote! { #crate_path::__private::std::path::PathBuf::from(#text) })
         }
-        "Cow" => {
-            let text = expect_str(node, "Cow<'static, str>", field_name, span)?;
-            Ok(quote! { ::std::borrow::Cow::Borrowed(#text) })
-        }
-        "Option" => emit_option(node, segment, field_name, mode, span),
-        "Vec" => {
-            require_runtime(mode, "Vec", field_name, span)?;
-            let elem = first_type_arg(segment, full_ty, field_name, span)?;
-            let items = expect_seq(node, "Vec<T>", field_name, span)?;
-            let mut rendered = Vec::with_capacity(items.len());
-            for entry in items {
-                rendered.push(emit_typed_expr(entry, elem, field_name, mode, span)?);
-            }
-            Ok(quote! { ::std::vec![#(#rendered),*] })
-        }
-        "BTreeSet" => {
-            require_runtime(mode, "BTreeSet", field_name, span)?;
-            let elem = first_type_arg(segment, full_ty, field_name, span)?;
-            let items = expect_seq(node, "BTreeSet<T>", field_name, span)?;
-            let mut rendered = Vec::with_capacity(items.len());
-            for entry in items {
-                rendered.push(emit_typed_expr(entry, elem, field_name, mode, span)?);
-            }
-            Ok(quote! { ::std::collections::BTreeSet::from([#(#rendered),*]) })
-        }
-        "BTreeMap" => {
-            require_runtime(mode, "BTreeMap", field_name, span)?;
-            let (key_ty, val_ty) = pair_type_args(segment, full_ty, field_name, span)?;
-            let Some(entries) = node.as_map() else {
-                return Err(type_mismatch("BTreeMap<K, V>", node, field_name, span));
-            };
-            let mut pairs = Vec::with_capacity(entries.len());
-            for (key, val) in entries {
-                let key_expr = emit_typed_expr(
-                    &ConfigNode::Str(key.clone()),
-                    key_ty,
-                    field_name,
-                    mode,
-                    span,
-                )?;
-                let val_expr = emit_typed_expr(val, val_ty, field_name, mode, span)?;
-                pairs.push(quote! { (#key_expr, #val_expr) });
-            }
-            Ok(quote! { ::std::collections::BTreeMap::from([#(#pairs),*]) })
-        }
+        "Cow" => emit_cow(node, full_ty, segment, field_name, mode, crate_path, span),
+        "Option" => emit_option(node, segment, field_name, mode, crate_path, span),
+        "Vec" | "VecDeque" | "BTreeSet" | "HashSet" => emit_sequence(
+            node, full_ty, segment, &name, field_name, mode, crate_path, span,
+        ),
+        "BTreeMap" | "HashMap" => emit_map(
+            node, full_ty, segment, &name, field_name, mode, crate_path, span,
+        ),
         _ => Err(unsupported_field(full_ty, field_name, span)),
+    }
+}
+
+fn emit_cow(
+    node: &ConfigNode,
+    full_ty: &Type,
+    segment: &PathSegment,
+    field_name: &str,
+    mode: ConstMode,
+    crate_path: &Path,
+    span: Span,
+) -> Result<TokenStream> {
+    let Some(inner) = type_args(segment).next() else {
+        return Err(unsupported_field(full_ty, field_name, span));
+    };
+    if let Type::Path(TypePath {
+        qself: None,
+        path,
+        attrs: _,
+    }) = inner
+        && path.is_ident("str")
+    {
+        let text = expect_str(node, "Cow<'static, str>", field_name, span)?;
+        return Ok(quote! { #crate_path::__private::alloc::borrow::Cow::Borrowed(#text) });
+    }
+    if let Type::Slice(slice) = inner {
+        let items = expect_seq(node, "Cow<'static, [T]>", field_name, span)?;
+        let mut rendered = Vec::with_capacity(items.len());
+        for entry in items {
+            rendered.push(emit_typed_expr(
+                entry,
+                &slice.elem,
+                field_name,
+                mode,
+                crate_path,
+                span,
+            )?);
+        }
+        return Ok(quote! {
+            #crate_path::__private::alloc::borrow::Cow::Borrowed(&[#(#rendered),*])
+        });
+    }
+    Err(unsupported_field(full_ty, field_name, span))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal collection emitter matching sequence containers"
+)]
+fn emit_sequence(
+    node: &ConfigNode,
+    full_ty: &Type,
+    segment: &PathSegment,
+    name: &str,
+    field_name: &str,
+    mode: ConstMode,
+    crate_path: &Path,
+    span: Span,
+) -> Result<TokenStream> {
+    require_runtime(mode, name, field_name, span)?;
+    let elem = first_type_arg(segment, full_ty, field_name, span)?;
+    let items = expect_seq(node, &format!("{name}<T>"), field_name, span)?;
+    let mut rendered = Vec::with_capacity(items.len());
+    for entry in items {
+        rendered.push(emit_typed_expr(
+            entry, elem, field_name, mode, crate_path, span,
+        )?);
+    }
+    let ctor = match name {
+        "Vec" => quote! { #crate_path::__private::alloc::vec![#(#rendered),*] },
+        "VecDeque" => quote! {
+            #crate_path::__private::alloc::collections::VecDeque::from([#(#rendered),*])
+        },
+        "BTreeSet" => quote! {
+            #crate_path::__private::alloc::collections::BTreeSet::from([#(#rendered),*])
+        },
+        "HashSet" => quote! {
+            #crate_path::__private::std::collections::HashSet::from([#(#rendered),*])
+        },
+        _ => return Err(unsupported_field(full_ty, field_name, span)),
+    };
+    Ok(ctor)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal map emitter matching BTreeMap and HashMap"
+)]
+fn emit_map(
+    node: &ConfigNode,
+    full_ty: &Type,
+    segment: &PathSegment,
+    name: &str,
+    field_name: &str,
+    mode: ConstMode,
+    crate_path: &Path,
+    span: Span,
+) -> Result<TokenStream> {
+    require_runtime(mode, name, field_name, span)?;
+    let (key_ty, val_ty) = pair_type_args(segment, full_ty, field_name, span)?;
+    let Some(entries) = node.as_map() else {
+        return Err(type_mismatch(
+            &format!("{name}<K, V>"),
+            node,
+            field_name,
+            span,
+        ));
+    };
+    let mut pairs = Vec::with_capacity(entries.len());
+    for (key, val) in entries {
+        let key_node = parse_map_key_node(key, key_ty, field_name, span)?;
+        let key_expr = emit_typed_expr(&key_node, key_ty, field_name, mode, crate_path, span)?;
+        let val_expr = emit_typed_expr(val, val_ty, field_name, mode, crate_path, span)?;
+        pairs.push(quote! { (#key_expr, #val_expr) });
+    }
+    let ctor = match name {
+        "BTreeMap" => quote! {
+            #crate_path::__private::alloc::collections::BTreeMap::from([#(#pairs),*])
+        },
+        "HashMap" => quote! {
+            #crate_path::__private::std::collections::HashMap::from([#(#pairs),*])
+        },
+        _ => return Err(unsupported_field(full_ty, field_name, span)),
+    };
+    Ok(ctor)
+}
+
+fn parse_map_key_node(
+    raw_key: &str,
+    key_ty: &Type,
+    field_name: &str,
+    span: Span,
+) -> Result<ConfigNode> {
+    let Type::Path(TypePath {
+        qself: None,
+        path,
+        attrs: _,
+    }) = key_ty
+    else {
+        return Ok(ConfigNode::Str(raw_key.to_owned()));
+    };
+    let Some(seg) = path.segments.last() else {
+        return Ok(ConfigNode::Str(raw_key.to_owned()));
+    };
+    match seg.ident.to_string().as_str() {
+        "u8" | "u16" | "u32" | "u64" | "u128" | "usize" | "i8" | "i16" | "i32" | "i64" | "i128"
+        | "isize" | "NonZero" | "NonZeroU8" | "NonZeroU16" | "NonZeroU32" | "NonZeroU64"
+        | "NonZeroU128" | "NonZeroUsize" | "NonZeroI8" | "NonZeroI16" | "NonZeroI32"
+        | "NonZeroI64" | "NonZeroI128" | "NonZeroIsize" => {
+            let parsed: i128 = raw_key.parse().map_err(|err| {
+                Error::new(
+                    span,
+                    format!(
+                        "map key `{raw_key}` for field `{field_name}` is not a valid integer: {err}"
+                    ),
+                )
+            })?;
+            Ok(ConfigNode::Int(parsed))
+        }
+        "bool" => match raw_key {
+            "true" => Ok(ConfigNode::Bool(true)),
+            "false" => Ok(ConfigNode::Bool(false)),
+            _ => Err(Error::new(
+                span,
+                format!("map key `{raw_key}` for field `{field_name}` is not a valid bool"),
+            )),
+        },
+        _ => Ok(ConfigNode::Str(raw_key.to_owned())),
     }
 }
 
@@ -227,6 +362,7 @@ fn emit_option(
     segment: &PathSegment,
     field_name: &str,
     mode: ConstMode,
+    crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
     if matches!(node, ConfigNode::Null) {
@@ -238,200 +374,8 @@ fn emit_option(
             format!("field `{field_name}` has an invalid `Option` type"),
         ));
     };
-    let expr = emit_typed_expr(node, inner, field_name, mode, span)?;
+    let expr = emit_typed_expr(node, inner, field_name, mode, crate_path, span)?;
     Ok(quote! { ::core::option::Option::Some(#expr) })
-}
-
-fn emit_int(node: &ConfigNode, ty_name: &str, field_name: &str, span: Span) -> Result<TokenStream> {
-    let ConfigNode::Int(num) = *node else {
-        return Err(type_mismatch(ty_name, node, field_name, span));
-    };
-    let lit = match ty_name {
-        "u8" => u8::try_from(num).map(Literal::u8_suffixed).ok(),
-        "u16" => u16::try_from(num).map(Literal::u16_suffixed).ok(),
-        "u32" => u32::try_from(num).map(Literal::u32_suffixed).ok(),
-        "u64" => u64::try_from(num).map(Literal::u64_suffixed).ok(),
-        "u128" => u128::try_from(num).map(Literal::u128_suffixed).ok(),
-        "usize" => usize::try_from(num).map(Literal::usize_suffixed).ok(),
-        "i8" => i8::try_from(num).map(Literal::i8_suffixed).ok(),
-        "i16" => i16::try_from(num).map(Literal::i16_suffixed).ok(),
-        "i32" => i32::try_from(num).map(Literal::i32_suffixed).ok(),
-        "i64" => i64::try_from(num).map(Literal::i64_suffixed).ok(),
-        "i128" => Some(Literal::i128_suffixed(num)),
-        "isize" => isize::try_from(num).map(Literal::isize_suffixed).ok(),
-        _ => None,
-    }
-    .ok_or_else(|| {
-        Error::new(
-            span,
-            format!("integer `{num}` for field `{field_name}` is out of range for `{ty_name}`"),
-        )
-    })?;
-    Ok(quote! { #lit })
-}
-
-fn emit_float(
-    node: &ConfigNode,
-    ty_name: &str,
-    field_name: &str,
-    span: Span,
-) -> Result<TokenStream> {
-    let value = match *node {
-        ConfigNode::Float(num) => num,
-        ConfigNode::Int(num) => {
-            let text = num.to_string();
-            text.parse::<f64>().map_err(|err| {
-                Error::new(
-                    span,
-                    format!(
-                        "integer `{num}` for field `{field_name}` cannot convert to `{ty_name}`: {err}"
-                    ),
-                )
-            })?
-        }
-        ConfigNode::Null
-        | ConfigNode::Bool(_)
-        | ConfigNode::Str(_)
-        | ConfigNode::Seq(_)
-        | ConfigNode::Map(_) => return Err(type_mismatch(ty_name, node, field_name, span)),
-    };
-    if !value.is_finite() {
-        return Err(Error::new(
-            span,
-            format!("field `{field_name}` expects a finite `{ty_name}`"),
-        ));
-    }
-    let lit = match ty_name {
-        "f32" => {
-            let text = value.to_string();
-            let parsed = text
-                .parse::<f32>()
-                .ok()
-                .filter(|candidate| candidate.is_finite())
-                .ok_or_else(|| {
-                    Error::new(
-                        span,
-                        format!(
-                            "float `{value}` for field `{field_name}` is out of range for `f32`"
-                        ),
-                    )
-                })?;
-            if value != 0.0 && parsed == 0.0 {
-                return Err(Error::new(
-                    span,
-                    format!("float `{value}` for field `{field_name}` underflows `f32`"),
-                ));
-            }
-            Literal::f32_suffixed(parsed)
-        }
-        _ => Literal::f64_suffixed(value),
-    };
-    Ok(quote! { #lit })
-}
-
-fn emit_non_zero(
-    node: &ConfigNode,
-    full_ty: &Type,
-    ty_name: &str,
-    field_name: &str,
-    span: Span,
-) -> Result<TokenStream> {
-    let ConfigNode::Int(num) = *node else {
-        return Err(type_mismatch(ty_name, node, field_name, span));
-    };
-    if num == 0 {
-        return Err(Error::new(
-            span,
-            format!("field `{field_name}` of type `{ty_name}` cannot be 0"),
-        ));
-    }
-    let prim_name = ty_name
-        .strip_prefix("NonZero")
-        .map_or_default(str::to_ascii_lowercase);
-    let int_lit = emit_int(node, &prim_name, field_name, span)?;
-    Ok(quote! {
-        const {
-            match #full_ty::new(#int_lit) {
-                ::core::option::Option::Some(value) => value,
-                ::core::option::Option::None => ::core::panic!("non-zero constant validated at macro time"),
-            }
-        }
-    })
-}
-
-fn emit_duration(node: &ConfigNode, field_name: &str, span: Span) -> Result<TokenStream> {
-    let text = expect_str(
-        node,
-        r#"Duration string such as `"5s"` or `"250ms"`"#,
-        field_name,
-        span,
-    )?;
-    let trimmed = text.trim();
-    let (digits, spec) = split_duration(trimmed).ok_or_else(|| {
-        Error::new(
-            span,
-            format!(
-                r#"invalid Duration `{text}` for field `{field_name}`; use a suffix like `"250ms"`, `"10s"`, `"5m"`, or `"1h"`"#
-            ),
-        )
-    })?;
-    let amount: u64 = digits.parse().map_err(|err| {
-        Error::new(
-            span,
-            format!("invalid Duration magnitude `{digits}` for field `{field_name}`: {err}"),
-        )
-    })?;
-    let scaled = amount
-        .checked_mul(spec.scale)
-        .ok_or_else(|| Error::new(span, format!("Duration `{text}` overflows u64 seconds")))?;
-    let lit = Literal::u64_suffixed(scaled);
-    let ctor = Ident::new(&spec.ctor, span);
-    Ok(quote! { ::core::time::Duration::#ctor(#lit) })
-}
-
-fn split_duration(text: &str) -> Option<(&str, &'static DurationSpec)> {
-    MacroDefaults::get()
-        .duration_specs()
-        .iter()
-        .find_map(|spec| {
-            let digits = text.strip_suffix(spec.suffix.as_str())?;
-            (!digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit()))
-                .then_some((digits, spec))
-        })
-}
-
-fn expect_str<'a>(
-    node: &'a ConfigNode,
-    expected: &str,
-    field_name: &str,
-    span: Span,
-) -> Result<&'a str> {
-    match node {
-        ConfigNode::Str(text) => Ok(text.as_str()),
-        ConfigNode::Null
-        | ConfigNode::Bool(_)
-        | ConfigNode::Int(_)
-        | ConfigNode::Float(_)
-        | ConfigNode::Seq(_)
-        | ConfigNode::Map(_) => Err(type_mismatch(expected, node, field_name, span)),
-    }
-}
-
-fn expect_seq<'a>(
-    node: &'a ConfigNode,
-    expected: &str,
-    field_name: &str,
-    span: Span,
-) -> Result<&'a [ConfigNode]> {
-    match node {
-        ConfigNode::Seq(items) => Ok(items.as_slice()),
-        ConfigNode::Null
-        | ConfigNode::Bool(_)
-        | ConfigNode::Int(_)
-        | ConfigNode::Float(_)
-        | ConfigNode::Str(_)
-        | ConfigNode::Map(_) => Err(type_mismatch(expected, node, field_name, span)),
-    }
 }
 
 fn first_type_arg<'a>(
@@ -471,23 +415,4 @@ fn require_runtime(mode: ConstMode, ty_name: &str, field_name: &str, span: Span)
         ));
     }
     Ok(())
-}
-
-fn type_mismatch(expected: &str, found: &ConfigNode, field_name: &str, span: Span) -> Error {
-    Error::new(
-        span,
-        format!(
-            "field `{field_name}` expects {expected}, found {}",
-            found.label()
-        ),
-    )
-}
-
-fn unsupported_field(ty: &Type, field_name: &str, span: Span) -> Error {
-    Error::new(
-        span.join(ty.span()).unwrap_or(span),
-        format!(
-            "unsupported field type for `{field_name}` in `#[derive(Defaults)]`; add `#[bok(nested)]`, `#[bok(with = |raw: T| ...)]`, or `#[bok(default = ...)]`"
-        ),
-    )
 }

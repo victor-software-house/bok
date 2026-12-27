@@ -8,6 +8,15 @@ mod field;
 use proc_macro2::Span;
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 use quote::format_ident;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+use syn::Attribute;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 #[cfg(any(
@@ -18,8 +27,6 @@ use syn::spanned::Spanned;
     feature = "defaults-yaml"
 ))]
 use syn::token::Paren;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-use syn::{Attribute, Lit, Meta};
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -29,6 +36,8 @@ use syn::{Attribute, Lit, Meta};
 ))]
 use syn::{Data, DeriveInput, Expr, Field, Fields, LitStr, Token, parse_str};
 use syn::{Error, Ident, Result};
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+use syn::{Lit, Meta};
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 pub(crate) use self::container::StructOptions;
@@ -126,6 +135,31 @@ impl PrefixPolicy {
     }
 }
 
+/// Merges one `syn::Error` into `slot` so one pass reports all errors.
+pub(crate) fn combine_error(slot: &mut Option<Error>, err: Error) {
+    match slot {
+        Some(existing) => existing.combine(err),
+        None => *slot = Some(err),
+    }
+}
+
+/// Extracts all `#[deprecated(...)]` attributes from an item or field.
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) fn deprecated_attrs(attrs: &[Attribute]) -> Vec<Attribute> {
+    attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("deprecated"))
+        .cloned()
+        .collect()
+}
+
 /// Extracts named fields from a struct derive input with consistent
 /// diagnostics.
 #[cfg(any(
@@ -170,26 +204,68 @@ pub(crate) fn named_fields<'a>(
     }
 }
 
-/// Extracts the first non-empty rustdoc line from a field's `#[doc = "..."]`
-/// attributes for synthesized method docs.
+/// Reads the first doc block and any trailing link defs.
+/// Keeps multi-line intra-doc links valid.
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(crate) fn first_doc_line(attrs: &[Attribute]) -> Option<String> {
-    attrs.iter().find_map(|attr| {
-        if !attr.path().is_ident("doc") {
-            return None;
+pub(crate) fn doc_paragraph(attrs: &[Attribute]) -> Vec<String> {
+    let raw_lines: Vec<String> = attrs
+        .iter()
+        .filter_map(|attr| {
+            if !attr.path().is_ident("doc") {
+                return None;
+            }
+            let Meta::NameValue(meta) = &attr.meta else {
+                return None;
+            };
+            let Expr::Lit(expr_lit) = &meta.value else {
+                return None;
+            };
+            let Lit::Str(lit) = &expr_lit.lit else {
+                return None;
+            };
+            Some(lit.value())
+        })
+        .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
+        .collect();
+
+    let mut paragraph = Vec::new();
+    let mut started = false;
+    let mut rest_start = raw_lines.len();
+    for (idx, line) in raw_lines.iter().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if started {
+                rest_start = idx + 1;
+                break;
+            }
+            continue;
         }
-        let Meta::NameValue(meta) = &attr.meta else {
-            return None;
-        };
-        let Expr::Lit(expr_lit) = &meta.value else {
-            return None;
-        };
-        let Lit::Str(lit) = &expr_lit.lit else {
-            return None;
-        };
-        let trimmed = lit.value().trim().to_owned();
-        (!trimmed.is_empty()).then_some(trimmed)
-    })
+        started = true;
+        paragraph.push(trimmed.to_owned());
+    }
+    if paragraph.is_empty() {
+        return paragraph;
+    }
+
+    let ref_defs: Vec<String> = raw_lines
+        .get(rest_start..)
+        .into_iter()
+        .flatten()
+        .map(|line| line.trim())
+        .filter(|trimmed| is_link_ref_definition(trimmed))
+        .map(str::to_owned)
+        .collect();
+
+    if !ref_defs.is_empty() {
+        paragraph.push(String::new());
+        paragraph.extend(ref_defs);
+    }
+    paragraph
+}
+
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+fn is_link_ref_definition(line: &str) -> bool {
+    line.starts_with('[') && line.contains("]:")
 }
 
 /// Strips a leading `r#` raw-identifier prefix so `r#type` formats cleanly.
@@ -229,21 +305,26 @@ pub(crate) fn prefixed_ident(prefix: &str, stem: &str, span: Span) -> Result<Ide
 
 /// Builds `///` rustdoc lines combining a summary with an optional field doc.
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(crate) fn field_docs(
-    stem: &str,
-    doc_hint: Option<&str>,
-    verb: &str,
-    tail: &str,
-) -> Vec<String> {
+pub(crate) fn field_docs(stem: &str, doc_lines: &[String], verb: &str, tail: &str) -> Vec<String> {
     let summary = if tail.is_empty() {
         format!(" {verb} `{stem}`.")
     } else {
         format!(" {verb} `{stem}` {tail}.")
     };
-    match doc_hint {
-        Some(hint) => vec![summary, String::new(), format!(" {hint}")],
-        None => vec![summary],
+    if doc_lines.is_empty() {
+        return vec![summary];
     }
+    let mut out = Vec::with_capacity(doc_lines.len() + 2);
+    out.push(summary);
+    out.push(String::new());
+    for line in doc_lines {
+        if line.is_empty() {
+            out.push(String::new());
+        } else {
+            out.push(format!(" {line}"));
+        }
+    }
+    out
 }
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
@@ -323,22 +404,24 @@ pub(crate) fn parse_ident_lit(meta: &ParseNestedMeta<'_>, name: &str) -> Result<
     })
 }
 
+/// Validates and strips an optional leading `r#` from a `rename = "..."` stem.
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(super) fn validate_stem(text: &str, span: Span) -> Result<()> {
-    if text.is_empty() {
+pub(super) fn normalize_stem(text: &str, span: Span) -> Result<String> {
+    let stem = text.strip_prefix("r#").unwrap_or(text);
+    if stem.is_empty() {
         return Err(Error::new(span, "`rename` must not be empty"));
     }
-    if !is_ident_fragment(text) {
+    if !is_ident_fragment(stem) {
         return Err(Error::new(
             span,
             "`rename` must be a valid Rust identifier stem",
         ));
     }
-    Ok(())
+    Ok(stem.to_owned())
 }
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(super) fn validate_prefix(text: &str, span: Span) -> Result<()> {
+pub(crate) fn validate_prefix(text: &str, span: Span) -> Result<()> {
     if !text.is_empty() && !is_ident_fragment(text) {
         return Err(Error::new(
             span,
@@ -350,13 +433,12 @@ pub(super) fn validate_prefix(text: &str, span: Span) -> Result<()> {
 
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 fn is_ident_fragment(text: &str) -> bool {
-    let mut chars = text.chars();
-    let Some(first) = chars.next() else {
+    if text.is_empty() || text.contains(char::is_whitespace) || text.starts_with("r#") {
         return false;
-    };
-    let valid_start = first == '_' || first.is_ascii_alphabetic();
-    let valid_rest = chars.all(|ch| ch == '_' || ch.is_ascii_alphanumeric());
-    valid_start && valid_rest
+    }
+    parse_str::<Ident>(text).is_ok()
+        || parse_str::<Ident>(&format!("r#{text}")).is_ok()
+        || parse_str::<Ident>(&format!("{text}_")).is_ok()
 }
 
 pub(crate) fn set_once(slot: &mut Option<Span>, span: Span, group: &str) -> Result<()> {
