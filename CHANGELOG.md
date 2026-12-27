@@ -1,5 +1,15 @@
 # Changelog
 
+## bok [0.0.3](https://github.com/victor-software-house/bok/compare/v0.0.2...v0.0.3) - 2026-12-27
+
+- Clean up `#[bok(...)]` flags across all derives with no old aliases.
+  Scope struct and field prefixes, split setter and getter prefixes on `Builder`, and add `try_into`, `from_str`, `clone`, `map`, `iter`, `each`, and `on(..., default)`.
+  Read crate defaults from `[package.metadata.bok]` or `bok.toml`, route macro errors through `MacroError`, and build macro tables from TOML with Askama ([`422071f`](https://github.com/victor-software-house/bok/commit/422071fee581dddf410d104df3c6d6745a06326e)).
+- Add `#[derive(bok::Partial)]` under the default `partial` feature.
+  It builds a `Partial<Name>` struct with `apply_to`, `merge`, `merged`, `is_empty`, `apply_partial`, and `with_partial`.
+  It keeps `Option<T>` flat by default, lets callers opt in to `wrap_option` and `nested` overlays, and reads crate defaults from `[package.metadata.bok.partial]` ([`579f39b`](https://github.com/victor-software-house/bok/commit/579f39b370f3f2ceda3990077afbb42760771049)).
+- Graduate `bok` `0.0.3` from the release train to a stable patch release ([`b16ba56`](https://github.com/victor-software-house/bok/commit/b16ba56d4302117a8456affefd511281b26bac15)).
+
 ## bok [0.0.3-rc.2](https://github.com/victor-software-house/bok/compare/v0.0.3-rc.1...v0.0.3-rc.2) - 2026-12-27
 
 - Add `#[derive(bok::Partial)]` under the default `partial` feature.
