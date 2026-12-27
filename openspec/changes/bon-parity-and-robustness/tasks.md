@@ -48,6 +48,6 @@
 [with-it]: ../../../crates/bok/tests/it/with.rs
 [robustness-it]: ../../../crates/bok/tests/it/robustness.rs
 [features-sh]: ../../../mise-tasks/check/features.sh
-[changeset-parity]: ../../../.changeset/bon-parity-and-robustness.md
+[changeset-parity]: https://github.com/victor-software-house/bok/blob/ee1b27fcd6b32b3f22b0f96fec0a73576a6881ab/.changeset/bon-parity-and-robustness.md
 [bok#25]: https://github.com/victor-software-house/bok/pull/25
 [bok#26]: https://github.com/victor-software-house/bok/pull/26
