@@ -1,0 +1,66 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`Complex`].
+pub struct PartialComplex<'a, T, U> {
+    pub cb: ::core::option::Option<fn(input: T) -> &'a [U; 4]>,
+    pub iter: ::core::option::Option<Box<dyn Iterator<Item = T> + 'a>>,
+}
+impl<'a, T, U> ::core::default::Default for PartialComplex<'a, T, U> {
+    fn default() -> Self {
+        Self {
+            cb: ::core::option::Option::None,
+            iter: ::core::option::Option::None,
+        }
+    }
+}
+impl<'a, T, U> PartialComplex<'a, T, U> {
+    /// Returns `true` when every field in this [`PartialComplex`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        if ::core::option::Option::is_some(&self.cb) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.iter) {
+            return false;
+        }
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, target: &mut Complex<'a, T, U>) {
+        if let ::core::option::Option::Some(__bok_val) = self.cb {
+            target.cb = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.iter {
+            target.iter = __bok_val;
+        }
+    }
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, other: Self) {
+        if let ::core::option::Option::Some(__bok_val) = other.cb {
+            self.cb = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.iter {
+            self.iter = ::core::option::Option::Some(__bok_val);
+        }
+    }
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+impl<'a, T, U> Complex<'a, T, U> {
+    /// Applies a [`PartialComplex`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: PartialComplex<'a, T, U>) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`PartialComplex`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: PartialComplex<'a, T, U>) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

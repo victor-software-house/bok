@@ -18,16 +18,18 @@ use syn::{Path as RustPath, Result, Visibility};
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
-use super::super::complex::{parse_field_getter_enabled, parse_map_conv};
+use super::super::complex::{parse_field_getter_enabled, parse_map_conv, parse_partial_nested};
 use super::super::parse::parse_eq;
 #[cfg(any(
     feature = "with",
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::super::parse::{
     parse_ident_lit, parse_non_empty_str, parse_prefix_lit, parse_suffix_lit,
@@ -46,7 +48,8 @@ use super::super::policies::ConstMode;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::super::policies::DefaultImplMode;
 #[cfg(feature = "enum-str")]
@@ -55,7 +58,9 @@ use super::super::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
 use super::super::policies::{GetterReturn, MutPolicy};
 #[cfg(feature = "with")]
 use super::super::policies::NestedDefault;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(feature = "partial")]
+use super::super::policies::{PartialNestedMode, WrapOptionMode};
+#[cfg(any(feature = "with", feature = "getters", feature = "builder", feature = "partial"))]
 use super::super::policies::PrefixPolicy;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::super::policies::UnknownPolicy;
@@ -107,7 +112,8 @@ impl {{ atom.name }} {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not({{ atom.cfg_expr }})
 ))]

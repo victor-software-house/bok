@@ -3,6 +3,8 @@
 //! Composed lexical AST grammars for struct-field and function-parameter `#[bok(...)]` attributes.
 
 use proc_macro2::Span;
+#[cfg(feature = "partial")]
+use proc_macro2::TokenStream;
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -14,18 +16,28 @@ use syn::parse::{Parse, ParseStream};
 use syn::token::Paren;
 use syn::{Result, Visibility};
 
-#[cfg(not(all(feature = "with", feature = "getters", feature = "builder")))]
+#[cfg(not(all(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+)))]
 use super::atoms;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
 use super::atoms::AffixAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::atoms::{BoolAtom, FieldConvAtom, InputConvAtom};
 #[cfg(feature = "builder")]
 use super::atoms::{FieldGetterAtom, OverwriteAtom, SetterAffixAtom};
 #[cfg(feature = "getters")]
-use super::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
+use super::atoms::{GetterViewAtom, MutAtom};
+#[cfg(any(feature = "getters", feature = "partial"))]
+use super::atoms::SuffixAtom;
+#[cfg(feature = "partial")]
+use super::atoms::{PartialNestedAtom, PartialWrapOptionAtom};
 use super::super::complex::{
     parse_each_atom, parse_fallback_atom, parse_inline_atom, parse_map_closure,
+    parse_partial_attrs,
 };
 use super::super::parse::{
     parse_eq, parse_ident_stem, parse_kw, parse_non_empty_str, parse_scope_list,

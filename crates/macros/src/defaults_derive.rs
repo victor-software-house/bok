@@ -145,10 +145,13 @@ impl DefaultsStructOptions {
                 | StructAttr::Getter(_)
                 | StructAttr::Derive(_)
                 | StructAttr::BuilderScope(_) => {}
+                #[cfg(feature = "partial")]
+                StructAttr::PartialScope(_) => {}
                 #[cfg(not(all(
                     feature = "with",
                     feature = "getters",
                     feature = "builder",
+                    feature = "partial",
                     any(feature = "defaults-toml", feature = "defaults-yaml")
                 )))]
                 StructAttr::Inactive => {}
@@ -237,7 +240,14 @@ impl DefaultsFieldOptions {
                     }
                 }
                 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-                FieldAttr::Rename(_, _) | FieldAttr::Vis(_, _) => {}
+                FieldAttr::Rename(_, _) => {}
+                #[cfg(any(
+                    feature = "with",
+                    feature = "getters",
+                    feature = "builder",
+                    feature = "partial"
+                ))]
+                FieldAttr::Vis(_, _) => {}
                 #[cfg(any(feature = "with", feature = "builder"))]
                 FieldAttr::Input(_)
                 | FieldAttr::Bool(_)
@@ -257,10 +267,13 @@ impl DefaultsFieldOptions {
                 | FieldAttr::Required(_)
                 | FieldAttr::Getter(_)
                 | FieldAttr::BuilderScope(_) => {}
+                #[cfg(feature = "partial")]
+                FieldAttr::PartialScope(_) => {}
                 #[cfg(not(all(
                     feature = "with",
                     feature = "getters",
                     feature = "builder",
+                    feature = "partial",
                     any(feature = "defaults-toml", feature = "defaults-yaml")
                 )))]
                 FieldAttr::Inactive => {}

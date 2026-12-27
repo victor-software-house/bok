@@ -43,7 +43,8 @@ pub(crate) enum CollectionShape {
     feature = "with",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
     classify_inner(ty, None)
@@ -107,7 +108,8 @@ fn classify_inner<'a>(
     feature = "with",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn option_inner(ty: &Type) -> Option<&Type> {
     match classify(ty) {

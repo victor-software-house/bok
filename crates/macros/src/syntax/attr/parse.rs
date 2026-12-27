@@ -11,7 +11,8 @@ use syn::{Attribute, Ident, LitStr, Result, Token};
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use syn::{parenthesized, parse_str};
 
@@ -20,7 +21,8 @@ use syn::{parenthesized, parse_str};
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use crate::config::reader::{is_valid_prefix, is_valid_suffix};
 use crate::error::MacroError;
@@ -51,7 +53,7 @@ impl<T> AttrSlot<T> {
     }
 
     /// Returns the source span when present.
-    #[cfg(any(feature = "with", feature = "builder"))]
+    #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
     pub(crate) fn span(&self) -> Option<Span> {
         self.0.as_ref().map(|(_, span)| *span)
     }
@@ -62,7 +64,8 @@ impl<T> AttrSlot<T> {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     pub(crate) fn is_set(&self) -> bool {
         self.0.is_some()
@@ -94,6 +97,14 @@ impl<T: Copy> AttrSlot<T> {
     }
 
     /// Returns the stored entry or `fallback`.
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "enum-str",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     pub(crate) fn unwrap_or(&self, fallback: T) -> T {
         self.0.map_or(fallback, |(entry, _)| entry)
     }
@@ -106,7 +117,8 @@ impl AttrSlot<()> {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     pub(crate) fn set_flag(&mut self, span: Span, group: &'static str) -> Result<()> {
         self.set((), span, group)
@@ -142,7 +154,8 @@ pub(crate) fn parse_eq<T: Parse>(input: ParseStream<'_>) -> Result<T> {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn parse_scope_list<T: Parse>(input: ParseStream<'_>) -> Result<Vec<T>> {
     let content;
@@ -157,7 +170,8 @@ pub(crate) fn parse_scope_list<T: Parse>(input: ParseStream<'_>) -> Result<Vec<T
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn parse_ident_lit(input: ParseStream<'_>, name: &'static str) -> Result<Ident> {
     input.parse::<Token![=]>()?;
@@ -198,7 +212,8 @@ pub(crate) fn parse_non_empty_str(
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn parse_ident_stem(
     input: ParseStream<'_>,
@@ -226,7 +241,8 @@ pub(crate) fn parse_ident_stem(
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn parse_prefix_lit(
     input: ParseStream<'_>,
@@ -263,7 +279,8 @@ pub(crate) fn parse_prefix_lit(
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn parse_suffix_lit(input: ParseStream<'_>) -> Result<String> {
     input.parse::<Token![=]>()?;

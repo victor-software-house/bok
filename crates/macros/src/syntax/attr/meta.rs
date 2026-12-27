@@ -14,7 +14,16 @@ use syn::Attribute;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-use syn::{Data, DeriveInput, Field, Fields, Ident, Result};
+use syn::Ident;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+use syn::{Data, DeriveInput, Field, Fields, Result};
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
 use syn::{Expr, Lit, Meta, parse_str};
 
@@ -25,7 +34,8 @@ use crate::defaults::is_reserved_bare;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use crate::error::MacroError;
 
@@ -59,7 +69,12 @@ pub(crate) fn emit_dep_track(file_rel: &str) -> TokenStream {
 }
 
 /// Extracts all `#[cfg(...)]` attributes from an item or field.
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+))]
 pub(crate) fn cfg_attrs(attrs: &[Attribute]) -> Vec<Attribute> {
     attrs
         .iter()
@@ -91,7 +106,8 @@ pub(crate) fn cfg_pred(attrs: &[Attribute]) -> Option<TokenStream> {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn named_fields<'a>(
     input: &'a DeriveInput,

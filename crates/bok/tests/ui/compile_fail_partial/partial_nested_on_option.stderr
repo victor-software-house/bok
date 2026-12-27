@@ -1,0 +1,6 @@
+error: `#[bok(partial(nested))]` requires a non-`Option` composite field
+       help: remove `nested` or unwrap the field type
+  --> tests/ui/compile_fail_partial/partial_nested_on_option.rs:10:19
+   |
+10 |     #[bok(partial(nested))]
+   |                   ^^^^^^

@@ -1,0 +1,102 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`ServiceConfig`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartialServiceConfig {
+    /// Target hostname.
+    pub host: ::core::option::Option<String>,
+    pub port: ::core::option::Option<u16>,
+    pub tls_ca: ::core::option::Option<PathBuf>,
+    pub http: ::core::option::Option<net::PartialHttpConfig>,
+}
+impl ::core::default::Default for PartialServiceConfig {
+    fn default() -> Self {
+        Self {
+            host: ::core::option::Option::None,
+            port: ::core::option::Option::None,
+            tls_ca: ::core::option::Option::None,
+            http: ::core::option::Option::None,
+        }
+    }
+}
+impl PartialServiceConfig {
+    /// Returns `true` when every field in this [`PartialServiceConfig`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        if ::core::option::Option::is_some(&self.host) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.port) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.tls_ca) {
+            return false;
+        }
+        if ::core::option::Option::as_ref(&self.http)
+            .is_some_and(|__bok_sub| !__bok_sub.is_empty())
+        {
+            return false;
+        }
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, target: &mut ServiceConfig) {
+        if let ::core::option::Option::Some(__bok_val) = self.host {
+            target.host = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.port {
+            target.port = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.tls_ca {
+            target.tls_ca = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_sub) = self.http {
+            __bok_sub.apply_to(&mut target.http);
+        }
+    }
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, other: Self) {
+        if let ::core::option::Option::Some(__bok_val) = other.host {
+            self.host = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.port {
+            self.port = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.tls_ca {
+            self.tls_ca = ::core::option::Option::Some(__bok_val);
+        }
+        match (&mut self.http, other.http) {
+            (
+                ::core::option::Option::Some(__bok_existing),
+                ::core::option::Option::Some(__bok_incoming),
+            ) => __bok_existing.merge(__bok_incoming),
+            (
+                __bok_slot @ ::core::option::Option::None,
+                ::core::option::Option::Some(__bok_incoming),
+            ) => {
+                *__bok_slot = ::core::option::Option::Some(__bok_incoming);
+            }
+            (_, ::core::option::Option::None) => {}
+        }
+    }
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+impl ServiceConfig {
+    /// Applies a [`PartialServiceConfig`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: PartialServiceConfig) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`PartialServiceConfig`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: PartialServiceConfig) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

@@ -42,6 +42,9 @@
 - **2026-12-27 Split input fixtures and UI tests:**
   `crates/bok/tests/fixtures/` stores input files only (`defaults.toml`, `defaults.yaml`, `inline_defaults.toml`).
   `trybuild` UI tests live in `crates/bok/tests/ui/`, and macro expansion snapshots live in `crates/macros/src/**/snapshots/`.
+- **2026-12-27 Companion `#[derive(bok::Partial)]` overlays:**
+  The `partial` feature emits a companion `Partial<Name>` struct with `is_empty`, `apply_to`, and `merge`.
+  It keeps `Option<T>` flat by default, supports `wrap_option` and `nested`, and reads `[package.metadata.bok.partial]` from the shared TOML schemas.
 
 [bok-repo]: https://github.com/victor-software-house/bok
 [bok-crate]: ../../crates/bok/Cargo.toml

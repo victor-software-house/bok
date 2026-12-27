@@ -81,6 +81,7 @@ fn_finish_fn = "call"
 to_builder_fn = "to_builder"
 defaults_const = "DEFAULTS"
 defaults_fn = "defaults"
+partial_prefix = "Partial"
 
 [[case_styles]]
 variant = "Kebab"

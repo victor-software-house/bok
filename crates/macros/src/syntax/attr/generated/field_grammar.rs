@@ -4,6 +4,8 @@
 //! `#[bok(...)]` attributes.
 
 use proc_macro2::Span;
+#[cfg(feature = "partial")]
+use proc_macro2::TokenStream;
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -16,7 +18,7 @@ use syn::token::Paren;
 use syn::{Result, Visibility};
 
 use super::super::complex::{
-    parse_each_atom, parse_fallback_atom, parse_inline_atom, parse_map_closure,
+    parse_each_atom, parse_fallback_atom, parse_inline_atom, parse_map_closure, parse_partial_attrs,
 };
 use super::super::parse::{
     parse_eq, parse_ident_stem, parse_kw, parse_non_empty_str, parse_scope_list,
@@ -31,16 +33,25 @@ use super::super::policies::DefaultFallback;
 use super::super::policies::EachSpec;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::super::policies::InlineMode;
-#[cfg(not(all(feature = "with", feature = "getters", feature = "builder")))]
+#[cfg(not(all(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+)))]
 use super::atoms;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
 use super::atoms::AffixAtom;
+#[cfg(any(feature = "getters", feature = "partial"))]
+use super::atoms::SuffixAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::atoms::{BoolAtom, FieldConvAtom, InputConvAtom};
 #[cfg(feature = "builder")]
 use super::atoms::{FieldGetterAtom, OverwriteAtom, SetterAffixAtom};
 #[cfg(feature = "getters")]
-use super::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
+use super::atoms::{GetterViewAtom, MutAtom};
+#[cfg(feature = "partial")]
+use super::atoms::{PartialNestedAtom, PartialWrapOptionAtom};
 use crate::error::MacroError;
 
 #[cfg(any(
@@ -48,7 +59,8 @@ use crate::error::MacroError;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const WITH_FIELD_ATTR_EXPECTED: &[&str] = &[
     "into",
@@ -77,7 +89,8 @@ const WITH_FIELD_ATTR_EXPECTED: &[&str] = &[
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "with"
 ))]
@@ -111,7 +124,8 @@ pub(crate) enum WithFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "with"
 ))]
@@ -170,7 +184,8 @@ impl WithFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "with"
 ))]
@@ -190,7 +205,7 @@ impl Parse for WithFieldAttr {
             return Ok(parsed);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -216,7 +231,8 @@ impl Parse for WithFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "with")
 ))]
@@ -228,7 +244,8 @@ pub(crate) struct WithFieldAttr;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "with")
 ))]
@@ -266,11 +283,11 @@ impl WithFieldAttr {
                 }
             }
             "prefix" | "no_prefix" => {
-                #[cfg(any(feature = "with", feature = "getters"))]
+                #[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
                 {
                     Ok(AffixAtom::try_parse(kw, span, input)?.is_some())
                 }
-                #[cfg(not(any(feature = "with", feature = "getters")))]
+                #[cfg(not(any(feature = "with", feature = "getters", feature = "partial")))]
                 {
                     Ok(atoms::skip_affix_atom(kw, span, input)?)
                 }
@@ -309,7 +326,8 @@ impl WithFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "with")
 ))]
@@ -329,7 +347,7 @@ impl Parse for WithFieldAttr {
             return Ok(Self);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -352,7 +370,8 @@ impl Parse for WithFieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const GETTERS_FIELD_ATTR_EXPECTED: &[&str] = &[
     "copy",
@@ -376,7 +395,8 @@ const GETTERS_FIELD_ATTR_EXPECTED: &[&str] = &[
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "getters"
 ))]
@@ -402,7 +422,8 @@ pub(crate) enum GettersFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "getters"
 ))]
@@ -449,7 +470,8 @@ impl GettersFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "getters"
 ))]
@@ -466,7 +488,7 @@ impl Parse for GettersFieldAttr {
             return Ok(parsed);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -492,7 +514,8 @@ impl Parse for GettersFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "getters")
 ))]
@@ -504,7 +527,8 @@ pub(crate) struct GettersFieldAttr;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "getters")
 ))]
@@ -532,21 +556,21 @@ impl GettersFieldAttr {
                 }
             }
             "prefix" | "no_prefix" => {
-                #[cfg(any(feature = "with", feature = "getters"))]
+                #[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
                 {
                     Ok(AffixAtom::try_parse(kw, span, input)?.is_some())
                 }
-                #[cfg(not(any(feature = "with", feature = "getters")))]
+                #[cfg(not(any(feature = "with", feature = "getters", feature = "partial")))]
                 {
                     Ok(atoms::skip_affix_atom(kw, span, input)?)
                 }
             }
             "suffix" | "no_suffix" => {
-                #[cfg(feature = "getters")]
+                #[cfg(any(feature = "getters", feature = "partial"))]
                 {
                     Ok(SuffixAtom::try_parse(kw, span, input)?.is_some())
                 }
-                #[cfg(not(feature = "getters"))]
+                #[cfg(not(any(feature = "getters", feature = "partial")))]
                 {
                     Ok(atoms::skip_suffix_atom(kw, span, input)?)
                 }
@@ -576,7 +600,8 @@ impl GettersFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "getters")
 ))]
@@ -593,7 +618,7 @@ impl Parse for GettersFieldAttr {
             return Ok(Self);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -616,7 +641,8 @@ impl Parse for GettersFieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const BUILDER_FIELD_ATTR_EXPECTED: &[&str] = &[
     "into",
@@ -653,7 +679,8 @@ const BUILDER_FIELD_ATTR_EXPECTED: &[&str] = &[
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -697,7 +724,8 @@ pub(crate) enum BuilderFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -778,7 +806,8 @@ impl BuilderFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -804,7 +833,7 @@ impl Parse for BuilderFieldAttr {
             "prefix" | "no_prefix" => {
                 Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
             }
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -830,7 +859,8 @@ impl Parse for BuilderFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -842,7 +872,8 @@ pub(crate) struct BuilderFieldAttr;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -957,7 +988,8 @@ impl BuilderFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -983,7 +1015,7 @@ impl Parse for BuilderFieldAttr {
             "prefix" | "no_prefix" => {
                 Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
             }
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -1006,7 +1038,8 @@ impl Parse for BuilderFieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const DEFAULTS_FIELD_ATTR_EXPECTED: &[&str] =
     &["key", "nested", "inline", "default", "skip", "map"];
@@ -1018,7 +1051,8 @@ const DEFAULTS_FIELD_ATTR_EXPECTED: &[&str] =
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -1042,7 +1076,8 @@ pub(crate) enum DefaultsFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -1082,7 +1117,8 @@ impl DefaultsFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -1099,7 +1135,7 @@ impl Parse for DefaultsFieldAttr {
             return Ok(parsed);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -1125,7 +1161,8 @@ impl Parse for DefaultsFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -1137,7 +1174,8 @@ pub(crate) struct DefaultsFieldAttr;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -1177,7 +1215,8 @@ impl DefaultsFieldAttr {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -1194,7 +1233,7 @@ impl Parse for DefaultsFieldAttr {
             return Ok(Self);
         }
         match kw {
-            "with" | "getters" | "builder" | "defaults" if input.peek(Paren) => {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
                 Err(MacroError::NestedScope {
                     scope: keyword,
                     span,
@@ -1217,13 +1256,248 @@ impl Parse for DefaultsFieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+const PARTIAL_FIELD_ATTR_EXPECTED: &[&str] = &[
+    "wrap_option",
+    "flatten_option",
+    "nested",
+    "skip",
+    "vis",
+    "attr",
+];
+
+/// Clauses valid inside `#[bok(partial(...))]` on a struct field.
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    feature = "partial"
+))]
+#[derive(Clone)]
+pub(crate) enum PartialFieldAttr {
+    WrapOption(PartialWrapOptionAtom),
+
+    Nested(PartialNestedAtom),
+
+    Skip(Span),
+
+    Vis(Visibility, Span),
+
+    Attr(Vec<TokenStream>),
+}
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    feature = "partial"
+))]
+impl PartialFieldAttr {
+    fn parse_atoms_0(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
+        match kw {
+            "wrap_option" | "flatten_option" => {
+                let atom = PartialWrapOptionAtom::try_parse(kw, span, input);
+                Ok(atom.map(Self::WrapOption))
+            }
+            "nested" => {
+                let atom = PartialNestedAtom::try_parse(kw, span, input)?;
+                Ok(atom.map(Self::Nested))
+            }
+            _ => Ok(None),
+        }
+    }
+    fn parse_extra_0(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
+        match kw {
+            "skip" => Ok(Some(Self::Skip(span))),
+            "vis" => {
+                let parsed = parse_eq::<Visibility>(input)?;
+                Ok(Some(Self::Vis(parsed, span)))
+            }
+            "attr" => {
+                let parsed = parse_partial_attrs(input)?;
+                Ok(Some(Self::Attr(parsed)))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    feature = "partial"
+))]
+impl Parse for PartialFieldAttr {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let ident = parse_kw(input)?;
+        let span = ident.span();
+        let keyword = ident.to_string();
+        let kw = keyword.as_str();
+        if let Some(parsed) = Self::parse_atoms_0(kw, span, input)? {
+            return Ok(parsed);
+        }
+        if let Some(parsed) = Self::parse_extra_0(kw, span, input)? {
+            return Ok(parsed);
+        }
+        match kw {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
+                Err(MacroError::NestedScope {
+                    scope: keyword,
+                    span,
+                }
+                .into())
+            }
+            _ => Err(MacroError::UnknownOption {
+                option: keyword,
+                target: "`#[bok(partial(...))]` field",
+                expected: PARTIAL_FIELD_ATTR_EXPECTED,
+                span,
+            }
+            .into()),
+        }
+    }
+}
+
+/// Syntax-validating placeholder for `PartialFieldAttr` when its owning feature
+/// is disabled.
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    not(feature = "partial")
+))]
+pub(crate) struct PartialFieldAttr;
+
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    not(feature = "partial")
+))]
+impl PartialFieldAttr {
+    fn skip_atoms_0(kw: &str, span: Span, input: ParseStream<'_>) -> Result<bool> {
+        match kw {
+            "wrap_option" | "flatten_option" => {
+                #[cfg(feature = "partial")]
+                {
+                    Ok(PartialWrapOptionAtom::try_parse(kw, span, input).is_some())
+                }
+                #[cfg(not(feature = "partial"))]
+                {
+                    Ok(atoms::skip_partial_wrap_option_atom(kw, span, input))
+                }
+            }
+            "nested" => {
+                #[cfg(feature = "partial")]
+                {
+                    Ok(PartialNestedAtom::try_parse(kw, span, input)?.is_some())
+                }
+                #[cfg(not(feature = "partial"))]
+                {
+                    Ok(atoms::skip_partial_nested_atom(kw, span, input)?)
+                }
+            }
+            _ => Ok(false),
+        }
+    }
+    fn skip_extra_0(kw: &str, _span: Span, input: ParseStream<'_>) -> Result<bool> {
+        match kw {
+            "skip" => Ok(true),
+            "vis" => {
+                parse_eq::<Visibility>(input)?;
+                Ok(true)
+            }
+            "attr" => {
+                parse_partial_attrs(input)?;
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+}
+
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    not(feature = "partial")
+))]
+impl Parse for PartialFieldAttr {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let ident = parse_kw(input)?;
+        let span = ident.span();
+        let keyword = ident.to_string();
+        let kw = keyword.as_str();
+        if Self::skip_atoms_0(kw, span, input)? {
+            return Ok(Self);
+        }
+        if Self::skip_extra_0(kw, span, input)? {
+            return Ok(Self);
+        }
+        match kw {
+            "with" | "getters" | "builder" | "defaults" | "partial" if input.peek(Paren) => {
+                Err(MacroError::NestedScope {
+                    scope: keyword,
+                    span,
+                }
+                .into())
+            }
+            _ => Err(MacroError::UnknownOption {
+                option: keyword,
+                target: "`#[bok(partial(...))]` field",
+                expected: PARTIAL_FIELD_ATTR_EXPECTED,
+                span,
+            }
+            .into()),
+        }
+    }
+}
+
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const FIELD_ATTR_EXPECTED: &[&str] = &[
     "with",
     "getters",
     "builder",
     "defaults",
+    "partial",
     "into",
     "exact",
     "flag",
@@ -1262,7 +1536,8 @@ const FIELD_ATTR_EXPECTED: &[&str] = &[
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 #[derive(Clone)]
 pub(crate) enum FieldAttr {
@@ -1277,6 +1552,9 @@ pub(crate) enum FieldAttr {
 
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     DefaultsScope(Vec<DefaultsFieldAttr>),
+
+    #[cfg(feature = "partial")]
+    PartialScope(Vec<PartialFieldAttr>),
 
     #[cfg(any(feature = "with", feature = "builder"))]
     Input(InputConvAtom),
@@ -1357,7 +1635,12 @@ pub(crate) enum FieldAttr {
     #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
     Rename(String, Span),
 
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "partial"
+    ))]
     Vis(Visibility, Span),
     #[cfg(not(all(
         any(
@@ -1374,8 +1657,15 @@ pub(crate) enum FieldAttr {
             feature = "defaults-yaml"
         ),
         any(feature = "with", feature = "getters", feature = "builder"),
+        any(
+            feature = "with",
+            feature = "getters",
+            feature = "builder",
+            feature = "partial"
+        ),
         feature = "builder",
         feature = "getters",
+        feature = "partial",
         feature = "with"
     )))]
     Inactive,
@@ -1385,7 +1675,8 @@ pub(crate) enum FieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 impl FieldAttr {
     fn parse_scopes(kw: &str, input: ParseStream<'_>) -> Result<Option<Self>> {
@@ -1435,6 +1726,18 @@ impl FieldAttr {
                 #[cfg(not(any(feature = "defaults-toml", feature = "defaults-yaml")))]
                 {
                     parse_scope_list::<DefaultsFieldAttr>(input)?;
+                    Ok(Some(Self::Inactive))
+                }
+            }
+            "partial" => {
+                #[cfg(feature = "partial")]
+                {
+                    let parsed = parse_scope_list::<PartialFieldAttr>(input)?;
+                    Ok(Some(Self::PartialScope(parsed)))
+                }
+                #[cfg(not(feature = "partial"))]
+                {
+                    parse_scope_list::<PartialFieldAttr>(input)?;
                     Ok(Some(Self::Inactive))
                 }
             }
@@ -1737,12 +2040,22 @@ impl FieldAttr {
                 }
             }
             "vis" => {
-                #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+                #[cfg(any(
+                    feature = "with",
+                    feature = "getters",
+                    feature = "builder",
+                    feature = "partial"
+                ))]
                 {
                     let parsed = parse_eq::<Visibility>(input)?;
                     Ok(Some(Self::Vis(parsed, span)))
                 }
-                #[cfg(not(any(feature = "with", feature = "getters", feature = "builder")))]
+                #[cfg(not(any(
+                    feature = "with",
+                    feature = "getters",
+                    feature = "builder",
+                    feature = "partial"
+                )))]
                 {
                     parse_eq::<Visibility>(input)?;
                     Ok(Some(Self::Inactive))
@@ -1757,7 +2070,8 @@ impl FieldAttr {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 impl Parse for FieldAttr {
     fn parse(input: ParseStream<'_>) -> Result<Self> {

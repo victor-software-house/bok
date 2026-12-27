@@ -9,10 +9,12 @@ use proc_macro2::Span;
     feature = "defaults-yaml"
 ))]
 use syn::Expr;
+#[cfg(any(feature = "with", feature = "builder"))]
+use syn::ExprClosure;
+#[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
+use syn::Type;
 #[cfg(feature = "builder")]
 use syn::Visibility;
-#[cfg(any(feature = "with", feature = "builder"))]
-use syn::{ExprClosure, Type};
 
 /// Controls whether fields default to `impl Into<T>` or take exact types.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,7 +90,12 @@ pub(crate) enum PrefixPolicy {
 }
 
 impl PrefixPolicy {
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "partial"
+    ))]
     pub(crate) fn resolve<'a>(&'a self, default_affix: &'a str) -> &'a str {
         match self {
             Self::Default => default_affix,
@@ -97,7 +104,12 @@ impl PrefixPolicy {
         }
     }
 
-    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    #[cfg(any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "partial"
+    ))]
     pub(crate) fn layer_over<'a>(&'a self, fallback: &'a Self) -> &'a Self {
         match self {
             Self::Default => fallback,
@@ -324,6 +336,26 @@ pub(crate) struct EachSpec {
     pub(crate) method: String,
     pub(crate) into_override: Option<IntoPolicy>,
     pub(crate) span: Span,
+}
+
+/// Whether `#[derive(bok::Partial)]` wraps existing `Option<T>` fields.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum WrapOptionMode {
+    /// Keep `Option<T>` as `Option<T>` (no `Option<Option<T>>`).
+    #[default]
+    Flatten,
+    /// Wrap `Option<T>` into `Option<Option<T>>` to tell absent from `None`.
+    Wrap,
+}
+
+/// Nested partial mode for a `#[derive(bok::Partial)]` field.
+#[cfg(feature = "partial")]
+#[derive(Clone)]
+pub(crate) enum PartialNestedMode {
+    /// Derive the nested partial name from the field type (`Partial<Name>`).
+    Auto,
+    /// Use an explicit partial type path (`nested = MyPartialChild`).
+    Custom(Box<Type>),
 }
 
 /// Explicit conversion strategy for a field setter (`try_into`, `from_str`,

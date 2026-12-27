@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+`skip` cannot be combined with `nested`

@@ -70,6 +70,7 @@ struct NamingSchema {
     to_builder_fn: String,
     defaults_const: String,
     defaults_fn: String,
+    partial_prefix: String,
 }
 
 #[derive(Deserialize)]

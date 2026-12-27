@@ -10,6 +10,8 @@ mod enum_str;
 mod fn_builder;
 #[cfg(feature = "getters")]
 mod getters;
+#[cfg(feature = "partial")]
+mod partial;
 mod robustness;
 #[cfg(feature = "with")]
 mod with;

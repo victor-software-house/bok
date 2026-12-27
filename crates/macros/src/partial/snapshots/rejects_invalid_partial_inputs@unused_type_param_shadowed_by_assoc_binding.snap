@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+generic type parameter `Item` is not used by any non-skipped `Partial` field
+help: remove `skip` on a field using this parameter or include it in `nested = CustomPartial<...>`

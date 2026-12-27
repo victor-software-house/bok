@@ -3,7 +3,11 @@
 //! Composed lexical AST grammars for struct and function-builder `#[bok(...)]` attributes.
 
 use proc_macro2::Span;
+#[cfg(feature = "partial")]
+use proc_macro2::TokenStream;
 use syn::Result;
+#[cfg(feature = "partial")]
+use syn::{Ident, Path as RustPath};
 use syn::parse::{Parse, ParseStream};
 use syn::token::Paren;
 
@@ -11,10 +15,11 @@ use syn::token::Paren;
     feature = "with",
     feature = "getters",
     feature = "builder",
+    feature = "partial",
     any(feature = "defaults-toml", feature = "defaults-yaml")
 )))]
 use super::atoms;
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
 use super::atoms::AffixAtom;
 use super::atoms::CommonAtom;
 #[cfg(any(
@@ -27,13 +32,18 @@ use super::atoms::ConstAtom;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::atoms::DefaultImplAtom;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::atoms::DefaultsClause;
 #[cfg(feature = "with")]
 use super::atoms::NestedAtom;
+#[cfg(feature = "partial")]
+use super::atoms::PartialWrapOptionAtom;
+#[cfg(any(feature = "getters", feature = "partial"))]
+use super::atoms::SuffixAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::atoms::{BoolAtom, InputConvAtom};
 #[cfg(feature = "builder")]
@@ -41,11 +51,13 @@ use super::atoms::{
     BuilderAffixAtom, BuilderGetterAtom, BuilderNaming, OverwriteAtom, ToBuilderAtom,
 };
 #[cfg(feature = "getters")]
-use super::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
+use super::atoms::{GetterViewAtom, MutAtom};
 #[cfg(feature = "builder")]
 use super::super::complex::parse_into_future_atom;
-use super::super::complex::{parse_derive_atom, parse_on_atom};
-use super::super::parse::{parse_kw, parse_scope_list};
+use super::super::complex::{
+    parse_derive_atom, parse_on_atom, parse_partial_attrs, parse_partial_derives,
+};
+use super::super::parse::{parse_ident_lit, parse_kw, parse_scope_list};
 #[cfg(feature = "builder")]
 use super::super::policies::{BuilderDerives, IntoFutureMode};
 use crate::error::MacroError;

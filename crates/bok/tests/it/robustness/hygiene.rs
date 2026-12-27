@@ -4,16 +4,24 @@
 
 #[cfg(feature = "defaults-toml")]
 use ::bok::Defaults as BokDefaults;
+#[cfg(feature = "partial")]
+use ::bok::Partial as BokPartial;
 use ::bok::{
     Builder as BokBuilder, EnumStr as BokEnumStr, Getters as BokGetters, With as BokWith,
     builder as bok_builder,
 };
 use ::core::clone::Clone as CoreClone;
 use ::core::cmp::{Eq as CoreEq, PartialEq as CorePartialEq};
+#[cfg(feature = "partial")]
+use ::core::default::Default as CoreDefault;
 use ::core::fmt::Debug as CoreDebug;
 use ::core::marker::Copy as CoreCopy;
+#[cfg(feature = "partial")]
+use ::core::option::Option as CoreOption;
 use ::core::str::FromStr as CoreFromStr;
 use ::core::{assert, assert_eq, option as core_opt, result as core_res};
+#[cfg(feature = "partial")]
+use ::std::string::String as StdString;
 use ::std::{string as std_str, vec as std_vec};
 
 #[expect(
@@ -102,6 +110,13 @@ struct HygieneDefaults {
     enabled: bool,
 }
 
+#[cfg(feature = "partial")]
+#[derive(CoreClone, CoreDebug, CorePartialEq, CoreEq, BokPartial)]
+struct HygienePartial {
+    host: std_str::String,
+    tag: core_opt::Option<u16>,
+}
+
 #[test]
 fn expands_all_macros_cleanly_under_no_implicit_prelude_and_shadowing() {
     let builder = HygieneRecord::builder(7)
@@ -140,5 +155,18 @@ fn expands_all_macros_cleanly_under_no_implicit_prelude_and_shadowing() {
         }
         assert_eq!(HygieneDefaults::DEFAULTS.name, "bok-service");
         assert_eq!(HygieneDefaults::DEFAULTS.port, 8080);
+    }
+
+    #[cfg(feature = "partial")]
+    {
+        let mut base = HygienePartial {
+            host: StdString::new(),
+            tag: CoreOption::None,
+        };
+        let mut patch = <PartialHygienePartial as CoreDefault>::default();
+        assert!(patch.is_empty());
+        patch.tag = CoreOption::Some(42);
+        base.apply_partial(patch);
+        assert_eq!(base.tag, CoreOption::Some(42));
     }
 }

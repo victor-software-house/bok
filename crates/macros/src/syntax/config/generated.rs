@@ -13,7 +13,7 @@ use super::reader::{TableReader, find_metadata_table, is_valid_prefix, is_valid_
 use crate::attr::{
     BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle, GetterReturn,
     IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy, ReceiverMode, ToBuilderMode,
-    TrimMode, UnknownPolicy,
+    TrimMode, UnknownPolicy, WrapOptionMode,
 };
 use crate::defaults::CaseRule;
 use crate::error::{MacroError, suggest};
@@ -30,6 +30,7 @@ const ROOT_KEYS: &[&str] = &[
     "getters",
     "defaults",
     "enum_str",
+    "partial",
 ];
 const WITH_KEYS: &[&str] = &["prefix", "no_prefix", "into", "bool", "const", "nested"];
 const BUILDER_KEYS: &[&str] = &[
@@ -61,6 +62,15 @@ const ENUM_STR_KEYS: &[&str] = &[
     "copy",
     "display",
     "from_str",
+];
+const PARTIAL_KEYS: &[&str] = &[
+    "prefix",
+    "no_prefix",
+    "suffix",
+    "no_suffix",
+    "default",
+    "wrap_option",
+    "derives",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -235,6 +245,9 @@ fn apply_sections(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<
     }
     if let Some(sub) = reader.subtable("enum_str")? {
         apply_enum_str(&sub, config)?;
+    }
+    if let Some(sub) = reader.subtable("partial")? {
+        apply_partial(&sub, config)?;
     }
     Ok(())
 }
@@ -464,6 +477,44 @@ fn apply_enum_str(
         parsed_receiver_mode,
         parsed_display,
         parsed_from_str,
+    );
+    Ok(())
+}
+
+fn apply_partial(
+    reader: &TableReader<'_>,
+    #[cfg(feature = "partial")] config: &mut CrateConfig,
+    #[cfg(not(feature = "partial"))] _config: &CrateConfig,
+) -> Result<()> {
+    reader.reject_unknown(PARTIAL_KEYS)?;
+    let parsed_prefix = reader.affix_pair("prefix", "no_prefix", is_valid_prefix)?;
+    let parsed_suffix = reader.affix_pair("suffix", "no_suffix", is_valid_suffix)?;
+    let parsed_default_impl =
+        reader.toggle("default", DefaultImplMode::Emit, DefaultImplMode::Omit)?;
+    let parsed_wrap_option =
+        reader.toggle("wrap_option", WrapOptionMode::Wrap, WrapOptionMode::Flatten)?;
+    let parsed_derives = reader.path_array("derives")?;
+    #[cfg(feature = "partial")]
+    {
+        if let Some(policy) = parsed_prefix {
+            config.partial.prefix = policy;
+        }
+        if let Some(policy) = parsed_suffix {
+            config.partial.suffix = policy;
+        }
+        config.partial.default_impl = parsed_default_impl.or(config.partial.default_impl);
+        config.partial.wrap_option = parsed_wrap_option.or(config.partial.wrap_option);
+        if let Some(paths) = parsed_derives {
+            config.partial.derives = paths;
+        }
+    }
+    #[cfg(not(feature = "partial"))]
+    let _ = (
+        parsed_prefix,
+        parsed_suffix,
+        parsed_default_impl,
+        parsed_wrap_option,
+        parsed_derives,
     );
     Ok(())
 }

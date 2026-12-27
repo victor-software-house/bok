@@ -23,7 +23,8 @@ use crate::error::MacroError;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const ON_CLAUSE_EXPECTED: &[&str] = &[
     "into",
@@ -47,7 +48,8 @@ const ON_CLAUSE_EXPECTED: &[&str] = &[
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -80,7 +82,8 @@ pub(crate) enum OnClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -133,7 +136,8 @@ impl OnClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -170,7 +174,8 @@ impl Parse for OnClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -182,7 +187,8 @@ pub(crate) struct OnClause;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -239,7 +245,8 @@ impl OnClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -273,7 +280,8 @@ impl Parse for OnClause {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const GETTER_FIELD_CLAUSE_EXPECTED: &[&str] =
     &["name", "prefix", "no_prefix", "vis", "copy", "ref", "deref"];
@@ -285,7 +293,8 @@ const GETTER_FIELD_CLAUSE_EXPECTED: &[&str] =
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -305,7 +314,8 @@ pub(crate) enum GetterFieldClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -347,7 +357,8 @@ impl GetterFieldClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -381,7 +392,8 @@ impl Parse for GetterFieldClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -393,7 +405,8 @@ pub(crate) struct GetterFieldClause;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -427,7 +440,8 @@ impl GetterFieldClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -458,7 +472,8 @@ impl Parse for GetterFieldClause {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const DERIVE_TRAIT_EXPECTED: &[&str] = &["Clone", "Debug", "PartialEq", "Eq"];
 
@@ -469,7 +484,8 @@ const DERIVE_TRAIT_EXPECTED: &[&str] = &["Clone", "Debug", "PartialEq", "Eq"];
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -489,7 +505,8 @@ pub(crate) enum DeriveTrait {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -510,7 +527,8 @@ impl DeriveTrait {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     feature = "builder"
 ))]
@@ -541,7 +559,8 @@ impl Parse for DeriveTrait {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -553,7 +572,8 @@ pub(crate) struct DeriveTrait;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -569,7 +589,8 @@ impl DeriveTrait {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -638,7 +659,8 @@ impl Parse for IntoFutureClause {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const INLINE_CLAUSE_EXPECTED: &[&str] = &["default"];
 
@@ -649,7 +671,8 @@ const INLINE_CLAUSE_EXPECTED: &[&str] = &["default"];
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -663,7 +686,8 @@ pub(crate) enum InlineClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -681,7 +705,8 @@ impl InlineClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "defaults-toml", feature = "defaults-yaml")
 ))]
@@ -712,7 +737,8 @@ impl Parse for InlineClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -724,7 +750,8 @@ pub(crate) struct InlineClause;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -740,7 +767,8 @@ impl InlineClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -768,7 +796,8 @@ impl Parse for InlineClause {
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const EACH_CLAUSE_EXPECTED: &[&str] = &["into", "exact", "name"];
 
@@ -779,7 +808,8 @@ const EACH_CLAUSE_EXPECTED: &[&str] = &["into", "exact", "name"];
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -795,7 +825,8 @@ pub(crate) enum EachClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -825,7 +856,8 @@ impl EachClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     any(feature = "with", feature = "builder")
 ))]
@@ -859,7 +891,8 @@ impl Parse for EachClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -871,7 +904,8 @@ pub(crate) struct EachClause;
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -908,7 +942,8 @@ impl EachClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]

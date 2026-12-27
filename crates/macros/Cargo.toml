@@ -19,11 +19,12 @@ rustdoc-args = ["--cap-lints", "warn"]
 proc-macro = true
 
 [features]
-default = ["builder", "with", "enum-str", "getters"]
+default = ["builder", "with", "enum-str", "getters", "partial"]
 builder = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 with = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 getters = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 enum-str = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
+partial = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 defaults = ["defaults-toml", "defaults-yaml"]
 defaults-toml = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 defaults-yaml = [

@@ -1,0 +1,110 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`Config`].
+#[derive(Clone, Debug)]
+#[serde(default, deny_unknown_fields)]
+#[deprecated = "use V2"]
+pub(crate) struct ConfigPatch<'a, T: Clone, const N: usize> {
+    pub label: ::core::option::Option<&'a str>,
+    pub maybe_tag: ::core::option::Option<Option<String>>,
+    #[serde(alias = "owner_name")]
+    pub owner: ::core::option::Option<String>,
+    pub child: ::core::option::Option<CustomChildPatch<T>>,
+    #[cfg(feature = "extra")]
+    pub fixed: ::core::option::Option<[u8; N]>,
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<'a, T: Clone, const N: usize> ConfigPatch<'a, T, N> {
+    /// Returns `true` when every field in this [`ConfigPatch`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        if ::core::option::Option::is_some(&self.label) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.maybe_tag) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.owner) {
+            return false;
+        }
+        if ::core::option::Option::as_ref(&self.child)
+            .is_some_and(|__bok_sub| !__bok_sub.is_empty())
+        {
+            return false;
+        }
+        #[cfg(feature = "extra")]
+        if ::core::option::Option::is_some(&self.fixed) {
+            return false;
+        }
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, target: &mut Config<'a, T, N>) {
+        if let ::core::option::Option::Some(__bok_val) = self.label {
+            target.label = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.maybe_tag {
+            target.maybe_tag = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.owner {
+            target.owner = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_sub) = self.child {
+            __bok_sub.apply_to(&mut target.child);
+        }
+        #[cfg(feature = "extra")]
+        if let ::core::option::Option::Some(__bok_val) = self.fixed {
+            target.fixed = __bok_val;
+        }
+    }
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, other: Self) {
+        if let ::core::option::Option::Some(__bok_val) = other.label {
+            self.label = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.maybe_tag {
+            self.maybe_tag = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.owner {
+            self.owner = ::core::option::Option::Some(__bok_val);
+        }
+        match (&mut self.child, other.child) {
+            (
+                ::core::option::Option::Some(__bok_existing),
+                ::core::option::Option::Some(__bok_incoming),
+            ) => __bok_existing.merge(__bok_incoming),
+            (
+                __bok_slot @ ::core::option::Option::None,
+                ::core::option::Option::Some(__bok_incoming),
+            ) => {
+                *__bok_slot = ::core::option::Option::Some(__bok_incoming);
+            }
+            (_, ::core::option::Option::None) => {}
+        }
+        #[cfg(feature = "extra")]
+        if let ::core::option::Option::Some(__bok_val) = other.fixed {
+            self.fixed = ::core::option::Option::Some(__bok_val);
+        }
+    }
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<'a, T: Clone, const N: usize> Config<'a, T, N> {
+    /// Applies a [`ConfigPatch`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: ConfigPatch<'a, T, N>) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`ConfigPatch`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: ConfigPatch<'a, T, N>) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

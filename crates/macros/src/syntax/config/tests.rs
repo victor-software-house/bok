@@ -163,24 +163,26 @@ fn external_section_overrides_manifest_root_shared_keys() {
         assert_eq!(cfg.builder.const_mode, Some(ConstMode::Const));
     }
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-    assert_eq!(cfg.defaults.const_mode, Some(ConstMode::Runtime));
+    {
+        assert_eq!(cfg.defaults.const_mode, Some(ConstMode::Runtime));
 
-    let manifest_with_section = indoc! {r#"
-        [package]
-        name = "demo"
-        version = "0.1.0"
+        let manifest_with_section = indoc! {r#"
+            [package]
+            name = "demo"
+            version = "0.1.0"
 
-        [package.metadata.bok]
-        config = "bok.toml"
-        const = true
+            [package.metadata.bok]
+            config = "bok.toml"
+            const = true
 
-        [package.metadata.bok.defaults]
-        const = true
-    "#};
-    let overridden =
-        CrateConfig::parse_with_external_str(manifest_with_section, "bok.toml", external).unwrap();
-    #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-    assert_eq!(overridden.defaults.const_mode, Some(ConstMode::Const));
+            [package.metadata.bok.defaults]
+            const = true
+        "#};
+        let overridden =
+            CrateConfig::parse_with_external_str(manifest_with_section, "bok.toml", external)
+                .unwrap();
+        assert_eq!(overridden.defaults.const_mode, Some(ConstMode::Const));
+    }
 }
 
 #[rstest]

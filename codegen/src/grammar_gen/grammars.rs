@@ -328,20 +328,35 @@ fn is_superset_cfg(atom_cfg: &str, grammar_owner: &str) -> bool {
                     | "getters"
                     | "builder"
                     | "defaults"
+                    | "partial"
                     | "setters"
                     | "const_derives"
                     | "default_impl_derives"
                     | "with_or_getters"
+                    | "suffix_derives"
+                    | "with_getters_builder"
+                    | "field_vis_derives",
+            )
+            | (
+                "field_vis_derives",
+                "with"
+                    | "getters"
+                    | "builder"
+                    | "partial"
+                    | "setters"
+                    | "with_or_getters"
+                    | "suffix_derives"
                     | "with_getters_builder",
             )
             | (
                 "with_getters_builder",
-                "with" | "getters" | "builder" | "setters" | "with_or_getters",
+                "with" | "getters" | "builder" | "setters",
             )
             | ("setters", "with" | "builder")
             | ("const_derives", "with" | "builder" | "defaults")
-            | ("default_impl_derives", "builder" | "defaults")
-            | ("with_or_getters", "with" | "getters")
+            | ("default_impl_derives", "builder" | "defaults" | "partial")
+            | ("with_or_getters", "with" | "getters" | "partial")
+            | ("suffix_derives", "getters" | "partial")
             | ("conv_derives", "with" | "builder" | "defaults" | "setters")
             | ("getter_view_derives", "getters" | "builder")
     )

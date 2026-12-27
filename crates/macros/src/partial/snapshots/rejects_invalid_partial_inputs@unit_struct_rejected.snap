@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+`#[derive(Partial)]` requires a struct with named fields; unit structs have no fields

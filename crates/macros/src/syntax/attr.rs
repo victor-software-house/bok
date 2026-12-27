@@ -5,7 +5,8 @@
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) mod complex;
 #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
@@ -28,7 +29,8 @@ pub(crate) use self::field::FieldOptions;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::generated::atoms;
 #[cfg(feature = "enum-str")]
@@ -38,20 +40,38 @@ pub(crate) use self::generated::enum_grammar;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::generated::sub_grammars;
-#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+#[cfg(any(
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
 pub(crate) use self::generated::{field_grammar, struct_grammar};
 #[cfg(feature = "getters")]
 pub(crate) use self::meta::affixed_ident;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+))]
+pub(crate) use self::meta::cfg_attrs;
 #[cfg(feature = "builder")]
 pub(crate) use self::meta::cfg_pred;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+pub(crate) use self::meta::named_fields;
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::meta::prefixed_ident;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
-pub(crate) use self::meta::{cfg_attrs, doc_paragraph, field_docs};
-pub(crate) use self::meta::{deprecated_attrs, emit_dep_track, expect_deprecated_attr};
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -59,19 +79,24 @@ pub(crate) use self::meta::{deprecated_attrs, emit_dep_track, expect_deprecated_
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-pub(crate) use self::meta::{named_fields, raw_stem};
+pub(crate) use self::meta::raw_stem;
+pub(crate) use self::meta::{deprecated_attrs, emit_dep_track, expect_deprecated_attr};
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+pub(crate) use self::meta::{doc_paragraph, field_docs};
 #[cfg(any(
     feature = "with",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::parse::AttrSlot;
 #[cfg(any(
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::parse::parse_bok_attrs;
 #[cfg(any(
@@ -82,10 +107,12 @@ pub(crate) use self::parse::parse_bok_attrs;
 pub(crate) use self::policies::DefaultFallback;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 pub(crate) use self::policies::InlineMode;
+#[cfg(feature = "partial")]
+pub(crate) use self::policies::PartialNestedMode;
 pub(crate) use self::policies::{
     BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle, GetterReturn,
     IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy, PrefixPolicy, ReceiverMode,
-    ToBuilderMode, TrimMode, UnknownPolicy,
+    ToBuilderMode, TrimMode, UnknownPolicy, WrapOptionMode,
 };
 #[cfg(feature = "builder")]
 pub(crate) use self::policies::{

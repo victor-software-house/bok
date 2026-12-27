@@ -3,8 +3,8 @@
 Rust struct and enum ergonomics between `bon` and Lombok.
 
 `bok` pairs compile-time typestate builders, consuming `with_*` updates,
-borrowed readers, `#![no_std]` enum string codecs, and compile-time TOML/YAML
-defaults under one `#[bok(...)]` attribute.
+borrowed readers, `#![no_std]` enum string codecs, partial overlay structs, and
+compile-time TOML/YAML defaults under one `#[bok(...)]` attribute.
 
 ## Install
 
@@ -57,6 +57,7 @@ assert_eq!(staged.host(), "staging.example.com");
 - `with`: `#[derive(With)]` for consuming `with_*` updates, nested `FnOnce` transforms, and flag toggles.
 - `getters`: `#[derive(Getters)]` for `foo()` and `foo_mut()` readers with no `get_` prefix.
 - `enum-str`: `#[derive(EnumStr)]` for `const fn as_str`, `Display`, `FromStr`, and structured `ParseEnumError`.
+- `partial`: `#[derive(Partial)]` for companion `Partial<Name>` overlay structs with `apply_to`, `merge`, and `is_empty`.
 - `defaults-toml`, `defaults-yaml`, `defaults`: `#[derive(Defaults)]` loads TOML and YAML defaults at compile time.
 
 ## Documentation
