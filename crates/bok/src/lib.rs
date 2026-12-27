@@ -79,6 +79,24 @@ pub mod __private {
     pub extern crate alloc;
     #[cfg(feature = "std")]
     pub extern crate std;
+
+    /// Compares two strings ignoring ASCII case in `const` contexts.
+    #[must_use]
+    pub const fn eq_ignore_ascii_case(left: &str, right: &str) -> bool {
+        let mut a = left.as_bytes();
+        let mut b = right.as_bytes();
+        if a.len() != b.len() {
+            return false;
+        }
+        while let (Some((&ab, a_rest)), Some((&bb, b_rest))) = (a.split_first(), b.split_first()) {
+            if !ab.eq_ignore_ascii_case(&bb) {
+                return false;
+            }
+            a = a_rest;
+            b = b_rest;
+        }
+        true
+    }
 }
 
 #[cfg(feature = "enum-str")]

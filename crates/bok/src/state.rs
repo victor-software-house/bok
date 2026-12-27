@@ -5,15 +5,16 @@
 //! Unset slots store `()` (zero bytes) and set slots store `T` directly, so
 //! generated `build()` methods require no `Option::unwrap` or `unsafe`.
 
-use core::fmt;
+use core::fmt::{self, Debug};
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
+use core::mem;
 
 /// Marker type for a builder field that has not been assigned yet.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct Unset;
 
-impl fmt::Debug for Unset {
+impl Debug for Unset {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Unset")
     }
@@ -48,7 +49,7 @@ impl<T: ?Sized> Hash for Set<T> {
     fn hash<H: Hasher>(&self, _state: &mut H) {}
 }
 
-impl<T: ?Sized> fmt::Debug for Set<T> {
+impl<T: ?Sized> Debug for Set<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Set")
     }
@@ -87,7 +88,7 @@ impl<T: ?Sized> Hash for PreSet<T> {
     fn hash<H: Hasher>(&self, _state: &mut H) {}
 }
 
-impl<T: ?Sized> fmt::Debug for PreSet<T> {
+impl<T: ?Sized> Debug for PreSet<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("PreSet")
     }
@@ -155,12 +156,25 @@ pub trait FieldSlot: IsSlot {
     /// Converts the slot storage into an `Option<T>`.
     fn into_option<T>(storage: Self::Storage<T>) -> Option<T>;
 
+    /// Borrows the slot storage as an `Option<&T>`.
+    fn as_option<T>(storage: &Self::Storage<T>) -> Option<&T>;
+
     /// Formats the slot presence for `Debug` without requiring `T: Debug`.
     ///
     /// # Errors
     ///
     /// Propagates formatting errors from `f`.
     fn fmt_slot<T>(storage: &Self::Storage<T>, f: &mut fmt::Formatter<'_>) -> fmt::Result;
+
+    /// Formats the stored value using `Debug`, or `<unset>` when empty.
+    ///
+    /// # Errors
+    ///
+    /// Propagates formatting errors from `f`.
+    fn fmt_slot_debug<T: Debug>(
+        storage: &Self::Storage<T>,
+        f: &mut fmt::Formatter<'_>,
+    ) -> fmt::Result;
 }
 
 impl FieldSlot for Unset {
@@ -171,7 +185,16 @@ impl FieldSlot for Unset {
         None
     }
 
+    #[inline]
+    fn as_option<T>((): &()) -> Option<&T> {
+        None
+    }
+
     fn fmt_slot<T>((): &(), f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<unset>")
+    }
+
+    fn fmt_slot_debug<T: Debug>((): &(), f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<unset>")
     }
 }
@@ -184,8 +207,17 @@ impl<M: ?Sized> FieldSlot for Set<M> {
         Some(storage)
     }
 
+    #[inline]
+    fn as_option<T>(storage: &T) -> Option<&T> {
+        Some(storage)
+    }
+
     fn fmt_slot<T>(_storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<set>")
+    }
+
+    fn fmt_slot_debug<T: Debug>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Debug::fmt(storage, f)
     }
 }
 
@@ -197,8 +229,17 @@ impl<M: ?Sized> FieldSlot for PreSet<M> {
         Some(storage)
     }
 
+    #[inline]
+    fn as_option<T>(storage: &T) -> Option<&T> {
+        Some(storage)
+    }
+
     fn fmt_slot<T>(_storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("<preset>")
+    }
+
+    fn fmt_slot_debug<T: Debug>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        Debug::fmt(storage, f)
     }
 }
 
@@ -224,12 +265,20 @@ impl<M: ?Sized> FieldSlot for PreSet<M> {
 pub trait AssignedSlot<Field: ?Sized = ()>: FieldSlot + IsSet {
     /// Extracts the stored field value without runtime branching.
     fn into_value<T>(storage: Self::Storage<T>) -> T;
+
+    /// Borrows the stored field value without runtime branching.
+    fn as_value<T>(storage: &Self::Storage<T>) -> &T;
 }
 
 #[diagnostic::do_not_recommend]
 impl<M: ?Sized, Field: ?Sized> AssignedSlot<Field> for Set<M> {
     #[inline]
     fn into_value<T>(storage: T) -> T {
+        storage
+    }
+
+    #[inline]
+    fn as_value<T>(storage: &T) -> &T {
         storage
     }
 }
@@ -240,6 +289,35 @@ impl<M: ?Sized, Field: ?Sized> AssignedSlot<Field> for PreSet<M> {
     fn into_value<T>(storage: T) -> T {
         storage
     }
+
+    #[inline]
+    fn as_value<T>(storage: &T) -> &T {
+        storage
+    }
+}
+
+/// Unwraps a populated slot inside a `#[bok(const)]` builder.
+#[doc(hidden)]
+#[inline]
+#[expect(
+    clippy::unwrap_used,
+    reason = "const typestate AssignedSlot bound proves the slot is Some"
+)]
+pub const fn const_unwrap<T>(value: Option<T>) -> T {
+    Option::unwrap(value)
+}
+
+/// Discards an unset `Option<T>` slot in `const fn` without needing `T: Copy`.
+#[doc(hidden)]
+#[inline]
+#[expect(
+    clippy::mem_forget,
+    reason = "const typestate CanAssign proves an unset slot is None; forgetting None leaks nothing"
+)]
+pub const fn const_forget_unset<T>(slot: Option<T>) {
+    let is_some = slot.is_some();
+    mem::forget(slot);
+    assert!(!is_some, "bok: typestate CanAssign invariant violated");
 }
 
 mod private {

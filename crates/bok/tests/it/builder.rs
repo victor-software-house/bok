@@ -382,3 +382,5 @@ fn composes_direct_builder_fields_with_scoped_with_and_getters_options() {
     let updated = cfg.with_labels(["alpha", "beta"]);
     assert_eq!(updated.labels, vec!["alpha", "beta"]);
 }
+
+mod parity;

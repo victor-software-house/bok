@@ -133,6 +133,21 @@ impl<
             __bok_state: ::core::marker::PhantomData,
         }
     }
+    /// Sets `a` to `value`.
+    #[must_use]
+    fn set_a(
+        self,
+        value: bool,
+    ) -> FBuilder<'__bok_0, '__bok_1, f_builder::SetA<__BokState>>
+    where
+        __BokState::A: ::bok::state::CanAssign<f_builder::members::A>,
+    {
+        FBuilder {
+            __bok_field_a: value,
+            __bok_field_b: self.__bok_field_b,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
     /// Sets `b` to `Some(...)`.
     #[must_use]
     fn b(

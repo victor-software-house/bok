@@ -195,3 +195,37 @@ fn exposes_const_copy_ref_and_mut_getters() {
     const RESULT: (u16, u8) = bump_and_read();
     assert_eq!(RESULT, (15, 3));
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Getters)]
+#[bok(suffix = "_val", mut)]
+struct SuffixedHolder {
+    port: u16,
+    host: String,
+    #[cfg(any())]
+    disabled: u8,
+}
+
+#[deprecated(since = "0.0.1", note = "use SuffixedHolder instead")]
+#[derive(Clone, Debug, PartialEq, Eq, Getters)]
+struct DeprecatedGettersTarget {
+    port: u16,
+}
+
+#[test]
+fn supports_suffix_cfg_forwarding_and_deprecated_getters() {
+    let mut holder = SuffixedHolder {
+        port: 80,
+        host: String::from("api.example.com"),
+    };
+    assert_eq!(holder.port_val(), 80);
+    assert_eq!(holder.host_val(), "api.example.com");
+    *holder.port_val_mut() = 443;
+    assert_eq!(holder.port_val(), 443);
+}
+
+#[test]
+#[expect(deprecated, reason = "exercises Getters on a deprecated struct")]
+fn compiles_cleanly_for_deprecated_getters_struct() {
+    let target = DeprecatedGettersTarget { port: 8080 };
+    assert_eq!(target.port(), 8080);
+}

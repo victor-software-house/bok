@@ -4,6 +4,7 @@
 //! struct. Emits pure Rust `Default` and `const` values.
 
 mod emit;
+mod emit_inline;
 mod emit_scalar;
 mod node;
 mod render;
@@ -21,6 +22,7 @@ use render::emit_impls;
 use resolve::resolve_struct_fields;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
+use syn::token::Paren;
 use syn::{
     Attribute, DeriveInput, Error, Expr, ExprClosure, Ident, LitStr, Path, Result, Token,
     Visibility, parse_quote, parse_str, parse2,
@@ -185,10 +187,17 @@ pub(super) enum FallbackDefault {
     Expr(Box<Expr>),
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum InlineMode {
+    Strict,
+    WithDefault,
+}
+
 #[derive(Default)]
 pub(super) struct DefaultsFieldOptions {
     pub(super) key: Option<(String, Span)>,
     pub(super) nested: Option<Span>,
+    pub(super) inline: Option<(InlineMode, Span)>,
     pub(super) fallback: Option<(FallbackDefault, Span)>,
     pub(super) skip: Option<Span>,
     pub(super) custom_with: Option<(ExprClosure, Span)>,
@@ -257,6 +266,23 @@ impl DefaultsFieldOptions {
                 set_pair_once(&mut self.key, (text, lit.span()), "key")?;
             }
             "nested" => set_once(&mut self.nested, span, "nested")?,
+            "inline" => {
+                let mut mode = InlineMode::Strict;
+                if meta.input.peek(Paren) {
+                    meta.parse_nested_meta(|nested| {
+                        if nested.path.is_ident("default") {
+                            mode = InlineMode::WithDefault;
+                            Ok(())
+                        } else {
+                            Err(Error::new(
+                                nested.path.span(),
+                                "expected `default` inside `#[bok(inline(...))]`",
+                            ))
+                        }
+                    })?;
+                }
+                set_pair_once(&mut self.inline, (mode, span), "inline")?;
+            }
             "skip" => set_once(&mut self.skip, span, "skip")?,
             "default" => {
                 let fallback = if meta.input.peek(Token![=]) {

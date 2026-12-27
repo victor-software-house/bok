@@ -17,6 +17,14 @@ impl OutputFormat {
         "ndjson",
         "http2-stream",
     ];
+    /// Canonical names and aliases of every `OutputFormat` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &[
+        "json",
+        "yaml",
+        "yml",
+        "ndjson",
+        "http2-stream",
+    ];
     /// Returns the canonical string name of this variant.
     #[must_use]
     pub const fn as_str(&self) -> &'static str {
@@ -25,6 +33,17 @@ impl OutputFormat {
             Self::Yaml => "yaml",
             Self::JsonLines => "ndjson",
             Self::Http2Stream => "http2-stream",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        match ::core::primitive::str::as_bytes(input) {
+            b"json" => ::core::option::Option::Some(Self::Json),
+            b"yaml" | b"yml" => ::core::option::Option::Some(Self::Yaml),
+            b"ndjson" => ::core::option::Option::Some(Self::JsonLines),
+            b"http2-stream" => ::core::option::Option::Some(Self::Http2Stream),
+            _ => ::core::option::Option::None,
         }
     }
 }

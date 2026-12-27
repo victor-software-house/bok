@@ -6,7 +6,8 @@ use syn::punctuated::Punctuated;
 use syn::token::Paren;
 use syn::{Ident, Path, PathSegment, Token, VisRestricted, Visibility, parse_quote};
 
-use super::spec::BuilderSpec;
+use super::spec::{BuilderFieldSpec, BuilderSpec};
+use crate::attr::cfg_pred;
 
 /// Emits the companion typestate module (`<struct>_builder`).
 pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
@@ -17,7 +18,6 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     let crate_path = &spec.crate_path;
     let builder_name = &spec.builder_name;
     let mod_doc = format!(" Typestate markers for [`{builder_name}`].");
-    let deprecated = &spec.deprecated_attrs;
 
     let slot_assoc_defs = spec.fields.iter().map(|field| {
         let slot = &field.slot_ident;
@@ -30,33 +30,20 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
 
     let empty_assoc_impls = spec.fields.iter().map(|field| {
         let slot = &field.slot_ident;
-        quote! { type #slot = #crate_path::state::Unset; }
+        cfg_pred(&field.cfg_attrs).map_or_else(
+            || quote! { type #slot = #crate_path::state::Unset; },
+            |pred| {
+                quote! {
+                    #[cfg(#pred)]
+                    type #slot = #crate_path::state::Unset;
+                    #[cfg(not(#pred))]
+                    type #slot = #crate_path::state::Set<members::#slot>;
+                }
+            },
+        )
     });
 
-    let all_set_block = spec.emits_all_set().then(|| {
-        let preset_impls = spec.fields.iter().map(|field| {
-            let slot = &field.slot_ident;
-            quote! { type #slot = #crate_path::state::PreSet<members::#slot>; }
-        });
-        quote! {
-            /// State where every field is pre-populated by `to_builder()`.
-            #[derive(
-                ::core::clone::Clone,
-                ::core::marker::Copy,
-                ::core::fmt::Debug,
-                ::core::default::Default
-            )]
-            #item_vis struct AllSet;
-
-            impl private::Sealed for AllSet {}
-
-            #[diagnostic::do_not_recommend]
-            impl State for AllSet {
-                #(#preset_impls)*
-            }
-        }
-    });
-
+    let all_set_block = spec.emits_all_set().then(|| emit_all_set(spec, &item_vis));
     let transitions = emit_transitions(spec, &item_vis);
     let is_complete_block = emit_is_complete(spec, &item_vis);
 
@@ -73,7 +60,6 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     let cfg_attrs = &spec.cfg_attrs;
     quote! {
         #(#cfg_attrs)*
-        #(#deprecated)*
         #[doc = #mod_doc]
         #mod_vis mod #mod_ident {
             /// Sealed marker trait describing the assignment state of each field.
@@ -115,21 +101,62 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     }
 }
 
+fn emit_all_set(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
+    let crate_path = &spec.crate_path;
+    let preset_impls = spec.fields.iter().map(|field| {
+        let slot = &field.slot_ident;
+        cfg_pred(&field.cfg_attrs).map_or_else(
+            || quote! { type #slot = #crate_path::state::PreSet<members::#slot>; },
+            |pred| {
+                quote! {
+                    #[cfg(#pred)]
+                    type #slot = #crate_path::state::PreSet<members::#slot>;
+                    #[cfg(not(#pred))]
+                    type #slot = #crate_path::state::Set<members::#slot>;
+                }
+            },
+        )
+    });
+    quote! {
+        /// State where every field is pre-populated by `to_builder()`.
+        #[derive(
+            ::core::clone::Clone,
+            ::core::marker::Copy,
+            ::core::fmt::Debug,
+            ::core::default::Default
+        )]
+        #item_vis struct AllSet;
+
+        impl private::Sealed for AllSet {}
+
+        #[diagnostic::do_not_recommend]
+        impl State for AllSet {
+            #(#preset_impls)*
+        }
+    }
+}
+
 fn emit_transitions(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
     let crate_path = &spec.crate_path;
     let transitions = spec.fields.iter().filter(|field| !field.is_skipped()).map(|field| {
         let set_ident = &field.setter_state_ident;
         let target_slot = &field.slot_ident;
+        let field_cfg = &field.cfg_attrs;
         let doc = format!(" Transition marking `{}` as set.", field.ident);
         let assoc_impls = spec.fields.iter().map(|other| {
             let slot = &other.slot_ident;
             if other.slot_ident == *target_slot {
-                quote! { type #slot = #crate_path::state::Set<members::#slot>; }
+                quote! {
+                    type #slot = #crate_path::state::Set<members::#slot>;
+                }
             } else {
-                quote! { type #slot = S::#slot; }
+                quote! {
+                    type #slot = S::#slot;
+                }
             }
         });
         quote! {
+            #(#field_cfg)*
             #[doc = #doc]
             #[derive(
                 ::core::clone::Clone,
@@ -139,8 +166,10 @@ fn emit_transitions(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
             )]
             #item_vis struct #set_ident<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
 
+            #(#field_cfg)*
             impl<S: State> private::Sealed for #set_ident<S> {}
 
+            #(#field_cfg)*
             #[diagnostic::do_not_recommend]
             impl<S: State> State for #set_ident<S> {
                 #(#assoc_impls)*
@@ -152,39 +181,41 @@ fn emit_transitions(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
 
 fn emit_is_complete(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
     let crate_path = &spec.crate_path;
-    let required_slots: Vec<&Ident> = spec
+    let required: Vec<&BuilderFieldSpec> = spec
         .fields
         .iter()
         .filter(|field| field.is_required())
-        .map(|field| &field.slot_ident)
         .collect();
 
-    if required_slots.is_empty() {
-        quote! {
+    if required.is_empty() {
+        return quote! {
             /// State bound satisfied once every required field is set.
             #item_vis trait IsComplete: State {}
 
             #[diagnostic::do_not_recommend]
             impl<S: State> IsComplete for S {}
-        }
-    } else {
-        let super_bounds = required_slots
-            .iter()
-            .map(|slot| quote! { #slot: #crate_path::state::AssignedSlot<members::#slot> });
-        let where_bounds = required_slots
-            .iter()
-            .map(|slot| quote! { S::#slot: #crate_path::state::AssignedSlot<members::#slot> });
-        quote! {
-            /// State bound satisfied once every required field is set.
-            #item_vis trait IsComplete: State<#(#super_bounds),*> {}
+        };
+    }
 
-            #[diagnostic::do_not_recommend]
-            impl<S> IsComplete for S
-            where
-                S: State,
-                #(#where_bounds,)*
-            {}
-        }
+    let super_bounds = required.iter().map(|field| {
+        let slot = &field.slot_ident;
+        quote! { #slot: #crate_path::state::AssignedSlot<members::#slot> }
+    });
+    let where_bounds = required.iter().map(|field| {
+        let slot = &field.slot_ident;
+        quote! { S::#slot: #crate_path::state::AssignedSlot<members::#slot> }
+    });
+
+    quote! {
+        /// State bound satisfied once every required field is set.
+        #item_vis trait IsComplete: State<#(#super_bounds),*> {}
+
+        #[diagnostic::do_not_recommend]
+        impl<S> IsComplete for S
+        where
+            S: State,
+            #(#where_bounds,)*
+        {}
     }
 }
 

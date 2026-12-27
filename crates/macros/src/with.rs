@@ -1,24 +1,25 @@
 //! Code generation for `#[derive(bok::With)]`.
 
+mod extra;
 #[cfg(test)]
 mod tests;
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::spanned::Spanned;
-use syn::{
-    Attribute, DeriveInput, Error, ExprClosure, Field, Ident, Result, Type, Visibility, parse2,
-};
+use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility, parse2};
 
+use self::extra::{emit_accumulators, emit_custom_with, emit_custom_with_option};
 use crate::attr::{
-    DeriveTarget, FieldOptions, IterMode, StructOptions, combine_error, deprecated_attrs,
-    doc_paragraph, field_docs, named_fields, prefixed_ident, raw_stem,
+    BoolSetterPolicy, ConstMode, DeriveTarget, FieldOptions, IterMode, StructOptions, cfg_attrs,
+    combine_error, deprecated_attrs, doc_paragraph, field_docs, named_fields, prefixed_ident,
+    raw_stem,
 };
 use crate::classify::CollectionShape;
 use crate::defaults::MacroDefaults;
 use crate::setter::{
-    Conversion, SetterStrategy, custom_with_params_and_expr, direct_param_and_expr,
-    iter_param_and_collect, option_params_and_exprs, resolve_setter_strategy,
+    Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
+    option_params_and_exprs, resolve_setter_strategy,
 };
 
 /// Expands `#[derive(With)]` for a named-field struct.
@@ -45,21 +46,27 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let name = &parsed.ident;
     let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
 
+    let expect_dep = (!struct_deprecated.is_empty())
+        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
+
     Ok(quote! {
-        #(#struct_deprecated)*
+        #expect_dep
         impl #impl_generics #name #ty_generics #where_clause {
             #(#methods)*
         }
     })
 }
 
-struct FieldContext<'a> {
-    ident: &'a Ident,
-    stem: String,
-    vis: &'a Visibility,
-    prefix: &'a str,
-    doc_lines: Vec<String>,
-    deprecated: Vec<Attribute>,
+pub(super) struct FieldContext<'a> {
+    pub(super) ident: &'a Ident,
+    pub(super) ty: &'a Type,
+    pub(super) stem: String,
+    pub(super) vis: &'a Visibility,
+    pub(super) prefix: &'a str,
+    pub(super) const_kw: TokenStream,
+    pub(super) doc_lines: Vec<String>,
+    pub(super) cfg: Vec<Attribute>,
+    pub(super) deprecated: Vec<Attribute>,
 }
 
 fn expand_field(
@@ -82,69 +89,151 @@ fn expand_field(
         .as_ref()
         .map_or_else(|| raw_stem(ident), |(name, _)| name.clone());
     let default_prefix = MacroDefaults::get().naming.with_prefix.as_str();
+    let const_kw = if struct_opts.const_mode.is_const() {
+        quote! { const }
+    } else {
+        TokenStream::new()
+    };
     let ctx = FieldContext {
         ident,
+        ty: &field.ty,
         stem,
         vis,
         prefix: struct_opts.prefix.resolve(default_prefix),
+        const_kw,
         doc_lines: doc_paragraph(&field.attrs),
+        cfg: cfg_attrs(&field.attrs),
         deprecated: deprecated_attrs(&field.attrs),
     };
     let strategy = resolve_setter_strategy(&field.ty, struct_opts, field_opts)?;
-    emit_strategy(&ctx, &strategy)
+    let main = emit_strategy(&ctx, &strategy, struct_opts.const_mode)?;
+    let accums = emit_accumulators(&ctx, &field_opts.accumulators, struct_opts.const_mode)?;
+    Ok(quote! {
+        #main
+        #accums
+    })
 }
 
-fn emit_strategy(ctx: &FieldContext<'_>, strategy: &SetterStrategy) -> Result<TokenStream> {
+fn emit_strategy(
+    ctx: &FieldContext<'_>,
+    strategy: &SetterStrategy,
+    const_mode: ConstMode,
+) -> Result<TokenStream> {
     match strategy {
         SetterStrategy::Skip => Ok(TokenStream::new()),
-        SetterStrategy::Flag => emit_flag(ctx),
-        SetterStrategy::Nested(ty) => emit_nested(ctx, ty),
-        SetterStrategy::NestedOption(inner) => emit_nested_option(ctx, inner),
-        SetterStrategy::Iter { mode, shape } => emit_iter(ctx, *mode, shape),
-        SetterStrategy::CustomWith(closure) => emit_custom_with(ctx, closure),
-        SetterStrategy::Optional { inner, conversion } => emit_option(ctx, inner, *conversion),
-        SetterStrategy::Direct { ty, conversion } => emit_direct(ctx, ty, *conversion),
+        SetterStrategy::Flag { bool_setter } => emit_flag(ctx, *bool_setter),
+        SetterStrategy::Nested(ty) => {
+            reject_const(const_mode, ctx.ident, "nested closure")?;
+            emit_nested(ctx, ty)
+        }
+        SetterStrategy::NestedOption(inner) => {
+            reject_const(const_mode, ctx.ident, "nested option closure")?;
+            emit_nested_option(ctx, inner)
+        }
+        SetterStrategy::Iter { mode, shape } => {
+            reject_const(const_mode, ctx.ident, "iterator")?;
+            emit_iter(ctx, *mode, shape)
+        }
+        SetterStrategy::CustomWith { target, ty } => {
+            reject_const(const_mode, ctx.ident, "custom `with = ...`")?;
+            emit_custom_with(ctx, target, ty)
+        }
+        SetterStrategy::CustomWithOption { target, inner } => {
+            reject_const(const_mode, ctx.ident, "custom `with = ...`")?;
+            emit_custom_with_option(ctx, target, inner)
+        }
+        SetterStrategy::Optional { inner, conversion } => {
+            if const_mode.is_const() && matches!(conversion, Conversion::Into) {
+                reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+            }
+            emit_option(ctx, inner, *conversion)
+        }
+        SetterStrategy::Direct { ty, conversion } => {
+            if const_mode.is_const() && matches!(conversion, Conversion::Into) {
+                reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+            }
+            emit_direct(ctx, ty, *conversion)
+        }
     }
 }
 
-fn emit_flag(ctx: &FieldContext<'_>) -> Result<TokenStream> {
+pub(super) fn reject_const(const_mode: ConstMode, ident: &Ident, label: &str) -> Result<()> {
+    if const_mode.is_const() {
+        return Err(Error::new(
+            ident.span(),
+            format!("`#[bok(const_fn)]` does not support {label} setters on `{ident}`"),
+        ));
+    }
+    Ok(())
+}
+
+fn emit_flag(ctx: &FieldContext<'_>, bool_setter: BoolSetterPolicy) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
+    let const_kw = &ctx.const_kw;
+    let naming = &MacroDefaults::get().naming;
     let enable_name = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
-    let disable_name = format_ident!("{clear_prefix}{}", ctx.stem, span = field.span());
+    let disable_name = format_ident!("{}{}", naming.clear_prefix, ctx.stem, span = field.span());
+    let set_name = format_ident!(
+        "{}{}",
+        naming.bool_setter_prefix,
+        ctx.stem,
+        span = field.span()
+    );
     let enable_docs = docs_for(ctx, "Sets", "to `true`");
     let disable_docs = docs_for(ctx, "Sets", "to `false`");
+    let set_docs = docs_for(ctx, "Sets", "to `value`");
+
+    let runtime_setter =
+        (bool_setter == BoolSetterPolicy::Emit && set_name != enable_name).then(|| {
+            quote! {
+                #(#[doc = #set_docs])*
+                #(#cfg)*
+                #(#deprecated)*
+                #[must_use]
+                #vis #const_kw fn #set_name(mut self, value: bool) -> Self {
+                    self.#field = value;
+                    self
+                }
+            }
+        });
 
     Ok(quote! {
         #(#[doc = #enable_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #enable_name(mut self) -> Self {
+        #vis #const_kw fn #enable_name(mut self) -> Self {
             self.#field = true;
             self
         }
 
         #(#[doc = #disable_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #disable_name(mut self) -> Self {
+        #vis #const_kw fn #disable_name(mut self) -> Self {
             self.#field = false;
             self
         }
+
+        #runtime_setter
     })
 }
 
 fn emit_nested(ctx: &FieldContext<'_>, ty: &Type) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Transforms", "in place via a closure");
 
     Ok(quote! {
         #(#[doc = #docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
         #vis fn #method(mut self, update: impl ::core::ops::FnOnce(#ty) -> #ty) -> Self {
@@ -157,6 +246,7 @@ fn emit_nested(ctx: &FieldContext<'_>, ty: &Type) -> Result<TokenStream> {
 fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
@@ -170,6 +260,7 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStrea
 
     Ok(quote! {
         #(#[doc = #docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
         #vis fn #method(mut self, update: impl ::core::ops::FnOnce(#inner) -> #inner) -> Self
@@ -182,6 +273,7 @@ fn emit_nested_option(ctx: &FieldContext<'_>, inner: &Type) -> Result<TokenStrea
         }
 
         #(#[doc = #clear_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
         #vis fn #clear_method(mut self) -> Self {
@@ -198,6 +290,7 @@ fn emit_iter(
 ) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Replaces", "from an iterator");
@@ -205,29 +298,11 @@ fn emit_iter(
 
     Ok(quote! {
         #(#[doc = #docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
         #vis fn #method(mut self, items: #param_ty) -> Self {
             self.#field = #collect_expr;
-            self
-        }
-    })
-}
-
-fn emit_custom_with(ctx: &FieldContext<'_>, closure: &ExprClosure) -> Result<TokenStream> {
-    let field = ctx.ident;
-    let vis = ctx.vis;
-    let deprecated = &ctx.deprecated;
-    let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let docs = docs_for(ctx, "Updates", "using its custom conversion");
-    let (params, value_expr) = custom_with_params_and_expr(closure)?;
-
-    Ok(quote! {
-        #(#[doc = #docs])*
-        #(#deprecated)*
-        #[must_use]
-        #vis fn #method(mut self, #(#params),*) -> Self {
-            self.#field = #value_expr;
             self
         }
     })
@@ -240,7 +315,9 @@ fn emit_option(
 ) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
+    let const_kw = &ctx.const_kw;
     let naming = &MacroDefaults::get().naming;
     let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let clear_method = format_ident!("{}{}", naming.clear_prefix, ctx.stem, span = field.span());
@@ -253,25 +330,28 @@ fn emit_option(
 
     Ok(quote! {
         #(#[doc = #set_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #set_method(mut self, value: #param_ty) -> Self {
+        #vis #const_kw fn #set_method(mut self, value: #param_ty) -> Self {
             self.#field = #set_expr;
             self
         }
 
         #(#[doc = #clear_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #clear_method(mut self) -> Self {
+        #vis #const_kw fn #clear_method(mut self) -> Self {
             self.#field = ::core::option::Option::None;
             self
         }
 
         #(#[doc = #maybe_docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #maybe_method(mut self, value: #maybe_param_ty) -> Self {
+        #vis #const_kw fn #maybe_method(mut self, value: #maybe_param_ty) -> Self {
             self.#field = #maybe_expr;
             self
         }
@@ -281,22 +361,25 @@ fn emit_option(
 fn emit_direct(ctx: &FieldContext<'_>, ty: &Type, conversion: Conversion) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
+    let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
+    let const_kw = &ctx.const_kw;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Returns `self` with", "updated");
     let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);
 
     Ok(quote! {
         #(#[doc = #docs])*
+        #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis fn #method(mut self, value: #param_ty) -> Self {
+        #vis #const_kw fn #method(mut self, value: #param_ty) -> Self {
             self.#field = #value_expr;
             self
         }
     })
 }
 
-fn docs_for(ctx: &FieldContext<'_>, verb: &str, tail: &str) -> Vec<String> {
+pub(super) fn docs_for(ctx: &FieldContext<'_>, verb: &str, tail: &str) -> Vec<String> {
     field_docs(&ctx.stem, &ctx.doc_lines, verb, tail)
 }

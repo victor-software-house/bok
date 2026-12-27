@@ -1,19 +1,20 @@
 //! Code generation for `#[derive(bok::EnumStr)]`.
 
+mod emit;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
-use std::iter;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::spanned::Spanned;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Fields, Ident, LitStr, Path, Result, Variant, Visibility,
-    parse_quote, parse_str, parse2,
+    Attribute, Data, DeriveInput, Error, Fields, Ident, LitStr, Path, Result, Type, Variant,
+    Visibility, parse_quote, parse_str, parse2,
 };
 
+use self::emit::{emit_from_str, emit_inherent};
 use crate::attr::{combine_error, deprecated_attrs, set_once, unknown_option};
 use crate::case::{capitalize, split_words};
 use crate::defaults::MacroDefaults;
@@ -82,14 +83,21 @@ impl CaseRule {
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum MatchMode {
+pub(super) enum MatchMode {
     #[default]
     Sensitive,
     Insensitive,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum ReceiverMode {
+pub(super) enum TrimMode {
+    #[default]
+    Exact,
+    Trim,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum ReceiverMode {
     #[default]
     Ref,
     Copy,
@@ -102,14 +110,16 @@ enum EmitToggle {
     Skip,
 }
 
-struct EnumOptions {
+pub(super) struct EnumOptions {
     rename_all: CaseRule,
-    match_mode: MatchMode,
-    receiver_mode: ReceiverMode,
+    pub(super) match_mode: MatchMode,
+    pub(super) trim_mode: TrimMode,
+    pub(super) receiver_mode: ReceiverMode,
     display: EmitToggle,
     from_str: EmitToggle,
+    pub(super) custom_err: Option<Type>,
     vis: Option<Visibility>,
-    crate_path: Path,
+    pub(super) crate_path: Path,
 }
 
 impl Default for EnumOptions {
@@ -119,25 +129,34 @@ impl Default for EnumOptions {
         Self {
             rename_all: CaseRule::default(),
             match_mode: MatchMode::default(),
+            trim_mode: TrimMode::default(),
             receiver_mode: ReceiverMode::default(),
             display: EmitToggle::default(),
             from_str: EmitToggle::default(),
+            custom_err: None,
             vis: None,
             crate_path,
         }
     }
 }
 
+#[derive(Default)]
+struct EnumOptionSpans {
+    rename_all: Option<Span>,
+    case: Option<Span>,
+    trim: Option<Span>,
+    copy: Option<Span>,
+    display: Option<Span>,
+    from_str: Option<Span>,
+    err: Option<Span>,
+    vis: Option<Span>,
+    crate_path: Option<Span>,
+}
+
 impl EnumOptions {
     fn parse(attrs: &[Attribute]) -> Result<Self> {
         let mut options = Self::default();
-        let mut rename_all_span: Option<Span> = None;
-        let mut case_span: Option<Span> = None;
-        let mut copy_span: Option<Span> = None;
-        let mut display_span: Option<Span> = None;
-        let mut from_str_span: Option<Span> = None;
-        let mut vis_span: Option<Span> = None;
-        let mut crate_span: Option<Span> = None;
+        let mut spans = EnumOptionSpans::default();
         let allowed = &MacroDefaults::get().options.enum_opts;
 
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
@@ -148,32 +167,40 @@ impl EnumOptions {
                 };
                 match ident.to_string().as_str() {
                     "rename_all" => {
-                        set_once(&mut rename_all_span, span, "rename_all")?;
+                        set_once(&mut spans.rename_all, span, "rename_all")?;
                         let lit: LitStr = meta.value()?.parse()?;
                         options.rename_all = CaseRule::parse(&lit.value(), lit.span())?;
                     }
                     "case_insensitive" => {
-                        set_once(&mut case_span, span, "case_insensitive")?;
+                        set_once(&mut spans.case, span, "case_insensitive")?;
                         options.match_mode = MatchMode::Insensitive;
                     }
+                    "trim" => {
+                        set_once(&mut spans.trim, span, "trim")?;
+                        options.trim_mode = TrimMode::Trim;
+                    }
                     "copy" => {
-                        set_once(&mut copy_span, span, "copy")?;
+                        set_once(&mut spans.copy, span, "copy")?;
                         options.receiver_mode = ReceiverMode::Copy;
                     }
                     "no_display" => {
-                        set_once(&mut display_span, span, "no_display")?;
+                        set_once(&mut spans.display, span, "no_display")?;
                         options.display = EmitToggle::Skip;
                     }
                     "no_from_str" => {
-                        set_once(&mut from_str_span, span, "no_from_str")?;
+                        set_once(&mut spans.from_str, span, "no_from_str")?;
                         options.from_str = EmitToggle::Skip;
                     }
+                    "err" => {
+                        set_once(&mut spans.err, span, "err")?;
+                        options.custom_err = Some(meta.value()?.parse()?);
+                    }
                     "vis" => {
-                        set_once(&mut vis_span, span, "vis")?;
+                        set_once(&mut spans.vis, span, "vis")?;
                         options.vis = Some(meta.value()?.parse()?);
                     }
                     "crate" => {
-                        set_once(&mut crate_span, span, "crate")?;
+                        set_once(&mut spans.crate_path, span, "crate")?;
                         options.crate_path = meta.value()?.parse()?;
                     }
                     _ => return Err(unknown_option(&meta, "enum", allowed)),
@@ -230,10 +257,10 @@ impl VariantOptions {
     }
 }
 
-struct ParsedVariant<'a> {
-    ident: &'a Ident,
-    canonical: String,
-    aliases: Vec<String>,
+pub(super) struct ParsedVariant<'a> {
+    pub(super) ident: &'a Ident,
+    pub(super) canonical: String,
+    pub(super) aliases: Vec<String>,
 }
 
 /// Expands `#[derive(EnumStr)]` for a unit-only enum.
@@ -252,13 +279,15 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let name = &parsed.ident;
     let deprecated = deprecated_attrs(&parsed.attrs);
 
-    let inherent = emit_inherent(name, vis, options.receiver_mode, &variants, &deprecated);
+    let inherent = emit_inherent(name, vis, &options, &variants, &deprecated);
     let as_ref_body = match options.receiver_mode {
         ReceiverMode::Ref => quote! { Self::as_str(self) },
         ReceiverMode::Copy => quote! { Self::as_str(*self) },
     };
+    let expect_dep = (!deprecated.is_empty())
+        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     let as_ref = quote! {
-        #(#deprecated)*
+        #expect_dep
         impl ::core::convert::AsRef<str> for #name {
             fn as_ref(&self) -> &str {
                 #as_ref_body
@@ -267,7 +296,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     };
     let display = match options.display {
         EmitToggle::Emit => quote! {
-            #(#deprecated)*
+            #expect_dep
             impl ::core::fmt::Display for #name {
                 fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
                     ::core::fmt::Formatter::write_str(f, #as_ref_body)
@@ -370,130 +399,4 @@ fn register_token(
     }
     seen.insert(key, token.to_owned());
     Ok(())
-}
-
-fn emit_inherent(
-    name: &Ident,
-    vis: &Visibility,
-    receiver_mode: ReceiverMode,
-    variants: &[ParsedVariant<'_>],
-    deprecated: &[Attribute],
-) -> TokenStream {
-    let variant_idents: Vec<&Ident> = variants.iter().map(|variant| variant.ident).collect();
-    let canonical_names: Vec<&str> = variants
-        .iter()
-        .map(|variant| variant.canonical.as_str())
-        .collect();
-    let as_str_arms = variants.iter().map(|variant| {
-        let ident = variant.ident;
-        let canonical = variant.canonical.as_str();
-        quote! { Self::#ident => #canonical }
-    });
-    let as_str_fn = match receiver_mode {
-        ReceiverMode::Ref => quote! {
-            /// Returns the canonical string name of this variant.
-            #[must_use]
-            #vis const fn as_str(&self) -> &'static str {
-                match *self {
-                    #(#as_str_arms,)*
-                }
-            }
-        },
-        ReceiverMode::Copy => quote! {
-            /// Returns the canonical string name of this variant.
-            #[must_use]
-            #vis const fn as_str(self) -> &'static str {
-                match self {
-                    #(#as_str_arms,)*
-                }
-            }
-        },
-    };
-    let variants_doc = format!(" All variants of `{name}` in declaration order.");
-    let names_doc = format!(" Canonical string names of every `{name}` variant.");
-
-    quote! {
-        #(#deprecated)*
-        impl #name {
-            #[doc = #variants_doc]
-            #vis const VARIANTS: &'static [Self] = &[#(Self::#variant_idents),*];
-
-            #[doc = #names_doc]
-            #vis const NAMES: &'static [&'static str] = &[#(#canonical_names),*];
-
-            #as_str_fn
-        }
-    }
-}
-
-fn emit_from_str(
-    name: &Ident,
-    options: &EnumOptions,
-    variants: &[ParsedVariant<'_>],
-    deprecated: &[Attribute],
-) -> TokenStream {
-    let crate_path = &options.crate_path;
-    let sensitivity = match options.match_mode {
-        MatchMode::Sensitive => quote! { #crate_path::CaseSensitivity::Sensitive },
-        MatchMode::Insensitive => quote! { #crate_path::CaseSensitivity::Insensitive },
-    };
-    let err_expr = quote! {
-        #crate_path::ParseEnumError::for_input(
-            ::core::stringify!(#name),
-            input,
-            Self::NAMES,
-            #sensitivity,
-        )
-    };
-
-    let body = if variants.is_empty() {
-        quote! { ::core::result::Result::Err(#err_expr) }
-    } else {
-        match options.match_mode {
-            MatchMode::Sensitive => {
-                let arms = variants.iter().map(|variant| {
-                    let ident = variant.ident;
-                    let tokens = iter::once(variant.canonical.as_str())
-                        .chain(variant.aliases.iter().map(String::as_str));
-                    quote! { #(#tokens)|* => ::core::result::Result::Ok(Self::#ident) }
-                });
-                quote! {
-                    match input {
-                        #(#arms,)*
-                        _ => ::core::result::Result::Err(#err_expr),
-                    }
-                }
-            }
-            MatchMode::Insensitive => {
-                let checks = variants.iter().map(|variant| {
-                    let ident = variant.ident;
-                    let conds = iter::once(variant.canonical.as_str())
-                        .chain(variant.aliases.iter().map(String::as_str))
-                        .map(|token| {
-                            quote! { ::core::primitive::str::eq_ignore_ascii_case(input, #token) }
-                        });
-                    quote! {
-                        if #(#conds)||* {
-                            return ::core::result::Result::Ok(Self::#ident);
-                        }
-                    }
-                });
-                quote! {
-                    #(#checks)*
-                    ::core::result::Result::Err(#err_expr)
-                }
-            }
-        }
-    };
-
-    quote! {
-        #(#deprecated)*
-        impl ::core::str::FromStr for #name {
-            type Err = #crate_path::ParseEnumError;
-
-            fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
-                #body
-            }
-        }
-    }
 }

@@ -6,26 +6,30 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{
     Attribute, Error, FnArg, GenericParam, Generics, Ident, ImplItem, ImplItemFn, ItemImpl,
-    Lifetime, Pat, Path, Receiver, ReceiverKind, Result, ReturnType, Token, Type, WhereClause,
-    parse2,
+    Lifetime, Path, ReceiverKind, Result, ReturnType, Token, Type, Visibility, WhereClause, parse2,
 };
 
 use super::super::emit::emit_method_builder;
 use super::super::spec::{
-    BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement, ImplMethodTarget, ReceiverSpec,
+    BuilderFieldSpec, BuilderSpec, BuilderTarget, ImplMethodTarget, ReceiverSpec, StartFnFieldSpec,
     resolve_crate_path,
 };
+use super::call_fn::{CallFnParts, build_call_fn_parts, emit_trait_call_bridge};
 use super::elide::LifetimeElider;
 use super::opts::{parse_method_attr_opts, reject_impl_block_naming_opts};
-use super::rewrite::{replace_self_in_generics, replace_self_in_ty, self_type_ident};
-use super::{collect_fn_params, extract_fn_attrs, is_builder_method_attr, validate_sig};
-use crate::attr::{StructOptions, raw_stem};
+use super::rewrite::{
+    ImplTraitDesugarer, replace_self_in_generics, replace_self_in_ty, self_type_ident,
+};
+use super::{FnAttrs, collect_fn_params, extract_fn_attrs, is_builder_method_attr, validate_sig};
+use crate::attr::{ConstMode, DefaultImplMode, StructOptions, raw_stem};
 use crate::case::{to_pascal_case, to_snake_case};
 use crate::defaults::MacroDefaults;
 
 struct ImplContext<'a> {
     self_ty: &'a Type,
     self_stem: Option<&'a str>,
+    trait_path: Option<&'a Path>,
+    raw_impl_generics: &'a Generics,
     impl_generics: &'a Generics,
     impl_cfg_attrs: &'a [Attribute],
     base_opts: &'a StructOptions,
@@ -35,12 +39,6 @@ pub(super) fn expand_impl_block(
     mut item_impl: ItemImpl,
     base_opts: &StructOptions,
 ) -> Result<TokenStream> {
-    if let Some((trait_path, _)) = &item_impl.trait_ {
-        return Err(Error::new(
-            trait_path.span(),
-            "`#[bok::builder]` only supports free functions and inherent `impl` blocks, not trait `impl` blocks",
-        ));
-    }
     reject_impl_block_naming_opts(base_opts)?;
 
     let impl_cfg_attrs: Vec<Attribute> = item_impl
@@ -63,11 +61,13 @@ pub(super) fn expand_impl_block(
 
     let mut rewritten_impl_generics = impl_generics.clone();
     replace_self_in_generics(&mut rewritten_impl_generics, &self_ty);
-
+    let trait_path = item_impl.trait_.as_ref().map(|(path, _)| path.clone());
     let self_stem = self_type_ident(&self_ty).map(raw_stem);
     let ctx = ImplContext {
         self_ty: &self_ty,
         self_stem: self_stem.as_deref(),
+        trait_path: trait_path.as_ref(),
+        raw_impl_generics: &impl_generics,
         impl_generics: &rewritten_impl_generics,
         impl_cfg_attrs: &impl_cfg_attrs,
         base_opts,
@@ -87,10 +87,12 @@ pub(super) fn expand_impl_block(
             continue;
         };
         found_builder = true;
-        let (ext, start_item, call_fn) = expand_impl_method(method, attr_index, &ctx)?;
+        let (ext, start_item, maybe_call_fn) = expand_impl_method(method, attr_index, &ctx)?;
         external_items.push(ext);
         new_items.push(ImplItem::Fn(start_item));
-        new_items.push(ImplItem::Fn(call_fn));
+        if let Some(call_fn) = maybe_call_fn {
+            new_items.push(ImplItem::Fn(call_fn));
+        }
     }
 
     if !found_builder {
@@ -113,6 +115,7 @@ struct MethodNames {
     start_fn: Ident,
     finish_fn: Ident,
     call_fn_name: Ident,
+    call_trait_name: Option<Ident>,
     prefix: String,
     crate_path: Path,
 }
@@ -121,6 +124,7 @@ fn resolve_method_names(
     opts: &StructOptions,
     method_ident: &Ident,
     self_stem: Option<&str>,
+    trait_path: Option<&Path>,
 ) -> Result<MethodNames> {
     let naming = &MacroDefaults::get().naming;
     let span = method_ident.span();
@@ -151,14 +155,18 @@ fn resolve_method_names(
         .clone()
         .unwrap_or_else(|| Ident::new(&naming.fn_finish_fn, span));
     let prefix = opts.prefix.resolve(&naming.builder_prefix).to_owned();
-    let crate_path = resolve_crate_path(opts.crate_path.clone(), span)?;
+    let crate_path = resolve_crate_path(opts)?;
     let call_fn_name = format_ident!("{}{method_stem}", naming.call_fn_prefix, span = span);
+    let call_trait_name = trait_path
+        .is_some()
+        .then(|| format_ident!("__BokTraitCall{builder_name}", span = span));
     Ok(MethodNames {
         builder_name,
         state_mod,
         start_fn,
         finish_fn,
         call_fn_name,
+        call_trait_name,
         prefix,
         crate_path,
     })
@@ -168,7 +176,7 @@ fn expand_impl_method(
     mut method: ImplItemFn,
     attr_index: usize,
     ctx: &ImplContext<'_>,
-) -> Result<(TokenStream, ImplItemFn, ImplItemFn)> {
+) -> Result<(TokenStream, ImplItemFn, Option<ImplItemFn>)> {
     let builder_attr = method.attrs.remove(attr_index);
     if let Some(extra) = method
         .attrs
@@ -180,22 +188,34 @@ fn expand_impl_method(
             "duplicate `#[builder]` attribute on method",
         ));
     }
-    validate_sig(&method.sig)?;
 
-    let opts = parse_method_attr_opts(&builder_attr, ctx.base_opts)?;
+    let mut opts = parse_method_attr_opts(&builder_attr, ctx.base_opts)?;
+    validate_sig(&method.sig, &opts)?;
+    if method.sig.constness.is_some() {
+        opts.const_mode = ConstMode::Const;
+    }
+
     let method_ident = &method.sig.ident;
-    let vis = opts.vis.clone().unwrap_or_else(|| method.vis.clone());
-    let names = resolve_method_names(&opts, method_ident, ctx.self_stem)?;
+    let vis = opts.vis.clone().unwrap_or_else(|| {
+        if ctx.trait_path.is_some() {
+            Visibility::Public(Token![pub](method_ident.span()))
+        } else {
+            method.vis.clone()
+        }
+    });
+    let names = resolve_method_names(&opts, method_ident, ctx.self_stem, ctx.trait_path)?;
 
+    let mut desugarer = ImplTraitDesugarer::new(&[ctx.impl_generics, &method.sig.generics]);
     let mut elider = LifetimeElider::new(&[ctx.impl_generics, &method.sig.generics]);
     let (receiver_spec, receiver_lt) =
         parse_receiver(&method.sig.inputs, ctx.self_ty, &mut elider)?;
-    let (fields, param_muts) = collect_fn_params(
+    let (start_fn_fields, fields, desugared_tys) = collect_fn_params(
         &method.sig.inputs,
         Some(ctx.self_ty),
         &opts,
         &vis,
         &mut elider,
+        &mut desugarer,
     )?;
 
     let mut return_ty = method.sig.output.clone();
@@ -204,31 +224,81 @@ fn expand_impl_method(
     }
     elider.bind_return_ty(&mut return_ty, receiver_lt.as_ref());
 
-    let mut method_generics = method.sig.generics.clone();
+    let mut raw_method_generics = method.sig.generics.clone();
+    desugarer.insert_into(&mut raw_method_generics);
+    let mut method_generics = raw_method_generics.clone();
     replace_self_in_generics(&mut method_generics, ctx.self_ty);
     elider.prepend_synthetic(&mut method_generics);
-
     let merged_generics = merge_generics(ctx.impl_generics, &method_generics);
+
     let attrs = extract_fn_attrs(&method.attrs);
     let mut all_cfg_attrs = ctx.impl_cfg_attrs.to_vec();
     all_cfg_attrs.extend(attrs.cfg_attrs.iter().cloned());
 
-    let call_fn_name = names.call_fn_name;
-    let call_fn = build_call_fn(
+    let call_parts = build_call_fn_parts(
         &method,
-        &call_fn_name,
+        &names.call_fn_name,
+        &raw_method_generics,
+        &desugared_tys,
+        &start_fn_fields,
         &fields,
-        &param_muts,
         &attrs.cfg_attrs,
         &attrs.call_attrs,
         &attrs.body_attrs,
-    )?;
+        opts.const_mode,
+    );
 
-    let spec = BuilderSpec {
+    let call_trait_name = names.call_trait_name.clone();
+    let spec = build_impl_spec(
+        &method,
+        ctx,
+        &opts,
+        names,
+        vis,
+        method_generics,
+        merged_generics,
+        receiver_spec,
+        return_ty,
+        attrs,
+        &all_cfg_attrs,
+        start_fn_fields,
+        fields,
+    );
+    finalize_impl_method(
+        &spec,
+        ctx,
+        call_trait_name.as_ref(),
+        &all_cfg_attrs,
+        &call_parts,
+    )
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper assembling BuilderSpec from parsed impl method parts"
+)]
+fn build_impl_spec(
+    method: &ImplItemFn,
+    ctx: &ImplContext<'_>,
+    opts: &StructOptions,
+    names: MethodNames,
+    vis: Visibility,
+    method_generics: Generics,
+    merged_generics: Generics,
+    receiver_spec: Option<ReceiverSpec>,
+    return_ty: ReturnType,
+    attrs: FnAttrs,
+    all_cfg_attrs: &[Attribute],
+    start_fn_fields: Vec<StartFnFieldSpec>,
+    fields: Vec<BuilderFieldSpec>,
+) -> BuilderSpec {
+    BuilderSpec {
         target: BuilderTarget::ImplMethod(Box::new(ImplMethodTarget {
             self_ty: ctx.self_ty.clone(),
-            method_name: method_ident.clone(),
-            call_fn_name,
+            impl_generics: ctx.raw_impl_generics.clone(),
+            call_trait_name: names.call_trait_name,
+            method_name: method.sig.ident.clone(),
+            call_fn_name: names.call_fn_name,
             method_generics,
             receiver: receiver_spec,
             asyncness: method.sig.asyncness,
@@ -245,18 +315,48 @@ fn expand_impl_method(
         finish_fn: names.finish_fn,
         prefix: names.prefix,
         vis,
-        cfg_attrs: all_cfg_attrs,
+        cfg_attrs: all_cfg_attrs.to_vec(),
         deprecated_attrs: attrs.deprecated_attrs,
         generics: merged_generics,
         crate_path: names.crate_path,
+        const_mode: opts.const_mode,
+        default_impl: DefaultImplMode::None,
+        builder_derives: opts.builder_derives,
+        into_future: opts.into_future,
+        start_fn_fields,
         direct_fields: Vec::new(),
         fields,
-    };
+    }
+}
+
+fn finalize_impl_method(
+    spec: &BuilderSpec,
+    ctx: &ImplContext<'_>,
+    call_trait: Option<&Ident>,
+    all_cfg_attrs: &[Attribute],
+    call_parts: &CallFnParts,
+) -> Result<(TokenStream, ImplItemFn, Option<ImplItemFn>)> {
+    spec.validate_const_and_defaults()?;
     spec.validate_method_collisions()?;
 
-    let (external, start_tokens) = emit_method_builder(&spec)?;
+    let (mut external, start_tokens) = emit_method_builder(spec)?;
     let start_item: ImplItemFn = parse2(start_tokens)?;
-    Ok((external, start_item, call_fn))
+
+    if let (Some(trait_path), Some(trait_ident)) = (ctx.trait_path, call_trait) {
+        let bridge = emit_trait_call_bridge(
+            ctx.self_ty,
+            trait_path,
+            trait_ident,
+            ctx.raw_impl_generics,
+            all_cfg_attrs,
+            call_parts,
+        );
+        external.extend(bridge);
+        Ok((external, start_item, None))
+    } else {
+        let call_fn: ImplItemFn = parse2(call_parts.full_fn.clone())?;
+        Ok((external, start_item, Some(call_fn)))
+    }
 }
 
 fn parse_receiver(
@@ -296,94 +396,25 @@ fn parse_receiver(
             };
             Ok((Some(spec), Some(lifetime)))
         }
-        ReceiverKind::Typed(_, _) | _ => Err(Error::new(
+        ReceiverKind::Typed(_, ty) => {
+            let mut orig_ty = (**ty).clone();
+            elider.elide_input_ty(&mut orig_ty);
+            let mut storage_ty = orig_ty.clone();
+            replace_self_in_ty(&mut storage_ty, self_ty);
+            let recv_lt = elider.input_lifetimes.last().cloned();
+            Ok((
+                Some(ReceiverSpec::Typed {
+                    orig_ty: Box::new(orig_ty),
+                    storage_ty: Box::new(storage_ty),
+                }),
+                recv_lt,
+            ))
+        }
+        _ => Err(Error::new(
             recv.span(),
-            "`#[bok::builder]` does not support arbitrary `self: Type` receivers",
+            "unsupported receiver syntax in `#[bok::builder]`",
         )),
     }
-}
-
-fn build_call_fn(
-    original: &ImplItemFn,
-    call_fn_name: &Ident,
-    fields: &[BuilderFieldSpec],
-    param_muts: &[bool],
-    cfg_attrs: &[Attribute],
-    call_attrs: &[Attribute],
-    body_attrs: &[Attribute],
-) -> Result<ImplItemFn> {
-    let mut recv_arg: Option<Receiver> = None;
-    let mut tuple_pats = Vec::new();
-    let mut tuple_tys = Vec::new();
-    let mut default_stmts = Vec::new();
-    let mut param_index = 0_usize;
-
-    for input in &original.sig.inputs {
-        match input {
-            FnArg::Receiver(recv) => {
-                let mut clean = recv.clone();
-                clean.attrs.retain(|attr| !attr.path().is_ident("bok"));
-                recv_arg = Some(clean);
-            }
-            FnArg::Typed(pat_ty) => {
-                let is_mut = param_muts.get(param_index).copied().unwrap_or(false);
-                let field_spec = fields.get(param_index);
-                param_index += 1;
-                let Pat::Ident(pat_ident) = pat_ty.pat.as_ref() else {
-                    return Err(Error::new(
-                        pat_ty.pat.span(),
-                        "`#[bok::builder]` parameters must be simple identifiers",
-                    ));
-                };
-                let ident = &pat_ident.ident;
-                let mut_kw = is_mut.then(|| quote! { mut });
-                let ty = &pat_ty.ty;
-                if let Some(FieldRequirement::DefaultExpr(fallback)) =
-                    field_spec.map(|spec| &spec.requirement)
-                {
-                    let opt_arg = format_ident!("__bok_opt_{ident}");
-                    tuple_pats.push(quote! { #opt_arg });
-                    tuple_tys.push(quote! { ::core::option::Option<#ty> });
-                    default_stmts.push(quote! {
-                        let #mut_kw #ident: #ty = match #opt_arg {
-                            ::core::option::Option::Some(value) => value,
-                            ::core::option::Option::None => #fallback,
-                        };
-                    });
-                } else {
-                    tuple_pats.push(quote! { #mut_kw #ident });
-                    tuple_tys.push(quote! { #ty });
-                }
-            }
-        }
-    }
-
-    let asyncness = original.sig.asyncness;
-    let safety = &original.sig.safety;
-    let generics = &original.sig.generics;
-    let where_clause = &generics.where_clause;
-    let output = &original.sig.output;
-    let body_stmts = &original.block.stmts;
-
-    let mut params = Vec::new();
-    if let Some(recv) = recv_arg {
-        params.push(quote! { #recv });
-    }
-    if !tuple_pats.is_empty() {
-        params.push(quote! { (#(#tuple_pats,)*): (#(#tuple_tys,)*) });
-    }
-
-    let tokens = quote! {
-        #(#cfg_attrs)*
-        #(#call_attrs)*
-        #(#body_attrs)*
-        #[doc(hidden)]
-        #asyncness #safety fn #call_fn_name #generics(#(#params),*) #output #where_clause {
-            #(#default_stmts)*
-            #(#body_stmts)*
-        }
-    };
-    parse2(tokens)
 }
 
 fn merge_generics(impl_generics: &Generics, method_generics: &Generics) -> Generics {

@@ -1,5 +1,6 @@
 //! Free-function dispatch and shared helpers for `#[bok::builder]`.
 
+mod call_fn;
 mod elide;
 mod impl_block;
 mod opts;
@@ -17,17 +18,20 @@ use syn::{
 use self::elide::LifetimeElider;
 use self::impl_block::expand_impl_block;
 use self::opts::parse_fn_builder_opts;
-use self::rewrite::{reject_impl_trait, replace_self_in_ty};
+use self::rewrite::{ImplTraitDesugarer, replace_self_in_ty};
 use super::emit::emit_builder;
 use super::spec::{
     BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
-    build_param_spec, resolve_crate_path,
+    StartFnFieldSpec, build_field_spec, build_start_fn_spec, resolve_crate_path,
 };
-use crate::attr::{DeriveTarget, FieldOptions, StructOptions, combine_error, raw_stem};
+use crate::attr::{
+    ConstMode, DefaultImplMode, DeriveTarget, FieldOptions, ParamMut, StructOptions, combine_error,
+    raw_stem,
+};
 use crate::case::{to_pascal_case, to_snake_case};
 use crate::defaults::MacroDefaults;
 
-/// Expands `#[bok::builder(...)]` on a free function or inherent `impl` block.
+/// Expands `#[bok::builder(...)]` on a free function or `impl` block.
 pub(crate) fn expand_attr(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
     let base_opts = parse_fn_builder_opts(attr)?;
     let parsed: Item = parse2(item)?;
@@ -37,7 +41,7 @@ pub(crate) fn expand_attr(attr: TokenStream, item: TokenStream) -> Result<TokenS
         Item::Impl(item_impl) => expand_impl_block(item_impl, &base_opts),
         Item::Struct(item_struct) => Err(Error::new(
             item_struct.ident.span(),
-            "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and inherent `impl` blocks",
+            "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and `impl` blocks",
         )),
         other @ (Item::Const(_)
         | Item::Enum(_)
@@ -54,16 +58,22 @@ pub(crate) fn expand_attr(attr: TokenStream, item: TokenStream) -> Result<TokenS
         | Item::Verbatim(_)
         | _) => Err(Error::new(
             other.span(),
-            "`#[bok::builder]` only supports free functions and inherent `impl` blocks",
+            "`#[bok::builder]` only supports free functions and `impl` blocks",
         )),
     }
 }
 
-pub(super) fn validate_sig(sig: &Signature) -> Result<()> {
-    if let Some(constness) = sig.constness {
+pub(super) fn validate_sig(sig: &Signature, opts: &StructOptions) -> Result<()> {
+    if (sig.constness.is_some() || opts.const_mode.is_const()) && sig.asyncness.is_some() {
         return Err(Error::new(
-            constness.span,
-            "`#[bok::builder]` does not support `const fn`",
+            sig.ident.span(),
+            "`#[bok::builder]` cannot combine `const` and `async`",
+        ));
+    }
+    if opts.into_future.is_some() && sig.asyncness.is_none() {
+        return Err(Error::new(
+            sig.ident.span(),
+            "`#[bok(into_future)]` requires an `async fn`",
         ));
     }
     if let Some(abi) = &sig.abi {
@@ -81,8 +91,13 @@ pub(super) fn validate_sig(sig: &Signature) -> Result<()> {
     Ok(())
 }
 
-fn expand_free_fn(item_fn: &ItemFn, opts: &StructOptions) -> Result<TokenStream> {
-    validate_sig(&item_fn.sig)?;
+fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenStream> {
+    validate_sig(&item_fn.sig, base_opts)?;
+    let mut opts = base_opts.clone();
+    if item_fn.sig.constness.is_some() {
+        opts.const_mode = ConstMode::Const;
+    }
+
     let naming = &MacroDefaults::get().naming;
     let fn_ident = &item_fn.sig.ident;
     let span = fn_ident.span();
@@ -111,16 +126,24 @@ fn expand_free_fn(item_fn: &ItemFn, opts: &StructOptions) -> Result<TokenStream>
         .clone()
         .unwrap_or_else(|| Ident::new(&naming.fn_finish_fn, span));
     let prefix = opts.prefix.resolve(&naming.builder_prefix).to_owned();
-    let crate_path = resolve_crate_path(opts.crate_path.clone(), span)?;
+    let crate_path = resolve_crate_path(&opts)?;
 
     let mut generics = item_fn.sig.generics.clone();
+    let mut desugarer = ImplTraitDesugarer::new(&[&generics]);
     let mut elider = LifetimeElider::new(&[&generics]);
-    let (fields, param_muts) =
-        collect_fn_params(&item_fn.sig.inputs, None, opts, &vis, &mut elider)?;
+    let (start_fn_fields, fields, _desugared_tys) = collect_fn_params(
+        &item_fn.sig.inputs,
+        None,
+        &opts,
+        &vis,
+        &mut elider,
+        &mut desugarer,
+    )?;
 
     let mut return_ty = item_fn.sig.output.clone();
     elider.bind_return_ty(&mut return_ty, None);
     elider.prepend_synthetic(&mut generics);
+    desugarer.insert_into(&mut generics);
 
     let attrs = extract_fn_attrs(&item_fn.attrs);
     let spec = BuilderSpec {
@@ -134,7 +157,6 @@ fn expand_free_fn(item_fn: &ItemFn, opts: &StructOptions) -> Result<TokenStream>
             call_attrs: attrs.call_attrs,
             body_attrs: attrs.body_attrs,
             body_stmts: item_fn.block.stmts.clone(),
-            param_muts,
             fn_docs: attrs.docs,
         })),
         builder_name,
@@ -147,13 +169,21 @@ fn expand_free_fn(item_fn: &ItemFn, opts: &StructOptions) -> Result<TokenStream>
         deprecated_attrs: attrs.deprecated_attrs,
         generics,
         crate_path,
+        const_mode: opts.const_mode,
+        default_impl: DefaultImplMode::None,
+        builder_derives: opts.builder_derives,
+        into_future: opts.into_future,
+        start_fn_fields,
         direct_fields: Vec::new(),
         fields,
     };
+    spec.validate_const_and_defaults()?;
     spec.validate_method_collisions()?;
 
     emit_builder(&spec)
 }
+
+type CollectedFnParams = (Vec<StartFnFieldSpec>, Vec<BuilderFieldSpec>, Vec<Type>);
 
 fn collect_fn_params(
     inputs: &Punctuated<FnArg, Token![,]>,
@@ -161,33 +191,22 @@ fn collect_fn_params(
     opts: &StructOptions,
     default_vis: &Visibility,
     elider: &mut LifetimeElider,
-) -> Result<(Vec<BuilderFieldSpec>, Vec<bool>)> {
+    desugarer: &mut ImplTraitDesugarer,
+) -> Result<CollectedFnParams> {
     let mut names = BuilderNameTracker::default();
+    let mut start_fn_fields = Vec::new();
     let mut fields = Vec::new();
-    let mut param_muts = Vec::new();
+    let mut desugared_tys = Vec::new();
     let mut errors: Option<Error> = None;
+    let mut param_index = 0_usize;
 
     for input in inputs {
         let FnArg::Typed(pat_ty) = input else {
             continue;
         };
-        let Pat::Ident(PatIdent {
-            attrs: _,
-            by_ref: None,
-            mutability,
-            ident,
-            subpat: None,
-        }) = pat_ty.pat.as_ref()
-        else {
-            combine_error(
-                &mut errors,
-                Error::new(
-                    pat_ty.pat.span(),
-                    "`#[bok::builder]` parameters must be simple identifiers",
-                ),
-            );
-            continue;
-        };
+        let cur_index = param_index;
+        param_index += 1;
+
         let field_opts = match FieldOptions::parse(&pat_ty.attrs, DeriveTarget::Builder) {
             Ok(parsed) => parsed,
             Err(err) => {
@@ -195,28 +214,63 @@ fn collect_fn_params(
                 continue;
             }
         };
-        let mut ty = (*pat_ty.ty).clone();
-        if let Err(err) = reject_impl_trait(&ty) {
-            combine_error(&mut errors, err);
+        if let Some((_, field_span)) = field_opts.builder_field {
+            combine_error(
+                &mut errors,
+                Error::new(
+                    field_span,
+                    "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs",
+                ),
+            );
             continue;
         }
+        let (ident, custom_pat, is_mut) =
+            match resolve_param_pat(&pat_ty.pat, &field_opts, cur_index) {
+                Ok(resolved) => resolved,
+                Err(err) => {
+                    combine_error(&mut errors, err);
+                    continue;
+                }
+            };
+
+        let mut raw_ty = (*pat_ty.ty).clone();
+        desugarer.desugar_ty(&mut raw_ty);
+        desugared_tys.push(raw_ty.clone());
+
+        let mut ty = raw_ty;
         if let Some(concrete_self) = self_ty {
             replace_self_in_ty(&mut ty, concrete_self);
         }
         elider.elide_input_ty(&mut ty);
-        match build_param_spec(
-            ident.clone(),
-            ty,
+
+        if field_opts.start_fn.is_some() {
+            start_fn_fields.push(build_start_fn_spec(
+                &ident,
+                custom_pat,
+                cur_index,
+                is_mut,
+                &ty,
+                &pat_ty.attrs,
+                opts,
+                &field_opts,
+                default_vis,
+                &mut names,
+            ));
+            continue;
+        }
+        match build_field_spec(
+            &ident,
+            custom_pat,
+            cur_index,
+            is_mut,
+            &ty,
             &pat_ty.attrs,
             opts,
             &field_opts,
             default_vis,
             &mut names,
         ) {
-            Ok(spec) => {
-                fields.push(spec);
-                param_muts.push(mutability.is_some());
-            }
+            Ok(spec) => fields.push(spec),
             Err(err) => combine_error(&mut errors, err),
         }
     }
@@ -224,7 +278,69 @@ fn collect_fn_params(
     if let Some(err) = errors {
         return Err(err);
     }
-    Ok((fields, param_muts))
+    Ok((start_fn_fields, fields, desugared_tys))
+}
+
+fn resolve_param_pat(
+    pat: &Pat,
+    field_opts: &FieldOptions,
+    index: usize,
+) -> Result<(Ident, Option<Pat>, ParamMut)> {
+    match pat {
+        Pat::Ident(PatIdent {
+            attrs: _,
+            by_ref: None,
+            mutability,
+            ident,
+            subpat: None,
+        }) => {
+            let param_mut =
+                if mutability.is_some() { ParamMut::Mutable } else { ParamMut::Immutable };
+            Ok((ident.clone(), None, param_mut))
+        }
+        Pat::Wild(wild) => {
+            if let Some((renamed, span)) = &field_opts.rename {
+                let ident = Ident::new(renamed, *span);
+                Ok((ident, Some(pat.clone()), ParamMut::Immutable))
+            } else if field_opts.skip.is_some() || field_opts.default.is_some() {
+                let ident = format_ident!("__bok_wild_{index}", span = wild.span());
+                Ok((ident, Some(pat.clone()), ParamMut::Immutable))
+            } else {
+                Err(Error::new(
+                    wild.span(),
+                    r#"wildcard `_` parameter in `#[bok::builder]` requires `#[bok(rename = "...")]`, `#[bok(skip)]`, or `#[bok(default)]`"#,
+                ))
+            }
+        }
+        other @ (Pat::Const(_)
+        | Pat::Guard(_)
+        | Pat::Ident(_)
+        | Pat::Lit(_)
+        | Pat::Macro(_)
+        | Pat::Or(_)
+        | Pat::Paren(_)
+        | Pat::Path(_)
+        | Pat::Range(_)
+        | Pat::Reference(_)
+        | Pat::Rest(_)
+        | Pat::Slice(_)
+        | Pat::Struct(_)
+        | Pat::Tuple(_)
+        | Pat::TupleStruct(_)
+        | Pat::Type(_)
+        | Pat::Verbatim(_)
+        | _) => {
+            if let Some((renamed, span)) = &field_opts.rename {
+                let ident = Ident::new(renamed, *span);
+                Ok((ident, Some(other.clone()), ParamMut::Immutable))
+            } else {
+                Err(Error::new(
+                    other.span(),
+                    r#"destructured parameter pattern in `#[bok::builder]` requires `#[bok(rename = "...")]`"#,
+                ))
+            }
+        }
+    }
 }
 
 pub(super) struct FnAttrs {

@@ -4,24 +4,30 @@ use proc_macro2::{Span, TokenStream};
 use syn::meta::{self, ParseNestedMeta};
 use syn::parse::Parser;
 use syn::spanned::Spanned;
-use syn::{Attribute, Error, LitStr, Meta, Path, Result};
+use syn::{Attribute, Error, LitStr, Meta, Path, Result, parenthesized};
 
 use crate::attr::{
-    BoolPolicy, IntoPolicy, PrefixPolicy, StructOptions, parse_ident_lit, set_once, unknown_option,
-    validate_prefix,
+    BoolPolicy, BoolSetterPolicy, BuilderGetterDefault, ConstMode, IntoPolicy, OverwritePolicy,
+    PrefixPolicy, StructOptions, parse_derive_list, parse_ident_lit, parse_into_future, set_once,
+    unknown_option, validate_prefix,
 };
 use crate::defaults::MacroDefaults;
+use crate::type_pattern::parse_on_rule;
 
 #[derive(Default)]
 struct FnBuilderSpans {
     into: Option<Span>,
     bool_policy: Option<Span>,
+    no_bool_setter: Option<Span>,
     prefix: Option<Span>,
     builder_name: Option<Span>,
     state_mod: Option<Span>,
     start_fn: Option<Span>,
     finish_fn: Option<Span>,
     overwritable: Option<Span>,
+    builder_getter: Option<Span>,
+    const_fn: Option<Span>,
+    into_future: Option<Span>,
     vis: Option<Span>,
     crate_path: Option<Span>,
 }
@@ -88,74 +94,42 @@ fn apply_fn_meta(
         return Err(unknown_option(meta, "builder", known));
     };
     match ident.to_string().as_str() {
-        "into" => {
-            set_once(&mut spans.into, span, "into/exact")?;
-            opts.into = IntoPolicy::Into;
-            Ok(())
+        "into" | "exact" | "flag" | "bool_param" | "no_bool_setter" | "prefix" | "no_prefix" => {
+            apply_fn_policy(opts, ident.to_string().as_str(), meta, span, spans)
         }
-        "exact" => {
-            set_once(&mut spans.into, span, "into/exact")?;
-            opts.into = IntoPolicy::Exact;
-            Ok(())
-        }
-        "flag" => {
-            set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-            opts.bool_policy = BoolPolicy::Flag;
-            Ok(())
-        }
-        "bool_param" => {
-            set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-            opts.bool_policy = BoolPolicy::Param;
-            Ok(())
-        }
-        "prefix" => {
-            set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
-            let lit: LitStr = meta.value()?.parse()?;
-            let text = lit.value();
-            validate_prefix(&text, lit.span())?;
-            opts.prefix =
-                if text.is_empty() { PrefixPolicy::None } else { PrefixPolicy::Custom(text) };
-            Ok(())
-        }
-        "no_prefix" => {
-            set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
-            opts.prefix = PrefixPolicy::None;
-            Ok(())
-        }
-        "builder_name" => {
-            set_once(&mut spans.builder_name, span, "builder_name")?;
-            opts.builder_name = Some(parse_ident_lit(meta, "builder_name")?);
-            Ok(())
-        }
-        "state_mod" => {
-            set_once(&mut spans.state_mod, span, "state_mod")?;
-            opts.state_mod = Some(parse_ident_lit(meta, "state_mod")?);
-            Ok(())
-        }
-        "start_fn" => {
-            set_once(&mut spans.start_fn, span, "start_fn")?;
-            opts.start_fn = Some(parse_ident_lit(meta, "start_fn")?);
-            Ok(())
-        }
-        "finish_fn" => {
-            set_once(&mut spans.finish_fn, span, "finish_fn")?;
-            opts.finish_fn = Some(parse_ident_lit(meta, "finish_fn")?);
-            Ok(())
+        "builder_name" | "state_mod" | "start_fn" | "finish_fn" | "vis" | "crate" => {
+            apply_fn_naming(opts, ident.to_string().as_str(), meta, span, spans)
         }
         "overwritable" => {
             set_once(&mut spans.overwritable, span, "overwritable")?;
-            opts.overwritable = true;
+            opts.overwrite = OverwritePolicy::Overwritable;
             Ok(())
         }
-        "vis" => {
-            set_once(&mut spans.vis, span, "vis")?;
-            opts.vis = Some(meta.value()?.parse()?);
+        "on" => {
+            let content;
+            parenthesized!(content in meta.input);
+            opts.on_rules.push(parse_on_rule(&content)?);
             Ok(())
         }
-        "crate" => {
-            set_once(&mut spans.crate_path, span, "crate")?;
-            let path: Path = meta.value()?.parse()?;
-            opts.crate_path = Some(path);
+        "getter" => {
+            set_once(&mut spans.builder_getter, span, "getter/no_getter")?;
+            opts.builder_getter = BuilderGetterDefault::Enabled;
+            Ok(())
+        }
+        "no_getter" => {
+            set_once(&mut spans.builder_getter, span, "getter/no_getter")?;
+            opts.builder_getter = BuilderGetterDefault::Disabled;
+            Ok(())
+        }
+        "derive" => parse_derive_list(meta, &mut opts.builder_derives),
+        "const" | "const_fn" => {
+            set_once(&mut spans.const_fn, span, "const/const_fn")?;
+            opts.const_mode = ConstMode::Const;
+            Ok(())
+        }
+        "into_future" => {
+            set_once(&mut spans.into_future, span, "into_future")?;
+            opts.into_future = Some(parse_into_future(meta)?);
             Ok(())
         }
         "to_builder_fn" | "no_to_builder" => Err(Error::new(
@@ -164,4 +138,85 @@ fn apply_fn_meta(
         )),
         _ => Err(unknown_option(meta, "builder", known)),
     }
+}
+
+fn apply_fn_policy(
+    opts: &mut StructOptions,
+    key: &str,
+    meta: &ParseNestedMeta<'_>,
+    span: Span,
+    spans: &mut FnBuilderSpans,
+) -> Result<()> {
+    match key {
+        "into" => {
+            set_once(&mut spans.into, span, "into/exact")?;
+            opts.into = IntoPolicy::Into;
+        }
+        "exact" => {
+            set_once(&mut spans.into, span, "into/exact")?;
+            opts.into = IntoPolicy::Exact;
+        }
+        "flag" => {
+            set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
+            opts.bool_policy = BoolPolicy::Flag;
+        }
+        "bool_param" => {
+            set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
+            opts.bool_policy = BoolPolicy::Param;
+        }
+        "no_bool_setter" => {
+            set_once(&mut spans.no_bool_setter, span, "no_bool_setter")?;
+            opts.bool_setter = BoolSetterPolicy::Omit;
+        }
+        "prefix" => {
+            set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
+            let lit: LitStr = meta.value()?.parse()?;
+            let text = lit.value();
+            validate_prefix(&text, lit.span())?;
+            opts.prefix =
+                if text.is_empty() { PrefixPolicy::None } else { PrefixPolicy::Custom(text) };
+        }
+        _ => {
+            set_once(&mut spans.prefix, span, "prefix/no_prefix")?;
+            opts.prefix = PrefixPolicy::None;
+        }
+    }
+    Ok(())
+}
+
+fn apply_fn_naming(
+    opts: &mut StructOptions,
+    key: &str,
+    meta: &ParseNestedMeta<'_>,
+    span: Span,
+    spans: &mut FnBuilderSpans,
+) -> Result<()> {
+    match key {
+        "builder_name" => {
+            set_once(&mut spans.builder_name, span, "builder_name")?;
+            opts.builder_name = Some(parse_ident_lit(meta, "builder_name")?);
+        }
+        "state_mod" => {
+            set_once(&mut spans.state_mod, span, "state_mod")?;
+            opts.state_mod = Some(parse_ident_lit(meta, "state_mod")?);
+        }
+        "start_fn" => {
+            set_once(&mut spans.start_fn, span, "start_fn")?;
+            opts.start_fn = Some(parse_ident_lit(meta, "start_fn")?);
+        }
+        "finish_fn" => {
+            set_once(&mut spans.finish_fn, span, "finish_fn")?;
+            opts.finish_fn = Some(parse_ident_lit(meta, "finish_fn")?);
+        }
+        "vis" => {
+            set_once(&mut spans.vis, span, "vis")?;
+            opts.vis = Some(meta.value()?.parse()?);
+        }
+        _ => {
+            set_once(&mut spans.crate_path, span, "crate")?;
+            let path: Path = meta.value()?.parse()?;
+            opts.crate_path = Some(path);
+        }
+    }
+    Ok(())
 }

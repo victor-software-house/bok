@@ -9,8 +9,8 @@ use syn::spanned::Spanned;
 use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility, parse2};
 
 use crate::attr::{
-    DeriveTarget, FieldOptions, GetterReturn, MutPolicy, StructOptions, combine_error,
-    deprecated_attrs, doc_paragraph, field_docs, named_fields, prefixed_ident, raw_stem,
+    DeriveTarget, FieldOptions, GetterReturn, MutPolicy, StructOptions, affixed_ident, cfg_attrs,
+    combine_error, deprecated_attrs, doc_paragraph, field_docs, named_fields, raw_stem,
 };
 use crate::classify::{FieldShape, classify};
 use crate::defaults::MacroDefaults;
@@ -39,8 +39,11 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let name = &parsed.ident;
     let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
 
+    let expect_dep = (!struct_deprecated.is_empty())
+        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
+
     Ok(quote! {
-        #(#struct_deprecated)*
+        #expect_dep
         impl #impl_generics #name #ty_generics #where_clause {
             #(#methods)*
         }
@@ -87,16 +90,26 @@ fn expand_field(
     let naming = &MacroDefaults::get().naming;
     let default_prefix = naming.getters_prefix.as_str();
     let prefix = struct_opts.prefix.resolve(default_prefix);
+    let suffix = struct_opts.suffix.as_deref().unwrap_or("");
     let doc_lines = doc_paragraph(&field.attrs);
+    let field_cfg = cfg_attrs(&field.attrs);
     let field_deprecated = deprecated_attrs(&field.attrs);
 
     let mode = field_opts
         .getter_return
         .map_or(struct_opts.getter_return, |(policy, _)| policy);
     let view = resolve_view(&field.ty, mode);
-    let method = prefixed_ident(prefix, &stem, ident.span())?;
+    let method = affixed_ident(prefix, &stem, suffix, ident.span())?;
     let docs = field_docs(&stem, &doc_lines, "Returns", "");
-    let getter = emit_getter(vis, &method, ident, &view, &docs, &field_deprecated);
+    let getter = emit_getter(
+        vis,
+        &method,
+        ident,
+        &view,
+        &docs,
+        &field_cfg,
+        &field_deprecated,
+    );
 
     let mut_policy = field_opts
         .mut_policy
@@ -104,12 +117,16 @@ fn expand_field(
     let mut_getter = match mut_policy {
         MutPolicy::ReadOnly => TokenStream::new(),
         MutPolicy::WithMut => {
-            let mut_name =
-                format_ident!("{prefix}{stem}{}", naming.mut_suffix, span = ident.span());
+            let mut_name = format_ident!(
+                "{prefix}{stem}{suffix}{}",
+                naming.mut_suffix,
+                span = ident.span()
+            );
             let mut_docs = field_docs(&stem, &doc_lines, "Returns a mutable reference to", "");
             let ty = &field.ty;
             quote! {
                 #(#[doc = #mut_docs])*
+                #(#field_cfg)*
                 #(#field_deprecated)*
                 #[must_use]
                 #vis const fn #mut_name(&mut self) -> &mut #ty {
@@ -168,96 +185,67 @@ fn emit_getter(
     field: &Ident,
     view: &GetterView<'_>,
     docs: &[String],
+    cfg: &[Attribute],
     deprecated: &[Attribute],
 ) -> TokenStream {
-    match view {
-        GetterView::Copied(ty) | GetterView::OptionCopy(ty) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis const fn #method(&self) -> #ty {
-                self.#field
-            }
-        },
-        GetterView::SharedRef(ty) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis const fn #method(&self) -> &#ty {
-                &self.#field
-            }
-        },
-        GetterView::DerefTarget(ty) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> &<#ty as ::core::ops::Deref>::Target {
-                ::core::ops::Deref::deref(&self.#field)
-            }
-        },
-        GetterView::OptionDerefTarget(inner) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> ::core::option::Option<&<#inner as ::core::ops::Deref>::Target> {
-                ::core::option::Option::as_deref(&self.#field)
-            }
-        },
-        GetterView::StrSlice => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> &str {
-                ::core::ops::Deref::deref(&self.#field)
-            }
-        },
-        GetterView::PathSlice => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> &::std::path::Path {
-                ::core::ops::Deref::deref(&self.#field)
-            }
-        },
-        GetterView::VecSlice(elem) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> &[#elem] {
-                ::core::ops::Deref::deref(&self.#field)
-            }
-        },
-        GetterView::OptionStr => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> ::core::option::Option<&str> {
-                ::core::option::Option::as_deref(&self.#field)
-            }
-        },
-        GetterView::OptionPath => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> ::core::option::Option<&::std::path::Path> {
-                ::core::option::Option::as_deref(&self.#field)
-            }
-        },
-        GetterView::OptionVec(elem) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> ::core::option::Option<&[#elem]> {
-                ::core::option::Option::as_deref(&self.#field)
-            }
-        },
-        GetterView::OptionRef(inner) => quote! {
-            #(#[doc = #docs])*
-            #(#deprecated)*
-            #[must_use]
-            #vis fn #method(&self) -> ::core::option::Option<&#inner> {
-                ::core::option::Option::as_ref(&self.#field)
-            }
-        },
+    let (const_kw, ret_ty, body) = match view {
+        GetterView::Copied(ty) | GetterView::OptionCopy(ty) => {
+            (quote! { const }, quote! { #ty }, quote! { self.#field })
+        }
+        GetterView::SharedRef(ty) => (quote! { const }, quote! { &#ty }, quote! { &self.#field }),
+        GetterView::DerefTarget(ty) => (
+            TokenStream::new(),
+            quote! { &<#ty as ::core::ops::Deref>::Target },
+            quote! { ::core::ops::Deref::deref(&self.#field) },
+        ),
+        GetterView::OptionDerefTarget(inner) => (
+            TokenStream::new(),
+            quote! { ::core::option::Option<&<#inner as ::core::ops::Deref>::Target> },
+            quote! { ::core::option::Option::as_deref(&self.#field) },
+        ),
+        GetterView::StrSlice => (
+            TokenStream::new(),
+            quote! { &str },
+            quote! { ::core::ops::Deref::deref(&self.#field) },
+        ),
+        GetterView::PathSlice => (
+            TokenStream::new(),
+            quote! { &::std::path::Path },
+            quote! { ::core::ops::Deref::deref(&self.#field) },
+        ),
+        GetterView::VecSlice(elem) => (
+            TokenStream::new(),
+            quote! { &[#elem] },
+            quote! { ::core::ops::Deref::deref(&self.#field) },
+        ),
+        GetterView::OptionStr => (
+            TokenStream::new(),
+            quote! { ::core::option::Option<&str> },
+            quote! { ::core::option::Option::as_deref(&self.#field) },
+        ),
+        GetterView::OptionPath => (
+            TokenStream::new(),
+            quote! { ::core::option::Option<&::std::path::Path> },
+            quote! { ::core::option::Option::as_deref(&self.#field) },
+        ),
+        GetterView::OptionVec(elem) => (
+            TokenStream::new(),
+            quote! { ::core::option::Option<&[#elem]> },
+            quote! { ::core::option::Option::as_deref(&self.#field) },
+        ),
+        GetterView::OptionRef(inner) => (
+            TokenStream::new(),
+            quote! { ::core::option::Option<&#inner> },
+            quote! { ::core::option::Option::as_ref(&self.#field) },
+        ),
+    };
+    quote! {
+        #(#[doc = #docs])*
+        #(#cfg)*
+        #(#deprecated)*
+        #[must_use]
+        #vis #const_kw fn #method(&self) -> #ret_ty {
+            #body
+        }
     }
 }

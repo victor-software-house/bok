@@ -1,0 +1,142 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: rendered
+---
+impl Greeter for Friendly {
+    /// Starts a new [`GreeterGreetBuilder`].
+    #[must_use]
+    fn greet<'__bok_0>(
+        self: Box<Self>,
+    ) -> GreeterGreetBuilder<'__bok_0, friendly_greet_builder::Empty> {
+        GreeterGreetBuilder {
+            __bok_receiver: self,
+            __bok_field_name: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+/// Typestate markers for [`GreeterGreetBuilder`].
+pub mod friendly_greet_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `name`.
+        type Name: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Name = ::bok::state::Unset;
+    }
+    /// Transition marking `name` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetName<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetName<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetName<S> {
+        type Name = ::bok::state::Set<members::Name>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<Name: ::bok::state::AssignedSlot<members::Name>> {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Name: ::bok::state::AssignedSlot<members::Name>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `name`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Name;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `greet`.
+#[must_use]
+pub struct GreeterGreetBuilder<
+    '__bok_0,
+    __BokState: friendly_greet_builder::State = friendly_greet_builder::Empty,
+> {
+    __bok_receiver: Box<Friendly>,
+    __bok_field_name: <__BokState::Name as ::bok::state::FieldSlot>::Storage<
+        &'__bok_0 str,
+    >,
+    __bok_state: ::core::marker::PhantomData<fn() -> (&'__bok_0 (), __BokState)>,
+}
+impl<'__bok_0, __BokState: friendly_greet_builder::State> ::core::fmt::Debug
+for GreeterGreetBuilder<'__bok_0, __BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(GreeterGreetBuilder))
+            .field("self", &"<receiver>")
+            .field_with(
+                ::core::stringify!(name),
+                |f| {
+                    <__BokState::Name as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'__bok_0 str,
+                    >(&self.__bok_field_name, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<
+    '__bok_0,
+    __BokState: friendly_greet_builder::State,
+> GreeterGreetBuilder<'__bok_0, __BokState> {
+    /// Sets `name`.
+    #[must_use]
+    pub fn name(
+        self,
+        value: &'__bok_0 str,
+    ) -> GreeterGreetBuilder<'__bok_0, friendly_greet_builder::SetName<__BokState>>
+    where
+        __BokState::Name: ::bok::state::CanAssign<friendly_greet_builder::members::Name>,
+    {
+        GreeterGreetBuilder {
+            __bok_receiver: self.__bok_receiver,
+            __bok_field_name: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Calls `greet` with the configured arguments.
+    pub fn call(self) -> String
+    where
+        __BokState::Name: ::bok::state::AssignedSlot<
+            friendly_greet_builder::members::Name,
+        >,
+    {
+        <Friendly as __BokTraitCallGreeterGreetBuilder>::__bok_call_greet(
+            self.__bok_receiver,
+            (
+                <__BokState::Name as ::bok::state::AssignedSlot<
+                    friendly_greet_builder::members::Name,
+                >>::into_value(self.__bok_field_name),
+            ),
+        )
+    }
+}
+#[doc(hidden)]
+trait __BokTraitCallGreeterGreetBuilder: Greeter {
+    fn __bok_call_greet(self: Box<Self>, __bok_args: (&str,)) -> String;
+}
+impl __BokTraitCallGreeterGreetBuilder for Friendly {
+    #[doc(hidden)]
+    fn __bok_call_greet(self: Box<Self>, (name,): (&str,)) -> String {
+        format!("{}: {name}", self.prefix)
+    }
+}

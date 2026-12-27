@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bok::With;
+use insta::assert_snapshot;
 use rstest::rstest;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
@@ -200,4 +201,108 @@ fn supports_explicit_bool_param_opt_in() {
     assert!(enabled.keep_alive);
     let disabled = enabled.with_keep_alive(false);
     assert!(!disabled.keep_alive);
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, With)]
+#[bok(const_fn)]
+struct ConstWithConfig {
+    port: u16,
+    tls: bool,
+    tag: Option<&'static str>,
+}
+
+const CONST_WITH: ConstWithConfig = ConstWithConfig {
+    port: 80,
+    tls: false,
+    tag: None,
+}
+.with_port(443)
+.set_tls(true)
+.with_tag("edge");
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+struct NestedChild {
+    host: String,
+    port: u16,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+#[bok(nested)]
+struct StructNestedParent {
+    primary: NestedChild,
+    backup: Option<NestedChild>,
+    #[bok(no_nested)]
+    label: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+#[bok(on(String, exact))]
+struct ErgonomicWith {
+    exact_name: String,
+    #[bok(push_into = "add_tag")]
+    tags: Vec<String>,
+    #[bok(insert_into = "header")]
+    headers: BTreeMap<String, String>,
+    #[bok(with = FromStr::from_str)]
+    port: u16,
+    #[bok(no_bool_setter)]
+    quiet: bool,
+    #[cfg(any())]
+    disabled: String,
+}
+
+#[deprecated(since = "0.0.1", note = "use ErgonomicWith instead")]
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+struct DeprecatedWithTarget {
+    active: bool,
+}
+
+#[test]
+fn supports_const_fn_struct_nested_accumulators_runtime_bool_and_deprecated() {
+    const {
+        assert!(CONST_WITH.tls, "const With enables tls");
+    }
+    assert_eq!(CONST_WITH.port, 443);
+    assert_eq!(CONST_WITH.tag, Some("edge"));
+
+    let parent = StructNestedParent::default()
+        .with_primary(|child| child.with_host("a.example.com").with_port(443))
+        .with_backup(|child| child.with_host("b.example.com"))
+        .with_label("cluster");
+    assert_eq!(parent.primary.host, "a.example.com");
+    assert_eq!(parent.primary.port, 443);
+    assert_eq!(
+        parent.backup.as_ref().map(|c| c.host.as_str()),
+        Some("b.example.com")
+    );
+    assert_eq!(parent.label, "cluster");
+
+    let cfg = ErgonomicWith::default()
+        .with_exact_name(String::from("exact"))
+        .add_tag("fast")
+        .add_tag("typed")
+        .header("accept", "json")
+        .with_port("8080")
+        .expect("valid port")
+        .with_quiet();
+    assert_eq!(cfg.exact_name, "exact");
+    assert_eq!(cfg.tags, vec!["fast", "typed"]);
+    assert_eq!(cfg.headers.get("accept").map(String::as_str), Some("json"));
+    assert_eq!(cfg.port, 8080);
+    assert!(cfg.quiet);
+    let bad_port_err = ErgonomicWith::default()
+        .with_port("bad")
+        .expect_err("invalid port");
+    assert_snapshot!(bad_port_err.to_string(), @"invalid digit found in string");
+
+    let toggled = HttpConfig::default().set_allow_private_hosts(true);
+    assert!(toggled.allow_private_hosts);
+    assert!(!toggled.set_allow_private_hosts(false).allow_private_hosts);
+}
+
+#[test]
+#[expect(deprecated, reason = "exercises With on a deprecated struct")]
+fn compiles_cleanly_for_deprecated_with_struct() {
+    let val = DeprecatedWithTarget::default().set_active(true);
+    assert!(val.active);
 }

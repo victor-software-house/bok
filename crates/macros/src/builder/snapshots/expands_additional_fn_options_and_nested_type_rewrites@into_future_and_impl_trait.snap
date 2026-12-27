@@ -1,0 +1,193 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: rendered
+---
+/// Typestate markers for [`SendBuilder`].
+pub mod send_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `msg`.
+        type Msg: ::bok::state::FieldSlot;
+        /// Typestate slot for `pair`.
+        type Pair: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Msg = ::bok::state::Unset;
+        type Pair = ::bok::state::Unset;
+    }
+    /// Transition marking `msg` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetMsg<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetMsg<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetMsg<S> {
+        type Msg = ::bok::state::Set<members::Msg>;
+        type Pair = S::Pair;
+    }
+    /// Transition marking `pair` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetPair<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPair<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetPair<S> {
+        type Msg = S::Msg;
+        type Pair = ::bok::state::Set<members::Pair>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Msg: ::bok::state::AssignedSlot<members::Msg>,
+            Pair: ::bok::state::AssignedSlot<members::Pair>,
+        > {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Msg: ::bok::state::AssignedSlot<members::Msg>,
+        S::Pair: ::bok::state::AssignedSlot<members::Pair>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `msg`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Msg;
+        /// Field marker for `pair`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Pair;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `send`.
+#[must_use]
+pub struct SendBuilder<
+    __BokImpl0: AsRef<str>,
+    __BokState: send_builder::State = send_builder::Empty,
+> {
+    __bok_field_msg: <__BokState::Msg as ::bok::state::FieldSlot>::Storage<__BokImpl0>,
+    __bok_field_pair: <__BokState::Pair as ::bok::state::FieldSlot>::Storage<(u8, u8)>,
+    __bok_state: ::core::marker::PhantomData<fn() -> (*const __BokImpl0, __BokState)>,
+}
+impl<__BokImpl0: AsRef<str>, __BokState: send_builder::State> ::core::fmt::Debug
+for SendBuilder<__BokImpl0, __BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(SendBuilder))
+            .field_with(
+                ::core::stringify!(msg),
+                |f| {
+                    <__BokState::Msg as ::bok::state::FieldSlot>::fmt_slot::<
+                        __BokImpl0,
+                    >(&self.__bok_field_msg, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(pair),
+                |f| {
+                    <__BokState::Pair as ::bok::state::FieldSlot>::fmt_slot::<
+                        (u8, u8),
+                    >(&self.__bok_field_pair, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<
+    __BokImpl0: AsRef<str>,
+    __BokState: send_builder::State,
+> SendBuilder<__BokImpl0, __BokState> {
+    /// Sets `msg`.
+    #[must_use]
+    pub fn msg(
+        self,
+        value: __BokImpl0,
+    ) -> SendBuilder<__BokImpl0, send_builder::SetMsg<__BokState>>
+    where
+        __BokState::Msg: ::bok::state::CanAssign<send_builder::members::Msg>,
+    {
+        SendBuilder {
+            __bok_field_msg: value,
+            __bok_field_pair: self.__bok_field_pair,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `pair`.
+    #[must_use]
+    pub fn pair(
+        self,
+        value: (u8, u8),
+    ) -> SendBuilder<__BokImpl0, send_builder::SetPair<__BokState>>
+    where
+        __BokState::Pair: ::bok::state::CanAssign<send_builder::members::Pair>,
+    {
+        SendBuilder {
+            __bok_field_msg: self.__bok_field_msg,
+            __bok_field_pair: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Calls `send` with the configured arguments.
+    pub fn call(
+        self,
+    ) -> impl ::core::future::Future<Output = usize> + use<__BokImpl0, __BokState>
+    where
+        __BokState::Msg: ::bok::state::AssignedSlot<send_builder::members::Msg>,
+        __BokState::Pair: ::bok::state::AssignedSlot<send_builder::members::Pair>,
+    {
+        let msg: __BokImpl0 = <__BokState::Msg as ::bok::state::AssignedSlot<
+            send_builder::members::Msg,
+        >>::into_value(self.__bok_field_msg);
+        let (a, b): (u8, u8) = <__BokState::Pair as ::bok::state::AssignedSlot<
+            send_builder::members::Pair,
+        >>::into_value(self.__bok_field_pair);
+        async move { msg.as_ref().len() + usize::from(a) + usize::from(b) }
+    }
+}
+impl<__BokImpl0: AsRef<str>, __BokState: send_builder::State> ::core::future::IntoFuture
+for SendBuilder<__BokImpl0, __BokState>
+where
+    __BokState::Msg: ::bok::state::AssignedSlot<send_builder::members::Msg>,
+    __BokState::Pair: ::bok::state::AssignedSlot<send_builder::members::Pair>,
+    __BokImpl0: 'static,
+    __BokState: 'static,
+    Self: ::core::marker::Send + 'static,
+    __BokImpl0: ::core::marker::Send,
+{
+    type Output = usize;
+    type IntoFuture = ::core::pin::Pin<
+        ::bok::__private::alloc::boxed::Box<
+            dyn ::core::future::Future<Output = usize> + ::core::marker::Send + 'static,
+        >,
+    >;
+    fn into_future(self) -> Self::IntoFuture {
+        ::bok::__private::alloc::boxed::Box::pin(self.call())
+    }
+}
+/// Starts a new [`SendBuilder`].
+#[must_use]
+pub fn send<__BokImpl0: AsRef<str>>() -> SendBuilder<__BokImpl0, send_builder::Empty> {
+    SendBuilder {
+        __bok_field_msg: (),
+        __bok_field_pair: (),
+        __bok_state: ::core::marker::PhantomData,
+    }
+}
