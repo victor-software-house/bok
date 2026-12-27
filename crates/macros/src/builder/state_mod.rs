@@ -17,6 +17,7 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     let crate_path = &spec.crate_path;
     let builder_name = &spec.builder_name;
     let mod_doc = format!(" Typestate markers for [`{builder_name}`].");
+    let deprecated = &spec.deprecated_attrs;
 
     let slot_assoc_defs = spec.fields.iter().map(|field| {
         let slot = &field.slot_ident;
@@ -39,11 +40,17 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
         });
         quote! {
             /// State where every field is pre-populated by `to_builder()`.
-            #[derive(Clone, Copy, Debug, Default)]
+            #[derive(
+                ::core::clone::Clone,
+                ::core::marker::Copy,
+                ::core::fmt::Debug,
+                ::core::default::Default
+            )]
             #item_vis struct AllSet;
 
             impl private::Sealed for AllSet {}
 
+            #[diagnostic::do_not_recommend]
             impl State for AllSet {
                 #(#preset_impls)*
             }
@@ -58,7 +65,7 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
         let doc = format!(" Field marker for `{}`.", field.ident);
         quote! {
             #[doc = #doc]
-            #[derive(Clone, Copy, Debug)]
+            #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
             #member_vis struct #slot;
         }
     });
@@ -66,6 +73,7 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
     let cfg_attrs = &spec.cfg_attrs;
     quote! {
         #(#cfg_attrs)*
+        #(#deprecated)*
         #[doc = #mod_doc]
         #mod_vis mod #mod_ident {
             /// Sealed marker trait describing the assignment state of each field.
@@ -74,11 +82,17 @@ pub(crate) fn emit_state_mod(spec: &BuilderSpec) -> TokenStream {
             }
 
             /// Initial builder state with no fields set.
-            #[derive(Clone, Copy, Debug, Default)]
+            #[derive(
+                ::core::clone::Clone,
+                ::core::marker::Copy,
+                ::core::fmt::Debug,
+                ::core::default::Default
+            )]
             #item_vis struct Empty;
 
             impl private::Sealed for Empty {}
 
+            #[diagnostic::do_not_recommend]
             impl State for Empty {
                 #(#empty_assoc_impls)*
             }
@@ -117,11 +131,17 @@ fn emit_transitions(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
         });
         quote! {
             #[doc = #doc]
-            #[derive(Clone, Copy, Debug, Default)]
+            #[derive(
+                ::core::clone::Clone,
+                ::core::marker::Copy,
+                ::core::fmt::Debug,
+                ::core::default::Default
+            )]
             #item_vis struct #set_ident<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
 
             impl<S: State> private::Sealed for #set_ident<S> {}
 
+            #[diagnostic::do_not_recommend]
             impl<S: State> State for #set_ident<S> {
                 #(#assoc_impls)*
             }
@@ -144,6 +164,7 @@ fn emit_is_complete(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
             /// State bound satisfied once every required field is set.
             #item_vis trait IsComplete: State {}
 
+            #[diagnostic::do_not_recommend]
             impl<S: State> IsComplete for S {}
         }
     } else {
@@ -157,6 +178,7 @@ fn emit_is_complete(spec: &BuilderSpec, item_vis: &Visibility) -> TokenStream {
             /// State bound satisfied once every required field is set.
             #item_vis trait IsComplete: State<#(#super_bounds),*> {}
 
+            #[diagnostic::do_not_recommend]
             impl<S> IsComplete for S
             where
                 S: State,

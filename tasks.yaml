@@ -1,0 +1,58 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/victor-software-house/qctl/main/schema/tasks.schema.json
+schema_version: 6
+prefix: BOK
+active: BOK-001
+queue:
+  - id: BOK-001
+    title: Fix macro hygiene, twelve core bugs, file limits, and zero-dep defaults parsing
+    scope: crates/bok, crates/macros
+    outcome: >-
+      bok-macros compiles cleanly without toml_edit on non-defaults features, fixes
+      all twelve builder/getter/defaults/enum-str bugs, stays under 500 lines per file
+      and 100 lines per fn, and passes strict no_implicit_prelude hygiene.
+    blocked_by: []
+    acceptance:
+      - Every source file stays under 500 lines and every function stays under 100 lines
+      - All twelve identified bugs and hygiene gaps are fixed and verified by mise run -c verify
+    plan: openspec/changes/bon-parity-and-robustness/proposal.md
+
+  - id: BOK-002
+    title: Achieve full bon parity and high-impact consumer ergonomics
+    scope: crates/bok, crates/macros
+    outcome: >-
+      bok covers every bon builder capability plus flag runtime setters, collection
+      accumulators, Defaults inline sub-structs and array-of-tables, EnumStr trim and
+      const parse_str, and Builder default_impl.
+    blocked_by:
+      - BOK-001
+    acceptance:
+      - Positional start_fn, required Option, on(...) type patterns, builder getter/derive/const/into_future, with = path/Result, impl Trait params, arbitrary self, and trait impls compile and pass tests
+      - Defaults supports inline sub-structs, array-of-tables, and full std collections/net/NonZero types
+    plan: openspec/changes/bon-parity-and-robustness/proposal.md
+
+  - id: BOK-003
+    title: Build comprehensive insta, rstest, trybuild, and no_std robustness suite
+    scope: crates/bok/tests, crates/macros, docs/api.md
+    outcome: >-
+      Every derive, diagnostic, hygiene shadow, strict lint, generic edge case, and
+      no_std tier is verified by declarative rstest, insta, and trybuild tests with
+      docs/api.md updated.
+    blocked_by:
+      - BOK-002
+    acceptance:
+      - Zero assert_eq! snapshot substitutes remain; every .snap and .stderr file is reviewed line-by-line
+      - no_std, no_implicit_prelude, trybuild across all derives, and 25-field stress tests pass under mise run -c verify
+    plan: openspec/changes/bon-parity-and-robustness/proposal.md
+
+  - id: BOK-004
+    title: Release upgraded bok and adopt across consumer workspaces
+    scope: downstream crates
+    outcome: >-
+      Released bok replaces hand-rolled builders, setters, getters, enum codecs, and
+      config bake macros across consumer crates.
+    blocked_by:
+      - BOK-003
+    acceptance:
+      - Published bok release installs cleanly on crates.io and downstream consumers remove redundant boilerplate
+archive: []
+horizon: []

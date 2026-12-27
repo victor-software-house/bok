@@ -24,9 +24,15 @@ pub mod client_config_builder {
         type InternalId: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type Host = ::bok::state::Unset;
         type Port = ::bok::state::Unset;
@@ -38,9 +44,15 @@ pub mod client_config_builder {
         type InternalId = ::bok::state::Unset;
     }
     /// State where every field is pre-populated by `to_builder()`.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct AllSet;
     impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
     impl State for AllSet {
         type Host = ::bok::state::PreSet<members::Host>;
         type Port = ::bok::state::PreSet<members::Port>;
@@ -52,9 +64,15 @@ pub mod client_config_builder {
         type InternalId = ::bok::state::PreSet<members::InternalId>;
     }
     /// Transition marking `host` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetHost<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetHost<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetHost<S> {
         type Host = ::bok::state::Set<members::Host>;
         type Port = S::Port;
@@ -66,9 +84,15 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `port` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetPort<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetPort<S> {
         type Host = S::Host;
         type Port = ::bok::state::Set<members::Port>;
@@ -80,11 +104,17 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `allow_private_hosts` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetAllowPrivateHosts<S: State = Empty>(
         ::core::marker::PhantomData<fn() -> S>,
     );
     impl<S: State> private::Sealed for SetAllowPrivateHosts<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetAllowPrivateHosts<S> {
         type Host = S::Host;
         type Port = S::Port;
@@ -96,9 +126,15 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `user_agent` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetUserAgent<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetUserAgent<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetUserAgent<S> {
         type Host = S::Host;
         type Port = S::Port;
@@ -110,9 +146,15 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `retries` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetRetries<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetRetries<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetRetries<S> {
         type Host = S::Host;
         type Port = S::Port;
@@ -124,9 +166,15 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `tls` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetTls<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetTls<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetTls<S> {
         type Host = S::Host;
         type Port = S::Port;
@@ -138,9 +186,15 @@ pub mod client_config_builder {
         type InternalId = S::InternalId;
     }
     /// Transition marking `headers` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetHeaders<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetHeaders<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetHeaders<S> {
         type Host = S::Host;
         type Port = S::Port;
@@ -158,6 +212,7 @@ pub mod client_config_builder {
             Tls: ::bok::state::AssignedSlot<members::Tls>,
             Headers: ::bok::state::AssignedSlot<members::Headers>,
         > {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -169,28 +224,28 @@ pub mod client_config_builder {
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `host`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Host;
         /// Field marker for `port`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Port;
         /// Field marker for `allow_private_hosts`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct AllowPrivateHosts;
         /// Field marker for `user_agent`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct UserAgent;
         /// Field marker for `retries`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Retries;
         /// Field marker for `tls`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Tls;
         /// Field marker for `headers`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Headers;
         /// Field marker for `internal_id`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct InternalId;
     }
     mod private {
@@ -315,8 +370,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `port`.
     #[must_use]
     pub fn port(
@@ -338,8 +391,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `allow_private_hosts` to `true`.
     #[must_use]
     pub fn allow_private_hosts(
@@ -384,8 +435,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `user_agent` to `Some(...)`.
     #[must_use]
     pub fn user_agent(
@@ -459,8 +508,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `retries`.
     #[must_use]
     pub fn retries(
@@ -484,8 +531,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Configures `tls` via a closure.
     #[must_use]
     pub fn tls(
@@ -503,18 +548,17 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_field_user_agent: self.__bok_field_user_agent,
             __bok_field_retries: self.__bok_field_retries,
             __bok_field_tls: f(
-                <__BokState::Tls as ::bok::state::FieldSlot>::into_option(
+                ::core::option::Option::unwrap_or_default(
+                    <__BokState::Tls as ::bok::state::FieldSlot>::into_option(
                         self.__bok_field_tls,
-                    )
-                    .unwrap_or_default(),
+                    ),
+                ),
             ),
             __bok_field_headers: self.__bok_field_headers,
             __bok_field_internal_id: self.__bok_field_internal_id,
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Sets `headers` from an iterator.
     #[must_use]
     pub fn headers(
@@ -551,8 +595,6 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
     /// Builds [`ClientConfig`].
     #[must_use]
     pub fn build(self) -> ClientConfig
@@ -575,28 +617,34 @@ impl<__BokState: client_config_builder::State> ClientConfigBuilder<__BokState> {
             port: <__BokState::Port as ::bok::state::AssignedSlot<
                 client_config_builder::members::Port,
             >>::into_value(self.__bok_field_port),
-            allow_private_hosts: <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::into_option(
+            allow_private_hosts: ::core::option::Option::unwrap_or(
+                <__BokState::AllowPrivateHosts as ::bok::state::FieldSlot>::into_option(
                     self.__bok_field_allow_private_hosts,
-                )
-                .unwrap_or(false),
-            user_agent: <__BokState::UserAgent as ::bok::state::FieldSlot>::into_option(
+                ),
+                false,
+            ),
+            user_agent: ::core::option::Option::flatten(
+                <__BokState::UserAgent as ::bok::state::FieldSlot>::into_option(
                     self.__bok_field_user_agent,
-                )
-                .flatten(),
-            retries: <__BokState::Retries as ::bok::state::FieldSlot>::into_option(
-                    self.__bok_field_retries,
-                )
-                .unwrap_or_else(|| 3_u8),
+                ),
+            ),
+            retries: match <__BokState::Retries as ::bok::state::FieldSlot>::into_option(
+                self.__bok_field_retries,
+            ) {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => 3_u8,
+            },
             tls: <__BokState::Tls as ::bok::state::AssignedSlot<
                 client_config_builder::members::Tls,
             >>::into_value(self.__bok_field_tls),
             headers: <__BokState::Headers as ::bok::state::AssignedSlot<
                 client_config_builder::members::Headers,
             >>::into_value(self.__bok_field_headers),
-            internal_id: <__BokState::InternalId as ::bok::state::FieldSlot>::into_option(
+            internal_id: ::core::option::Option::unwrap_or_default(
+                <__BokState::InternalId as ::bok::state::FieldSlot>::into_option(
                     self.__bok_field_internal_id,
-                )
-                .unwrap_or_default(),
+                ),
+            ),
         }
     }
 }

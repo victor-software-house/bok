@@ -71,6 +71,16 @@
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+/// Internal re-exports used by `bok` procedural macros for `#![no_std]`
+/// hygiene.
+#[doc(hidden)]
+pub mod __private {
+    #[cfg(feature = "alloc")]
+    pub extern crate alloc;
+    #[cfg(feature = "std")]
+    pub extern crate std;
+}
+
 #[cfg(feature = "enum-str")]
 mod enum_str;
 #[cfg(feature = "builder")]

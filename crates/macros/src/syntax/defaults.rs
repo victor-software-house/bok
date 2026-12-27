@@ -1,5 +1,6 @@
 //! Declarative defaults tables loaded from `src/assets/defaults.toml`.
 
+mod parser;
 #[cfg(test)]
 mod tests;
 
@@ -13,9 +14,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
-#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-use toml_edit::Value;
-use toml_edit::{Document, Item};
+use parser::{StaticToml, TomlAtom, parse_static_toml};
 
 use crate::assets::DEFAULTS_TOML;
 
@@ -112,7 +111,12 @@ pub(crate) struct OptionTables {
 ))]
 #[derive(Default)]
 pub(crate) struct NamingDefaults {
-    #[cfg(any(feature = "builder", feature = "enum-str"))]
+    #[cfg(any(
+        feature = "builder",
+        feature = "enum-str",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     pub(crate) crate_path: String,
     #[cfg(feature = "with")]
     pub(crate) with_prefix: String,
@@ -241,7 +245,7 @@ impl MacroDefaults {
     }
 
     fn load() -> Self {
-        let Ok(doc) = Document::parse(DEFAULTS_TOML) else {
+        let Some(doc) = parse_static_toml(DEFAULTS_TOML) else {
             return Self::default();
         };
 
@@ -274,9 +278,14 @@ impl MacroDefaults {
     }
 }
 
-fn load_naming(doc: &Document<&'static str>) -> NamingDefaults {
+fn load_naming(doc: &StaticToml) -> NamingDefaults {
     NamingDefaults {
-        #[cfg(any(feature = "builder", feature = "enum-str"))]
+        #[cfg(any(
+            feature = "builder",
+            feature = "enum-str",
+            feature = "defaults-toml",
+            feature = "defaults-yaml"
+        ))]
         crate_path: string_entry(doc, "naming", "crate_path"),
         #[cfg(feature = "with")]
         with_prefix: string_entry(doc, "naming", "with_prefix"),
@@ -315,7 +324,7 @@ fn load_naming(doc: &Document<&'static str>) -> NamingDefaults {
     }
 }
 
-fn load_options(doc: &Document<&'static str>) -> OptionTables {
+fn load_options(doc: &StaticToml) -> OptionTables {
     #[cfg(any(
         feature = "with",
         feature = "getters",
@@ -400,7 +409,7 @@ fn load_options(doc: &Document<&'static str>) -> OptionTables {
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-fn load_leaves(doc: &Document<&'static str>) -> BTreeMap<String, LeafClass> {
+fn load_leaves(doc: &StaticToml) -> BTreeMap<String, LeafClass> {
     [
         ("bool", LeafClass::Bool),
         ("copy", LeafClass::CopyPrim),
@@ -417,7 +426,7 @@ fn load_leaves(doc: &Document<&'static str>) -> BTreeMap<String, LeafClass> {
 }
 
 #[cfg(any(feature = "with", feature = "builder"))]
-fn load_containers(doc: &Document<&'static str>) -> BTreeMap<String, ContainerArity> {
+fn load_containers(doc: &StaticToml) -> BTreeMap<String, ContainerArity> {
     [
         ("sequence", ContainerArity::Sequence),
         ("map", ContainerArity::Map),
@@ -432,35 +441,33 @@ fn load_containers(doc: &Document<&'static str>) -> BTreeMap<String, ContainerAr
 }
 
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-fn load_format_aliases(doc: &Document<&'static str>) -> BTreeMap<String, String> {
+fn load_format_aliases(doc: &StaticToml) -> BTreeMap<String, String> {
     doc.get("formats")
-        .and_then(Item::as_table_like)
         .into_iter()
         .flat_map(|table| table.iter())
-        .flat_map(|(canonical, item)| {
-            item.as_array().into_iter().flat_map(move |array| {
-                array
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(move |alias| (alias.to_owned(), canonical.to_owned()))
-            })
+        .flat_map(|(canonical, value)| {
+            value
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(TomlAtom::as_str)
+                .map(move |alias| (alias.to_owned(), canonical.clone()))
         })
         .collect()
 }
 
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-fn load_duration_specs(doc: &Document<&'static str>) -> Vec<DurationSpec> {
+fn load_duration_specs(doc: &StaticToml) -> Vec<DurationSpec> {
     doc.get("durations")
-        .and_then(Item::as_table_like)
         .and_then(|table| table.get("specs"))
-        .and_then(Item::as_array)
+        .and_then(TomlAtom::as_array)
         .into_iter()
-        .flat_map(|rows| rows.iter())
+        .flatten()
         .filter_map(|row| {
             let tuple = row.as_array()?;
-            let suffix = tuple.get(0)?.as_str()?.to_owned();
+            let suffix = tuple.first()?.as_str()?.to_owned();
             let ctor = tuple.get(1)?.as_str()?.to_owned();
-            let scale = u64::try_from(tuple.get(2)?.as_integer()?).ok()?;
+            let scale = tuple.get(2)?.as_int()?;
             Some(DurationSpec {
                 suffix,
                 ctor,
@@ -470,21 +477,19 @@ fn load_duration_specs(doc: &Document<&'static str>) -> Vec<DurationSpec> {
         .collect()
 }
 
-fn string_entry(doc: &Document<&'static str>, section: &str, key: &str) -> String {
+fn string_entry(doc: &StaticToml, section: &str, key: &str) -> String {
     doc.get(section)
-        .and_then(Item::as_table_like)
         .and_then(|table| table.get(key))
-        .and_then(Item::as_str)
+        .and_then(TomlAtom::as_str)
         .map_or_default(str::to_owned)
 }
 
-fn string_list(doc: &Document<&'static str>, section: &str, key: &str) -> Vec<String> {
+fn string_list(doc: &StaticToml, section: &str, key: &str) -> Vec<String> {
     doc.get(section)
-        .and_then(Item::as_table_like)
         .and_then(|table| table.get(key))
-        .and_then(Item::as_array)
+        .and_then(TomlAtom::as_array)
         .into_iter()
-        .flat_map(|array| array.iter())
+        .flatten()
         .filter_map(|entry| entry.as_str().map(str::to_owned))
         .collect()
 }

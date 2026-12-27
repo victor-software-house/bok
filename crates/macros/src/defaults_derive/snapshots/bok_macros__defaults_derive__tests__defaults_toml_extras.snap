@@ -18,15 +18,15 @@ impl AllExtras {
             d_ms: ::core::time::Duration::from_millis(30u64),
             d_m: ::core::time::Duration::from_secs(120u64),
             d_h: ::core::time::Duration::from_secs(3600u64),
-            label: ::std::borrow::Cow::Borrowed("demo"),
-            path: ::std::path::PathBuf::from("/tmp/demo"),
-            set: ::std::collections::BTreeSet::from([
-                ::std::string::String::from("a"),
-                ::std::string::String::from("b"),
+            label: ::bok::__private::alloc::borrow::Cow::Borrowed("demo"),
+            path: ::bok::__private::std::path::PathBuf::from("/tmp/demo"),
+            set: ::bok::__private::alloc::collections::BTreeSet::from([
+                ::bok::__private::alloc::string::String::from("a"),
+                ::bok::__private::alloc::string::String::from("b"),
             ]),
             opt_some: ::core::option::Option::Some(7u8),
-            when: ::std::string::String::from("2026-12-26T00:00:00Z"),
-            r#type: ::std::string::String::from("kind"),
+            when: ::bok::__private::alloc::string::String::from("2026-12-26T00:00:00Z"),
+            r#type: ::bok::__private::alloc::string::String::from("kind"),
             omitted_default: ::core::default::Default::default(),
         }
     }

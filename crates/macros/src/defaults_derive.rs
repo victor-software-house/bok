@@ -4,69 +4,88 @@
 //! struct. Emits pure Rust `Default` and `const` values.
 
 mod emit;
+mod emit_scalar;
 mod node;
+mod render;
+mod resolve;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::{env, fs};
 
-use emit::{ConstMode, emit_typed_expr};
-use node::{ConfigNode, SourceFormat, parse_source};
+use emit::ConstMode;
+use node::{SourceFormat, parse_source};
 use proc_macro2::{Span, TokenStream};
-use quote::quote;
+use render::emit_impls;
+use resolve::resolve_struct_fields;
 use syn::meta::ParseNestedMeta;
 use syn::spanned::Spanned;
 use syn::{
-    Attribute, DeriveInput, Error, Expr, ExprClosure, Field, Ident, LitStr, Pat, PatType, Result,
-    Token, Visibility, parse2,
+    Attribute, DeriveInput, Error, Expr, ExprClosure, Ident, LitStr, Path, Result, Token,
+    Visibility, parse_quote, parse_str, parse2,
 };
 
 use crate::attr::{
-    named_fields, parse_ident_lit, raw_stem, set_once, set_pair_once, skip_meta, unknown_option,
+    named_fields, parse_ident_lit, set_once, set_pair_once, skip_meta, unknown_option,
 };
-use crate::classify::option_inner;
 use crate::defaults::MacroDefaults;
-use crate::suggest;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum UnknownPolicy {
+pub(super) enum UnknownPolicy {
     #[default]
     Deny,
     Allow,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum DefaultImplPolicy {
+pub(super) enum DefaultImplPolicy {
     #[default]
     Emit,
     Skip,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AttrScope {
+    TopLevel,
+    Scoped,
+}
+
 #[derive(Default)]
-struct DefaultsStructOptions {
-    file: Option<(String, Span)>,
-    format: Option<(SourceFormat, Span)>,
-    section: Option<(String, Span)>,
-    const_mode: Option<Span>,
-    const_name: Option<(Ident, Span)>,
-    fn_name: Option<(Ident, Span)>,
-    default_impl: Option<(DefaultImplPolicy, Span)>,
-    unknown_policy: Option<(UnknownPolicy, Span)>,
-    vis: Option<(Visibility, Span)>,
+pub(super) struct DefaultsStructOptions {
+    pub(super) file: Option<(String, Span)>,
+    pub(super) format: Option<(SourceFormat, Span)>,
+    pub(super) section: Option<(String, Span)>,
+    pub(super) const_mode: Option<Span>,
+    pub(super) const_name: Option<(Ident, Span)>,
+    pub(super) fn_name: Option<(Ident, Span)>,
+    pub(super) default_impl: Option<(DefaultImplPolicy, Span)>,
+    pub(super) unknown_policy: Option<(UnknownPolicy, Span)>,
+    pub(super) vis: Option<(Visibility, Span)>,
+    pub(super) scoped_vis: bool,
+    pub(super) crate_path: Option<(Path, Span)>,
 }
 
 impl DefaultsStructOptions {
-    fn parse(attrs: &[Attribute]) -> Result<Self> {
+    pub(super) fn parse(attrs: &[Attribute]) -> Result<Self> {
         let mut options = Self::default();
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| options.apply_meta(&meta))?;
+            attr.parse_nested_meta(|meta| options.apply_meta(&meta, AttrScope::TopLevel))?;
         }
         Ok(options)
     }
 
-    fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
+    pub(super) fn crate_path(&self) -> Path {
+        self.crate_path.as_ref().map_or_else(
+            || {
+                parse_str(&MacroDefaults::get().naming.crate_path)
+                    .unwrap_or_else(|_| parse_quote!(::bok))
+            },
+            |(path, _)| path.clone(),
+        )
+    }
+
+    fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>, scope: AttrScope) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
             return Err(unknown_option(
@@ -75,10 +94,27 @@ impl DefaultsStructOptions {
                 &MacroDefaults::get().options.struct_opts,
             ));
         };
-        match ident.to_string().as_str() {
-            "defaults" => meta.parse_nested_meta(|nested| self.apply_meta(&nested))?,
+        let key = ident.to_string();
+        match key.as_str() {
+            "defaults" => {
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        "nested `#[bok(defaults(...))]` scope is not allowed inside another derive scope",
+                    ));
+                }
+                meta.parse_nested_meta(|nested| self.apply_meta(&nested, AttrScope::Scoped))?;
+            }
             "with" | "getters" | "builder" => {
-                meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        format!(
+                            "nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"
+                        ),
+                    ));
+                }
+                meta.parse_nested_meta(|nested| validate_inactive_struct(&nested))?;
             }
             "file" => {
                 let lit: LitStr = meta.value()?.parse()?;
@@ -123,8 +159,15 @@ impl DefaultsStructOptions {
             "vis" => {
                 let vis: Visibility = meta.value()?.parse()?;
                 set_pair_once(&mut self.vis, (vis, span), "vis")?;
+                if scope == AttrScope::Scoped {
+                    self.scoped_vis = true;
+                }
             }
-            key if MacroDefaults::get().is_known_struct_opt(key) => skip_meta(meta)?,
+            "crate" => {
+                let path: Path = meta.value()?.parse()?;
+                set_pair_once(&mut self.crate_path, (path, span), "crate")?;
+            }
+            _ if MacroDefaults::get().is_known_struct_opt(&key) => skip_meta(meta)?,
             _ => {
                 return Err(unknown_option(
                     meta,
@@ -137,30 +180,30 @@ impl DefaultsStructOptions {
     }
 }
 
-enum FallbackDefault {
+pub(super) enum FallbackDefault {
     TraitDefault,
     Expr(Box<Expr>),
 }
 
 #[derive(Default)]
-struct DefaultsFieldOptions {
-    key: Option<(String, Span)>,
-    nested: Option<Span>,
-    fallback: Option<(FallbackDefault, Span)>,
-    skip: Option<Span>,
-    custom_with: Option<(ExprClosure, Span)>,
+pub(super) struct DefaultsFieldOptions {
+    pub(super) key: Option<(String, Span)>,
+    pub(super) nested: Option<Span>,
+    pub(super) fallback: Option<(FallbackDefault, Span)>,
+    pub(super) skip: Option<Span>,
+    pub(super) custom_with: Option<(ExprClosure, Span)>,
 }
 
 impl DefaultsFieldOptions {
-    fn parse(attrs: &[Attribute]) -> Result<Self> {
+    pub(super) fn parse(attrs: &[Attribute]) -> Result<Self> {
         let mut options = Self::default();
         for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| options.apply_meta(&meta))?;
+            attr.parse_nested_meta(|meta| options.apply_meta(&meta, AttrScope::TopLevel))?;
         }
         Ok(options)
     }
 
-    fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>) -> Result<()> {
+    fn apply_meta(&mut self, meta: &ParseNestedMeta<'_>, scope: AttrScope) -> Result<()> {
         let span = meta.path.span();
         let Some(ident) = meta.path.get_ident() else {
             return Err(unknown_option(
@@ -169,15 +212,40 @@ impl DefaultsFieldOptions {
                 &MacroDefaults::get().options.field_opts,
             ));
         };
-        match ident.to_string().as_str() {
-            "defaults" => meta.parse_nested_meta(|nested| self.apply_meta(&nested))?,
-            "getters" | "builder" => meta.parse_nested_meta(|nested| skip_meta(&nested))?,
+        let key = ident.to_string();
+        match key.as_str() {
+            "defaults" => {
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        "nested `#[bok(defaults(...))]` scope is not allowed inside another derive scope",
+                    ));
+                }
+                meta.parse_nested_meta(|nested| self.apply_meta(&nested, AttrScope::Scoped))?;
+            }
+            "getters" | "builder" => {
+                if scope == AttrScope::Scoped {
+                    return Err(Error::new(
+                        span,
+                        format!(
+                            "nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"
+                        ),
+                    ));
+                }
+                meta.parse_nested_meta(|nested| validate_inactive_field(&nested))?;
+            }
             "with" => {
                 if meta.input.peek(Token![=]) {
                     let closure: ExprClosure = meta.value()?.parse()?;
                     set_pair_once(&mut self.custom_with, (closure, span), "with")?;
                 } else {
-                    meta.parse_nested_meta(|nested| skip_meta(&nested))?;
+                    if scope == AttrScope::Scoped {
+                        return Err(Error::new(
+                            span,
+                            "nested `#[bok(with(...))]` scope is not allowed inside another derive scope",
+                        ));
+                    }
+                    meta.parse_nested_meta(|nested| validate_inactive_field(&nested))?;
                 }
             }
             "key" => {
@@ -198,7 +266,7 @@ impl DefaultsFieldOptions {
                 };
                 set_pair_once(&mut self.fallback, (fallback, span), "default")?;
             }
-            key if MacroDefaults::get().is_known_field_opt(key) => skip_meta(meta)?,
+            _ if MacroDefaults::get().is_known_field_opt(&key) => skip_meta(meta)?,
             _ => {
                 return Err(unknown_option(
                     meta,
@@ -209,6 +277,58 @@ impl DefaultsFieldOptions {
         }
         Ok(())
     }
+}
+
+fn validate_inactive_struct(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    let Some(ident) = meta.path.get_ident() else {
+        return Err(unknown_option(
+            meta,
+            "struct",
+            &MacroDefaults::get().options.struct_opts,
+        ));
+    };
+    let key = ident.to_string();
+    if matches!(key.as_str(), "with" | "getters" | "builder" | "defaults") {
+        return Err(Error::new(
+            meta.path.span(),
+            format!("nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"),
+        ));
+    }
+    if !MacroDefaults::get().is_known_struct_opt(&key) {
+        return Err(unknown_option(
+            meta,
+            "struct",
+            &MacroDefaults::get().options.struct_opts,
+        ));
+    }
+    skip_meta(meta)
+}
+
+fn validate_inactive_field(meta: &ParseNestedMeta<'_>) -> Result<()> {
+    let Some(ident) = meta.path.get_ident() else {
+        return Err(unknown_option(
+            meta,
+            "field",
+            &MacroDefaults::get().options.field_opts,
+        ));
+    };
+    let key = ident.to_string();
+    if matches!(key.as_str(), "getters" | "builder" | "defaults")
+        || (key == "with" && !meta.input.peek(Token![=]))
+    {
+        return Err(Error::new(
+            meta.path.span(),
+            format!("nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"),
+        ));
+    }
+    if !MacroDefaults::get().is_known_field_opt(&key) {
+        return Err(unknown_option(
+            meta,
+            "field",
+            &MacroDefaults::get().options.field_opts,
+        ));
+    }
+    skip_meta(meta)
 }
 
 /// Expands `#[derive(Defaults)]` by reading the configured file relative to
@@ -243,7 +363,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     expand_from_source(&parsed, &struct_opts, file_rel, *file_span, &raw, format)
 }
 
-fn expand_from_source(
+pub(super) fn expand_from_source(
     parsed: &DeriveInput,
     struct_opts: &DefaultsStructOptions,
     file_rel: &str,
@@ -271,55 +391,17 @@ fn expand_from_source(
     } else {
         ConstMode::Runtime
     };
-
-    let mut consumed_top_keys = BTreeSet::new();
-    let mut expected_top_keys = Vec::with_capacity(fields.len());
-    let mut field_inits = Vec::with_capacity(fields.len());
-
-    for field in fields {
-        let Some(ident) = field.ident.as_ref() else {
-            return Err(Error::new(field.span(), "expected a named struct field"));
-        };
-        let field_opts = DefaultsFieldOptions::parse(&field.attrs)?;
-        let field_stem = raw_stem(ident);
-        let key_path = field_opts
-            .key
-            .as_ref()
-            .map_or(field_stem.as_str(), |(key, _)| key.as_str());
-        let top_segment = key_path.split('.').next().unwrap_or(key_path);
-        expected_top_keys.push(top_segment.to_owned());
-
-        let init = resolve_field_init(
-            field,
-            ident,
-            key_path,
-            &field_opts,
-            section,
-            mode,
-            &mut consumed_top_keys,
-        )?;
-        field_inits.push(quote! { #ident: #init });
-    }
-
-    let unknown_policy = struct_opts
-        .unknown_policy
-        .map_or(UnknownPolicy::Deny, |(policy, _)| policy);
-    if unknown_policy == UnknownPolicy::Deny {
-        let allowed_refs: Vec<&str> = expected_top_keys.iter().map(String::as_str).collect();
-        for key in section_map.keys() {
-            if !consumed_top_keys.contains(key) {
-                let hint = suggest::suffix(key, &allowed_refs);
-                let section_desc = struct_opts.section.as_ref().map_or_else(
-                    || format!("`{file_rel}`"),
-                    |(s, _)| format!("section `{s}` in `{file_rel}`"),
-                );
-                return Err(Error::new(
-                    file_span,
-                    format!("unknown key `{key}` in {section_desc}{hint}"),
-                ));
-            }
-        }
-    }
+    let crate_path = struct_opts.crate_path();
+    let field_inits = resolve_struct_fields(
+        &fields,
+        struct_opts,
+        section,
+        section_map,
+        file_rel,
+        file_span,
+        mode,
+        &crate_path,
+    )?;
 
     Ok(emit_impls(
         parsed,
@@ -328,209 +410,4 @@ fn expand_from_source(
         mode,
         &field_inits,
     ))
-}
-
-fn resolve_field_init(
-    field: &Field,
-    ident: &Ident,
-    key_path: &str,
-    field_opts: &DefaultsFieldOptions,
-    section: &ConfigNode,
-    mode: ConstMode,
-    consumed_top_keys: &mut BTreeSet<String>,
-) -> Result<TokenStream> {
-    let top_segment = key_path.split('.').next().unwrap_or(key_path);
-    if field_opts.skip.is_some() {
-        return emit_fallback(field_opts, mode, field.span());
-    }
-    if field_opts.nested.is_some() {
-        consumed_top_keys.insert(top_segment.to_owned());
-        let ty = &field.ty;
-        return Ok(match mode {
-            ConstMode::Const => quote! { <#ty>::DEFAULTS },
-            ConstMode::Runtime => quote! { <#ty as ::core::default::Default>::default() },
-        });
-    }
-
-    let Some(node) = section.lookup_dot_path(key_path) else {
-        if field_opts.fallback.is_some() {
-            return emit_fallback(field_opts, mode, field.span());
-        }
-        if option_inner(&field.ty).is_some() {
-            return Ok(quote! { ::core::option::Option::None });
-        }
-        return Err(Error::new(
-            ident.span(),
-            format!("missing required defaults key `{key_path}` for field `{ident}`"),
-        ));
-    };
-
-    consumed_top_keys.insert(top_segment.to_owned());
-    if let Some((closure, closure_span)) = &field_opts.custom_with {
-        return emit_custom_with_default(node, closure, key_path, mode, *closure_span);
-    }
-    emit_typed_expr(node, &field.ty, key_path, mode, ident.span())
-}
-
-fn emit_fallback(
-    field_opts: &DefaultsFieldOptions,
-    mode: ConstMode,
-    span: Span,
-) -> Result<TokenStream> {
-    match &field_opts.fallback {
-        Some((FallbackDefault::Expr(expr), _)) => Ok(quote! { #expr }),
-        Some((FallbackDefault::TraitDefault, _)) | None => {
-            if mode == ConstMode::Const {
-                return Err(Error::new(
-                    span,
-                    "`#[bok(const_defaults)]` requires an explicit `#[bok(default = <const expr>)]` on skipped or omitted fields",
-                ));
-            }
-            Ok(quote! { ::core::default::Default::default() })
-        }
-    }
-}
-
-fn emit_custom_with_default(
-    node: &ConfigNode,
-    closure: &ExprClosure,
-    key_path: &str,
-    mode: ConstMode,
-    span: Span,
-) -> Result<TokenStream> {
-    if mode == ConstMode::Const {
-        return Err(Error::new(
-            span,
-            "`#[bok(with = |...| ...)]` cannot be used with `#[bok(const_defaults)]`",
-        ));
-    }
-    if closure.inputs.len() != 1 {
-        return Err(Error::new(
-            span,
-            "`#[bok(with = |raw: Type| ...)]` on `#[derive(Defaults)]` expects exactly one typed parameter",
-        ));
-    }
-    let Some(Pat::Type(PatType {
-        ty,
-        pat: _,
-        attrs: _,
-        colon_token: _,
-    })) = closure.inputs.first()
-    else {
-        return Err(Error::new(
-            span,
-            "`#[bok(with = |raw: Type| ...)]` requires an explicit parameter type",
-        ));
-    };
-    let raw_expr = emit_typed_expr(node, ty, key_path, mode, span)?;
-    Ok(quote! { ::core::convert::identity(#closure)(#raw_expr) })
-}
-
-fn emit_impls(
-    parsed: &DeriveInput,
-    struct_opts: &DefaultsStructOptions,
-    file_rel: &str,
-    mode: ConstMode,
-    field_inits: &[TokenStream],
-) -> TokenStream {
-    let name = &parsed.ident;
-    let vis = struct_opts.vis.as_ref().map_or(&parsed.vis, |(vis, _)| vis);
-    let (impl_generics, ty_generics, where_clause) = parsed.generics.split_for_impl();
-
-    let include_bytes_ident = Ident::new("include_bytes", Span::call_site());
-    let concat_ident = Ident::new("concat", Span::call_site());
-    let env_ident = Ident::new("env", Span::call_site());
-    let dep_track = quote! {
-        const _: &[u8] = ::core::#include_bytes_ident!(
-            ::core::#concat_ident!(::core::#env_ident!("CARGO_MANIFEST_DIR"), "/", #file_rel)
-        );
-    };
-
-    let naming = &MacroDefaults::get().naming;
-    let const_name = struct_opts.const_name.as_ref().map_or_else(
-        || Ident::new(&naming.defaults_const, Span::call_site()),
-        |(id, _)| id.clone(),
-    );
-    let fn_name = struct_opts.fn_name.as_ref().map_or_else(
-        || Ident::new(&naming.defaults_fn, Span::call_site()),
-        |(id, _)| id.clone(),
-    );
-    let default_impl_policy = struct_opts
-        .default_impl
-        .map_or(DefaultImplPolicy::Emit, |(policy, _)| policy);
-
-    let emit_runtime_fn = default_impl_policy == DefaultImplPolicy::Skip
-        || struct_opts.fn_name.is_some()
-        || struct_opts.vis.is_some();
-
-    let ctor_block = match (mode, emit_runtime_fn) {
-        (ConstMode::Const, _) => {
-            let const_doc = format!(" Compile-time defaults loaded from `{file_rel}`.");
-            let fn_doc = format!(" Returns compile-time defaults loaded from `{file_rel}`.");
-            quote! {
-                impl #impl_generics #name #ty_generics #where_clause {
-                    #[doc = #const_doc]
-                    #vis const #const_name: Self = Self {
-                        #(#field_inits,)*
-                    };
-
-                    #[doc = #fn_doc]
-                    #[must_use]
-                    #vis const fn #fn_name() -> Self {
-                        Self::#const_name
-                    }
-                }
-            }
-        }
-        (ConstMode::Runtime, true) => {
-            let fn_doc = format!(" Returns defaults loaded from `{file_rel}`.");
-            quote! {
-                impl #impl_generics #name #ty_generics #where_clause {
-                    #[doc = #fn_doc]
-                    #[must_use]
-                    #vis fn #fn_name() -> Self {
-                        Self {
-                            #(#field_inits,)*
-                        }
-                    }
-                }
-            }
-        }
-        (ConstMode::Runtime, false) => TokenStream::new(),
-    };
-
-    let default_impl = match (default_impl_policy, mode) {
-        (DefaultImplPolicy::Emit, ConstMode::Const) => quote! {
-            impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
-                fn default() -> Self {
-                    Self::#const_name
-                }
-            }
-        },
-        (DefaultImplPolicy::Emit, ConstMode::Runtime) if emit_runtime_fn => quote! {
-            impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
-                fn default() -> Self {
-                    Self::#fn_name()
-                }
-            }
-        },
-        (DefaultImplPolicy::Emit, ConstMode::Runtime) => quote! {
-            impl #impl_generics ::core::default::Default for #name #ty_generics #where_clause {
-                fn default() -> Self {
-                    Self {
-                        #(#field_inits,)*
-                    }
-                }
-            }
-        },
-        (DefaultImplPolicy::Skip, _) => TokenStream::new(),
-    };
-
-    quote! {
-        const _: () = {
-            #dep_track
-        };
-        #ctor_block
-        #default_impl
-    }
 }

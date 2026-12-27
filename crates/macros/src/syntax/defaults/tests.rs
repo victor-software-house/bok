@@ -1,4 +1,5 @@
 use rstest::rstest;
+#[cfg(feature = "defaults-toml")]
 use toml_edit::Document;
 
 #[cfg(any(feature = "with", feature = "builder"))]
@@ -12,6 +13,7 @@ use super::ContainerArity;
 ))]
 use super::LeafClass;
 use super::MacroDefaults;
+use super::parser::parse_static_toml;
 use crate::assets::DEFAULTS_TOML;
 
 #[cfg(any(
@@ -69,8 +71,13 @@ fn resolves_declarative_format_aliases(#[case] ext: &str, #[case] expected: Opti
 #[test]
 fn loads_naming_options_and_duration_tables() {
     assert!(
+        parse_static_toml(DEFAULTS_TOML).is_some(),
+        "embedded defaults.toml must parse cleanly without external deps"
+    );
+    #[cfg(feature = "defaults-toml")]
+    assert!(
         Document::parse(DEFAULTS_TOML).is_ok(),
-        "embedded defaults.toml must parse cleanly"
+        "embedded defaults.toml must also remain valid TOML"
     );
     let table = MacroDefaults::get();
     #[cfg(feature = "builder")]

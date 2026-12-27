@@ -14,26 +14,8 @@
     feature = "defaults-yaml"
 ))]
 mod assets;
-#[cfg(any(
-    feature = "with",
-    feature = "getters",
-    feature = "builder",
-    feature = "enum-str",
-    feature = "defaults-toml",
-    feature = "defaults-yaml"
-))]
-mod attr;
 #[cfg(feature = "builder")]
 mod builder;
-#[cfg(any(
-    feature = "with",
-    feature = "getters",
-    feature = "builder",
-    feature = "enum-str",
-    feature = "defaults-toml",
-    feature = "defaults-yaml"
-))]
-mod defaults;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 mod defaults_derive;
 #[cfg(feature = "enum-str")]
@@ -62,6 +44,15 @@ mod with;
 ))]
 use syn::Error;
 
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) use self::syntax::attr;
 #[cfg(any(feature = "enum-str", feature = "builder"))]
 pub(crate) use self::syntax::case;
 #[cfg(any(
@@ -72,6 +63,15 @@ pub(crate) use self::syntax::case;
     feature = "defaults-yaml"
 ))]
 pub(crate) use self::syntax::classify;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) use self::syntax::defaults;
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::syntax::setter;
 #[cfg(any(

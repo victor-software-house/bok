@@ -6,6 +6,7 @@
 //! generated `build()` methods require no `Option::unwrap` or `unsafe`.
 
 use core::fmt;
+use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
 
 /// Marker type for a builder field that has not been assigned yet.
@@ -19,10 +20,35 @@ impl fmt::Debug for Unset {
 }
 
 /// Marker type for a builder field that has been assigned.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct Set<T>(PhantomData<fn() -> T>);
+pub struct Set<T: ?Sized>(PhantomData<fn() -> T>);
 
-impl<T> fmt::Debug for Set<T> {
+impl<T: ?Sized> Clone for Set<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: ?Sized> Copy for Set<T> {}
+
+impl<T: ?Sized> Default for Set<T> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<T: ?Sized> PartialEq for Set<T> {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl<T: ?Sized> Eq for Set<T> {}
+
+impl<T: ?Sized> Hash for Set<T> {
+    fn hash<H: Hasher>(&self, _state: &mut H) {}
+}
+
+impl<T: ?Sized> fmt::Debug for Set<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Set")
     }
@@ -33,10 +59,35 @@ impl<T> fmt::Debug for Set<T> {
 /// Implements both [`AssignedSlot`] (so `build()` works immediately) and
 /// [`CanAssign`] (so callers may override the field once before transitioning
 /// to [`Set`]).
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct PreSet<T>(PhantomData<fn() -> T>);
+pub struct PreSet<T: ?Sized>(PhantomData<fn() -> T>);
 
-impl<T> fmt::Debug for PreSet<T> {
+impl<T: ?Sized> Clone for PreSet<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: ?Sized> Copy for PreSet<T> {}
+
+impl<T: ?Sized> Default for PreSet<T> {
+    fn default() -> Self {
+        Self(PhantomData)
+    }
+}
+
+impl<T: ?Sized> PartialEq for PreSet<T> {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl<T: ?Sized> Eq for PreSet<T> {}
+
+impl<T: ?Sized> Hash for PreSet<T> {
+    fn hash<H: Hasher>(&self, _state: &mut H) {}
+}
+
+impl<T: ?Sized> fmt::Debug for PreSet<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("PreSet")
     }
@@ -49,6 +100,7 @@ impl<T> fmt::Debug for PreSet<T> {
 )]
 pub trait IsUnset: private::Sealed {}
 
+#[diagnostic::do_not_recommend]
 impl IsUnset for Unset {}
 
 /// Sealed marker trait implemented by [`Set`] and [`PreSet`] for set slots.
@@ -58,15 +110,17 @@ impl IsUnset for Unset {}
 )]
 pub trait IsSet: private::Sealed {}
 
-impl<T> IsSet for Set<T> {}
-impl<T> IsSet for PreSet<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: ?Sized> IsSet for Set<T> {}
+#[diagnostic::do_not_recommend]
+impl<T: ?Sized> IsSet for PreSet<T> {}
 
 /// Sealed marker trait implemented by [`Unset`], [`PreSet`], and [`Set`].
 pub trait IsSlot: private::Sealed {}
 
 impl IsSlot for Unset {}
-impl<T> IsSlot for Set<T> {}
-impl<T> IsSlot for PreSet<T> {}
+impl<T: ?Sized> IsSlot for Set<T> {}
+impl<T: ?Sized> IsSlot for PreSet<T> {}
 
 /// Sealed trait implemented by [`Unset`] and [`PreSet`] for assignable slots.
 ///
@@ -86,10 +140,12 @@ impl<T> IsSlot for PreSet<T> {}
     message = "builder field `{Field}` was already set",
     label = "cannot set `{Field}` twice unless marked `#[bok(overwritable)]`"
 )]
-pub trait CanAssign<Field = ()>: FieldSlot {}
+pub trait CanAssign<Field: ?Sized = ()>: FieldSlot {}
 
-impl<Field> CanAssign<Field> for Unset {}
-impl<T, Field> CanAssign<Field> for PreSet<T> {}
+#[diagnostic::do_not_recommend]
+impl<Field: ?Sized> CanAssign<Field> for Unset {}
+#[diagnostic::do_not_recommend]
+impl<T: ?Sized, Field: ?Sized> CanAssign<Field> for PreSet<T> {}
 
 /// Sealed storage trait implemented by [`Unset`], [`PreSet`], and [`Set`].
 pub trait FieldSlot: IsSlot {
@@ -120,7 +176,7 @@ impl FieldSlot for Unset {
     }
 }
 
-impl<M> FieldSlot for Set<M> {
+impl<M: ?Sized> FieldSlot for Set<M> {
     type Storage<T> = T;
 
     #[inline]
@@ -133,7 +189,7 @@ impl<M> FieldSlot for Set<M> {
     }
 }
 
-impl<M> FieldSlot for PreSet<M> {
+impl<M: ?Sized> FieldSlot for PreSet<M> {
     type Storage<T> = T;
 
     #[inline]
@@ -165,19 +221,21 @@ impl<M> FieldSlot for PreSet<M> {
     message = "required builder field `{Field}` was not set",
     label = "set `{Field}` before finishing this builder"
 )]
-pub trait AssignedSlot<Field = ()>: FieldSlot + IsSet {
+pub trait AssignedSlot<Field: ?Sized = ()>: FieldSlot + IsSet {
     /// Extracts the stored field value without runtime branching.
     fn into_value<T>(storage: Self::Storage<T>) -> T;
 }
 
-impl<M, Field> AssignedSlot<Field> for Set<M> {
+#[diagnostic::do_not_recommend]
+impl<M: ?Sized, Field: ?Sized> AssignedSlot<Field> for Set<M> {
     #[inline]
     fn into_value<T>(storage: T) -> T {
         storage
     }
 }
 
-impl<M, Field> AssignedSlot<Field> for PreSet<M> {
+#[diagnostic::do_not_recommend]
+impl<M: ?Sized, Field: ?Sized> AssignedSlot<Field> for PreSet<M> {
     #[inline]
     fn into_value<T>(storage: T) -> T {
         storage
@@ -188,8 +246,8 @@ mod private {
     pub trait Sealed {}
 
     impl Sealed for super::Unset {}
-    impl<T> Sealed for super::Set<T> {}
-    impl<T> Sealed for super::PreSet<T> {}
+    impl<T: ?Sized> Sealed for super::Set<T> {}
+    impl<T: ?Sized> Sealed for super::PreSet<T> {}
 }
 
 #[cfg(test)]

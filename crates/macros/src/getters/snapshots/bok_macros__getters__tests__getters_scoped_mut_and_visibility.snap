@@ -11,7 +11,7 @@ impl<T> Record<T> {
     /// Returns `tag`.
     #[must_use]
     pub(crate) fn tag(&self) -> &str {
-        self.r#type.as_str()
+        ::core::ops::Deref::deref(&self.r#type)
     }
     /// Returns a mutable reference to `tag`.
     #[must_use]

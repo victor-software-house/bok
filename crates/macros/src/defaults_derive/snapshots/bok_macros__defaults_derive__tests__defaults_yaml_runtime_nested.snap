@@ -10,16 +10,17 @@ const _: () = {
 impl ::core::default::Default for HttpDefaults {
     fn default() -> Self {
         Self {
-            host: ::std::string::String::from("api.example.com"),
+            host: ::bok::__private::alloc::string::String::from("api.example.com"),
             connect_timeout: ::core::time::Duration::from_millis(250u64),
             retries: ::core::convert::identity(|raw: u8| RetryCount(raw))(3u8),
-            tags: ::std::vec![
-                ::std::string::String::from("fast"), ::std::string::String::from("typed")
+            tags: ::bok::__private::alloc::vec![
+                ::bok::__private::alloc::string::String::from("fast"),
+                ::bok::__private::alloc::string::String::from("typed")
             ],
-            headers: ::std::collections::BTreeMap::from([
+            headers: ::bok::__private::alloc::collections::BTreeMap::from([
                 (
-                    ::std::string::String::from("accept"),
-                    ::std::string::String::from("application/json"),
+                    ::bok::__private::alloc::string::String::from("accept"),
+                    ::bok::__private::alloc::string::String::from("application/json"),
                 ),
             ]),
             tls: <TlsDefaults as ::core::default::Default>::default(),

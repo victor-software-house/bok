@@ -12,25 +12,43 @@ pub(crate) mod f_builder {
         type B: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type A = ::bok::state::Unset;
         type B = ::bok::state::Unset;
     }
     /// Transition marking `a` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct SetA<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetA<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetA<S> {
         type A = ::bok::state::Set<members::A>;
         type B = S::B;
     }
     /// Transition marking `b` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub(crate) struct SetB<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetB<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetB<S> {
         type A = S::A;
         type B = ::bok::state::Set<members::B>;
@@ -40,6 +58,7 @@ pub(crate) mod f_builder {
             A: ::bok::state::AssignedSlot<members::A>,
             B: ::bok::state::AssignedSlot<members::B>,
         > {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -49,10 +68,10 @@ pub(crate) mod f_builder {
     /// Field marker types for readable compiler errors.
     pub(crate) mod members {
         /// Field marker for `a`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub(crate) struct A;
         /// Field marker for `b`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub(crate) struct B;
     }
     mod private {
@@ -104,8 +123,6 @@ impl<__BokState: f_builder::State> FBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: f_builder::State> FBuilder<__BokState> {
     /// Sets `b`.
     #[must_use]
     pub(crate) fn set_b(self, value: bool) -> FBuilder<f_builder::SetB<__BokState>>
@@ -118,8 +135,6 @@ impl<__BokState: f_builder::State> FBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<__BokState: f_builder::State> FBuilder<__BokState> {
     /// Calls `f` with the configured arguments.
     pub(crate) fn call(self) -> (u32, bool)
     where

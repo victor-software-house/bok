@@ -1,5 +1,14 @@
-//! Shared syntax, naming, and setter helpers for `bok` derives.
+//! Shared helpers for parsing, options, names, and setters.
 
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) mod attr;
 #[cfg(any(feature = "enum-str", feature = "builder"))]
 pub(crate) mod case;
 #[cfg(any(
@@ -10,6 +19,15 @@ pub(crate) mod case;
     feature = "defaults-yaml"
 ))]
 pub(crate) mod classify;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) mod defaults;
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) mod setter;
 #[cfg(any(

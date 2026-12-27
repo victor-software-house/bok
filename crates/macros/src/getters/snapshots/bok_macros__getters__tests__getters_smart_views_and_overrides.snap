@@ -13,17 +13,17 @@ impl<'a> Config<'a> {
     /// Returns `host`.
     #[must_use]
     pub fn host(&self) -> &str {
-        self.host.as_str()
+        ::core::ops::Deref::deref(&self.host)
     }
     /// Returns `ca_bundle`.
     #[must_use]
     pub fn ca_bundle(&self) -> &::std::path::Path {
-        self.ca_bundle.as_path()
+        ::core::ops::Deref::deref(&self.ca_bundle)
     }
     /// Returns `ports`.
     #[must_use]
     pub fn ports(&self) -> &[u16] {
-        self.ports.as_slice()
+        ::core::ops::Deref::deref(&self.ports)
     }
     /// Returns `user_agent`.
     #[must_use]

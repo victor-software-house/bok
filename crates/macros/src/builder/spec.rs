@@ -1,5 +1,7 @@
 //! Builder plan for structs and functions.
 
+mod validate;
+
 use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream};
@@ -7,13 +9,14 @@ use quote::{format_ident, quote};
 use syn::spanned::Spanned;
 use syn::token::Async;
 use syn::{
-    Attribute, DeriveInput, Error, Expr, Generics, Ident, Lifetime, Path, Result, ReturnType,
-    Safety, Stmt, Type, Visibility, parse_str,
+    Attribute, DeriveInput, Error, Expr, Field, Generics, Ident, Lifetime, Path, Result,
+    ReturnType, Safety, Stmt, Type, Visibility, parse_str,
 };
 
+use self::validate::validate_method_collisions;
 use crate::attr::{
-    DefaultFallback, DeriveTarget, FieldOptions, StructOptions, first_doc_line, named_fields,
-    raw_stem,
+    DefaultFallback, DeriveTarget, FieldOptions, StructOptions, combine_error, deprecated_attrs,
+    doc_paragraph, named_fields, raw_stem,
 };
 use crate::case::{to_pascal_case, to_snake_case};
 use crate::defaults::MacroDefaults;
@@ -78,6 +81,7 @@ pub(crate) struct FreeFnTarget {
     pub(crate) return_ty: ReturnType,
     pub(crate) must_use: Option<Attribute>,
     pub(crate) start_attrs: Vec<Attribute>,
+    pub(crate) call_attrs: Vec<Attribute>,
     pub(crate) body_attrs: Vec<Attribute>,
     pub(crate) body_stmts: Vec<Stmt>,
     pub(crate) param_muts: Vec<bool>,
@@ -96,6 +100,7 @@ pub(crate) struct ImplMethodTarget {
     pub(crate) return_ty: ReturnType,
     pub(crate) must_use: Option<Attribute>,
     pub(crate) start_attrs: Vec<Attribute>,
+    pub(crate) call_attrs: Vec<Attribute>,
     pub(crate) fn_docs: Vec<Attribute>,
 }
 
@@ -115,7 +120,8 @@ pub(crate) struct BuilderFieldSpec {
     pub(crate) setter_state_ident: Ident,
     pub(crate) ty: Type,
     pub(crate) vis: Visibility,
-    pub(crate) doc_hint: Option<String>,
+    pub(crate) doc_lines: Vec<String>,
+    pub(crate) deprecated_attrs: Vec<Attribute>,
     pub(crate) overwritable: bool,
     pub(crate) setter: SetterStrategy,
     pub(crate) requirement: FieldRequirement,
@@ -156,6 +162,7 @@ pub(crate) struct BuilderSpec {
     pub(crate) prefix: String,
     pub(crate) vis: Visibility,
     pub(crate) cfg_attrs: Vec<Attribute>,
+    pub(crate) deprecated_attrs: Vec<Attribute>,
     pub(crate) generics: Generics,
     pub(crate) crate_path: Path,
     pub(crate) direct_fields: Vec<DirectFieldSpec>,
@@ -199,53 +206,9 @@ impl BuilderSpec {
             .resolve(&naming.builder_prefix)
             .to_owned();
         let crate_path = resolve_crate_path(struct_opts.crate_path.clone(), span)?;
+        let (direct_fields, fields) = collect_struct_fields(&raw_fields, &struct_opts, &vis)?;
 
-        let mut names = BuilderNameTracker::default();
-        let mut parsed_fields = Vec::with_capacity(raw_fields.len());
-        let storage_prefix = &naming.field_storage_prefix;
-        for field in raw_fields {
-            let Some(ident) = field.ident.as_ref() else {
-                return Err(Error::new(field.span(), "expected a named struct field"));
-            };
-            let field_opts = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)?;
-            if field_opts.builder_field.is_some()
-                && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix)
-            {
-                names.storage.insert(stripped.to_owned());
-            }
-            parsed_fields.push((field, ident, field_opts));
-        }
-
-        let mut direct_fields = Vec::new();
-        let mut fields = Vec::new();
-        for (field, ident, field_opts) in parsed_fields {
-            if let Some((init, _)) = &field_opts.builder_field {
-                let raw_name = raw_stem(ident);
-                if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
-                    return Err(Error::new(
-                        ident.span(),
-                        format!("field name `{raw_name}` is reserved by `bok` builders"),
-                    ));
-                }
-                direct_fields.push(DirectFieldSpec {
-                    ident: ident.clone(),
-                    ty: field.ty.clone(),
-                    init: init.clone(),
-                });
-            } else {
-                fields.push(build_param_spec(
-                    ident.clone(),
-                    field.ty.clone(),
-                    &field.attrs,
-                    &struct_opts,
-                    &field_opts,
-                    &vis,
-                    &mut names,
-                )?);
-            }
-        }
-
-        Ok(Self {
+        let spec = Self {
             target: BuilderTarget::Struct(StructTarget {
                 target_name: parsed.ident.clone(),
                 to_builder_fn,
@@ -257,11 +220,18 @@ impl BuilderSpec {
             prefix,
             vis,
             cfg_attrs: Vec::new(),
+            deprecated_attrs: deprecated_attrs(&parsed.attrs),
             generics: parsed.generics.clone(),
             crate_path,
             direct_fields,
             fields,
-        })
+        };
+        spec.validate_method_collisions()?;
+        Ok(spec)
+    }
+
+    pub(crate) fn validate_method_collisions(&self) -> Result<()> {
+        validate_method_collisions(self)
     }
 
     pub(crate) fn emits_all_set(&self) -> bool {
@@ -288,6 +258,81 @@ impl BuilderSpec {
             BuilderTarget::ImplMethod(target) => format!("`{}`", target.method_name),
         }
     }
+}
+
+fn collect_struct_fields(
+    raw_fields: &[&Field],
+    struct_opts: &StructOptions,
+    vis: &Visibility,
+) -> Result<(Vec<DirectFieldSpec>, Vec<BuilderFieldSpec>)> {
+    let storage_prefix = &MacroDefaults::get().naming.field_storage_prefix;
+    let mut names = BuilderNameTracker::default();
+    let mut parsed_fields = Vec::with_capacity(raw_fields.len());
+    let mut errors: Option<Error> = None;
+
+    for &field in raw_fields {
+        let Some(ident) = field.ident.as_ref() else {
+            combine_error(
+                &mut errors,
+                Error::new(field.span(), "expected a named struct field"),
+            );
+            continue;
+        };
+        match FieldOptions::parse(&field.attrs, DeriveTarget::Builder) {
+            Ok(field_opts) => {
+                if field_opts.builder_field.is_some()
+                    && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix)
+                {
+                    names.storage.insert(stripped.to_owned());
+                }
+                parsed_fields.push((field, ident, field_opts));
+            }
+            Err(err) => combine_error(&mut errors, err),
+        }
+    }
+    if let Some(err) = errors {
+        return Err(err);
+    }
+
+    let mut direct_fields = Vec::new();
+    let mut fields = Vec::new();
+    for (field, ident, field_opts) in parsed_fields {
+        if let Some((init, _)) = &field_opts.builder_field {
+            let raw_name = raw_stem(ident);
+            if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
+                combine_error(
+                    &mut errors,
+                    Error::new(
+                        ident.span(),
+                        format!("field name `{raw_name}` is reserved by `bok` builders"),
+                    ),
+                );
+                continue;
+            }
+            direct_fields.push(DirectFieldSpec {
+                ident: ident.clone(),
+                ty: field.ty.clone(),
+                init: init.clone(),
+            });
+        } else {
+            match build_param_spec(
+                ident.clone(),
+                field.ty.clone(),
+                &field.attrs,
+                struct_opts,
+                &field_opts,
+                vis,
+                &mut names,
+            ) {
+                Ok(spec) => fields.push(spec),
+                Err(err) => combine_error(&mut errors, err),
+            }
+        }
+    }
+    if let Some(err) = errors {
+        return Err(err);
+    }
+    Ok((direct_fields, fields))
 }
 
 pub(crate) fn resolve_crate_path(override_path: Option<Path>, span: Span) -> Result<Path> {
@@ -350,7 +395,8 @@ pub(crate) fn build_param_spec(
         setter_state_ident,
         ty,
         vis,
-        doc_hint: first_doc_line(attrs),
+        doc_lines: doc_paragraph(attrs),
+        deprecated_attrs: deprecated_attrs(attrs),
         overwritable,
         setter,
         requirement,

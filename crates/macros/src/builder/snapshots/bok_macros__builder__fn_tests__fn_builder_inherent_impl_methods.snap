@@ -84,25 +84,43 @@ pub mod client_new_builder {
         type Item: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type BaseUrl = ::bok::state::Unset;
         type Item = ::bok::state::Unset;
     }
     /// Transition marking `base_url` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetBaseUrl<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetBaseUrl<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetBaseUrl<S> {
         type BaseUrl = ::bok::state::Set<members::BaseUrl>;
         type Item = S::Item;
     }
     /// Transition marking `item` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetItem<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetItem<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetItem<S> {
         type BaseUrl = S::BaseUrl;
         type Item = ::bok::state::Set<members::Item>;
@@ -112,6 +130,7 @@ pub mod client_new_builder {
             BaseUrl: ::bok::state::AssignedSlot<members::BaseUrl>,
             Item: ::bok::state::AssignedSlot<members::Item>,
         > {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -121,10 +140,10 @@ pub mod client_new_builder {
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `base_url`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct BaseUrl;
         /// Field marker for `item`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Item;
     }
     mod private {
@@ -193,11 +212,6 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
-where
-    T: Send,
-{
     /// Sets `item`.
     #[must_use]
     pub fn item(
@@ -213,11 +227,6 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<T: Clone, __BokState: client_new_builder::State> ClientNewBuilder<T, __BokState>
-where
-    T: Send,
-{
     /// Calls `new` with the configured arguments.
     pub fn connect(self) -> Client<T>
     where
@@ -248,31 +257,50 @@ pub mod client_request_builder {
         type Follow: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type Path = ::bok::state::Unset;
         type Follow = ::bok::state::Unset;
     }
     /// Transition marking `path` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetPath<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetPath<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetPath<S> {
         type Path = ::bok::state::Set<members::Path>;
         type Follow = S::Follow;
     }
     /// Transition marking `follow` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetFollow<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetFollow<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetFollow<S> {
         type Path = S::Path;
         type Follow = ::bok::state::Set<members::Follow>;
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<Path: ::bok::state::AssignedSlot<members::Path>> {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -281,10 +309,10 @@ pub mod client_request_builder {
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `path`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Path;
         /// Field marker for `follow`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Follow;
     }
     mod private {
@@ -367,16 +395,6 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<
-    '__bok_self,
-    'a,
-    T: Clone,
-    __BokState: client_request_builder::State,
-> ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
-where
-    T: Send,
-{
     /// Sets `follow` to `true`.
     #[must_use]
     pub fn follow(
@@ -411,18 +429,12 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<
-    '__bok_self,
-    'a,
-    T: Clone,
-    __BokState: client_request_builder::State,
-> ClientRequestBuilder<'__bok_self, 'a, T, __BokState>
-where
-    T: Send,
-{
     /// Calls `request` with the configured arguments.
-    pub fn call(self) -> impl ::core::future::Future<Output = &'__bok_self str>
+    pub fn call(
+        self,
+    ) -> impl ::core::future::Future<
+        Output = &'__bok_self str,
+    > + use<'__bok_self, 'a, T, __BokState>
     where
         __BokState::Path: ::bok::state::AssignedSlot<
             client_request_builder::members::Path,
@@ -436,10 +448,12 @@ where
                 <__BokState::Path as ::bok::state::AssignedSlot<
                     client_request_builder::members::Path,
                 >>::into_value(self.__bok_field_path),
-                <__BokState::Follow as ::bok::state::FieldSlot>::into_option(
+                ::core::option::Option::unwrap_or(
+                    <__BokState::Follow as ::bok::state::FieldSlot>::into_option(
                         self.__bok_field_follow,
-                    )
-                    .unwrap_or(false),
+                    ),
+                    false,
+                ),
             ),
         )
     }
@@ -452,21 +466,34 @@ pub mod client_set_label_builder {
         type Label: ::bok::state::FieldSlot;
     }
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {
         type Label = ::bok::state::Unset;
     }
     /// Transition marking `label` as set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
     impl<S: State> private::Sealed for SetLabel<S> {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> State for SetLabel<S> {
         type Label = ::bok::state::Set<members::Label>;
     }
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State<Label: ::bok::state::AssignedSlot<members::Label>> {}
+    #[diagnostic::do_not_recommend]
     impl<S> IsComplete for S
     where
         S: State,
@@ -475,7 +502,7 @@ pub mod client_set_label_builder {
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `label`.
-        #[derive(Clone, Copy, Debug)]
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
         pub struct Label;
     }
     mod private {
@@ -555,16 +582,6 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-}
-impl<
-    '__bok_self,
-    '__bok_0,
-    T: Clone,
-    __BokState: client_set_label_builder::State,
-> ClientSetLabelBuilder<'__bok_self, '__bok_0, T, __BokState>
-where
-    T: Send,
-{
     /// Calls `set_label` with the configured arguments.
     pub fn call(self)
     where
@@ -589,12 +606,19 @@ pub mod client_into_inner_builder {
     /// Sealed marker trait describing the assignment state of each field.
     pub trait State: private::Sealed {}
     /// Initial builder state with no fields set.
-    #[derive(Clone, Copy, Debug, Default)]
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
     pub struct Empty;
     impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
     impl State for Empty {}
     /// State bound satisfied once every required field is set.
     pub trait IsComplete: State {}
+    #[diagnostic::do_not_recommend]
     impl<S: State> IsComplete for S {}
     /// Field marker types for readable compiler errors.
     pub mod members {}

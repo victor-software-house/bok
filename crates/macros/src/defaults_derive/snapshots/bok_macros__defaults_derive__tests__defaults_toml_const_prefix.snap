@@ -15,11 +15,9 @@ impl ServiceDefaults {
         enabled: true,
         timeout: ::core::time::Duration::from_secs(15u64),
         max_conns: const {
-            match NonZeroU16::new(64u16) {
+            match <NonZeroU16>::new(64u16) {
                 ::core::option::Option::Some(value) => value,
-                ::core::option::Option::None => {
-                    ::core::panic!("non-zero constant validated at macro time")
-                }
+                ::core::option::Option::None => loop {}
             }
         },
         allowed_hosts: &["localhost", "127.0.0.1"],
