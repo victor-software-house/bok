@@ -1,5 +1,11 @@
 # Changelog
 
+## bok [0.0.3-rc.1](https://github.com/victor-software-house/bok/compare/v0.0.2...v0.0.3-rc.1) - 2026-12-27
+
+- Clean up `#[bok(...)]` flags across all derives with no old aliases.
+  Scope struct and field prefixes, split setter and getter prefixes on `Builder`, and add `try_into`, `from_str`, `clone`, `map`, `iter`, `each`, and `on(..., default)`.
+  Read crate defaults from `[package.metadata.bok]` or `bok.toml`, route macro errors through `MacroError`, and build macro tables from TOML with Askama ([`422071f`](https://github.com/victor-software-house/bok/commit/422071fee581dddf410d104df3c6d6745a06326e)).
+
 ## bok [0.0.2](https://github.com/victor-software-house/bok/compare/v0.0.1...v0.0.2) - 2026-12-27
 
 - Add full `bon` parity across `Builder`, `#[bok::builder]`, `With`, `Getters`, `EnumStr`, and `Defaults`.
