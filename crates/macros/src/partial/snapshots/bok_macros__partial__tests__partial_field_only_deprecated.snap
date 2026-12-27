@@ -1,0 +1,69 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`FieldDep`].
+pub struct PartialFieldDep {
+    #[deprecated = "use new_port"]
+    pub old_port: ::core::option::Option<u16>,
+    pub new_port: ::core::option::Option<u16>,
+}
+#[expect(deprecated, reason = "generated partial impl for deprecated field")]
+impl ::core::default::Default for PartialFieldDep {
+    fn default() -> Self {
+        Self {
+            old_port: ::core::option::Option::None,
+            new_port: ::core::option::Option::None,
+        }
+    }
+}
+#[expect(deprecated, reason = "generated partial impl for deprecated field")]
+impl PartialFieldDep {
+    /// Returns `true` when every field in this [`PartialFieldDep`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        if ::core::option::Option::is_some(&self.old_port) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.new_port) {
+            return false;
+        }
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, target: &mut FieldDep) {
+        if let ::core::option::Option::Some(__bok_val) = self.old_port {
+            target.old_port = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.new_port {
+            target.new_port = __bok_val;
+        }
+    }
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, other: Self) {
+        if let ::core::option::Option::Some(__bok_val) = other.old_port {
+            self.old_port = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.new_port {
+            self.new_port = ::core::option::Option::Some(__bok_val);
+        }
+    }
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+impl FieldDep {
+    /// Applies a [`PartialFieldDep`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: PartialFieldDep) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`PartialFieldDep`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: PartialFieldDep) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

@@ -115,6 +115,17 @@ pub(crate) struct StrictPartialRecord {
     pub(crate) tag: Option<u16>,
 }
 
+#[cfg(feature = "partial")]
+/// Strictly linted partial target where only a field is deprecated.
+#[derive(Clone, Debug, Default, PartialEq, Eq, bok::Partial)]
+pub(crate) struct StrictPartialFieldDeprecated {
+    /// Legacy port.
+    #[deprecated(since = "0.0.1", note = "use port")]
+    pub(crate) old_port: u16,
+    /// Active port.
+    pub(crate) port: u16,
+}
+
 #[test]
 fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
     let builder = StrictBuilderRecord::builder("api.example.com")
@@ -169,5 +180,13 @@ fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
         });
         assert_eq!(next.host, "edge.example.com");
         assert_eq!(next.tag, Some(9));
+
+        let migrated = StrictPartialFieldDeprecated::default().with_partial(
+            PartialStrictPartialFieldDeprecated {
+                port: Some(443),
+                ..PartialStrictPartialFieldDeprecated::default()
+            },
+        );
+        assert_eq!(migrated.port, 443);
     }
 }

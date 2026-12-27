@@ -28,10 +28,11 @@ pub(super) fn emit_partial(
     });
     let extra_attrs = &opts.extra_attrs;
     let struct_deprecated = &opts.deprecated_attrs;
+    let target_expect_dep = expect_deprecated_attr(struct_deprecated);
     let any_deprecated =
         !struct_deprecated.is_empty() || specs.iter().any(|spec| !spec.deprecated_attrs.is_empty());
     let expect_dep = any_deprecated.then(|| {
-        expect_deprecated_attr(struct_deprecated).unwrap_or_else(|| {
+        target_expect_dep.clone().unwrap_or_else(|| {
             quote! { #[expect(deprecated, reason = "generated partial impl for deprecated field")] }
         })
     });
@@ -111,7 +112,7 @@ pub(super) fn emit_partial(
             }
         }
 
-        #expect_dep
+        #target_expect_dep
         impl #impl_generics #target_name #ty_generics #where_clause {
             #[doc = #apply_partial_doc]
             pub fn apply_partial(&mut self, partial: #partial_name #ty_generics) {

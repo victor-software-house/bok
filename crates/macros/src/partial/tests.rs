@@ -114,6 +114,41 @@ fn expands_with_crate_config_prefix_suffix_and_derives() {
     assert_snapshot!("partial_crate_config_suffix_and_derives", output);
 }
 
+#[test]
+fn expands_field_only_deprecated_without_target_expect() {
+    let output = render_expansion(indoc! {r#"
+        #[derive(Partial)]
+        pub struct FieldDep {
+            #[deprecated = "use new_port"]
+            pub old_port: u16,
+            pub new_port: u16,
+        }
+    "#});
+    assert_snapshot!("partial_field_only_deprecated", output);
+}
+
+#[test]
+fn scoped_vis_and_default_override_top_level_in_either_order() {
+    let top_first = render_expansion(indoc! {"
+        #[derive(Partial)]
+        #[bok(vis = pub, no_default, partial(vis = pub(crate), default))]
+        pub struct OrderCheck {
+            #[bok(vis = pub, partial(vis = pub(crate)))]
+            pub host: String,
+        }
+    "});
+    let scoped_first = render_expansion(indoc! {"
+        #[derive(Partial)]
+        #[bok(partial(vis = pub(crate), default), vis = pub, no_default)]
+        pub struct OrderCheck {
+            #[bok(partial(vis = pub(crate)), vis = pub)]
+            pub host: String,
+        }
+    "});
+    assert_eq!(top_first, scoped_first);
+    assert_snapshot!("partial_scoped_overrides_top_level", top_first);
+}
+
 #[rstest]
 #[case::enum_rejected("pub enum Mode { A, B }")]
 #[case::tuple_struct_rejected("pub struct Pair(pub u8, pub u8);")]
@@ -146,6 +181,15 @@ fn expands_with_crate_config_prefix_suffix_and_derives() {
 )]
 #[case::unknown_partial_option_suggests(
     "#[bok(partial(wrap_optionx))] pub struct Bad { pub a: u8 }"
+)]
+#[case::unused_type_param_after_skip(
+    "pub struct Bad<T> { #[bok(skip)] pub skipped: T, pub a: u8 }"
+)]
+#[case::unused_lifetime_after_skip(
+    "pub struct Bad<'a> { #[bok(skip)] pub skipped: &'a str, pub a: u8 }"
+)]
+#[case::unused_type_param_after_custom_nested(
+    "pub struct Bad<T> { #[bok(partial(nested = ConcretePatch))] pub child: Child<T> }"
 )]
 fn rejects_invalid_partial_inputs(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);

@@ -4,6 +4,7 @@
 //! `.is_empty()`, `.apply_to()`, `.merge()`, `.merged()`, and target helpers.
 
 mod emit;
+mod generics;
 mod parse;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ use proc_macro2::TokenStream;
 use syn::{DeriveInput, Error, Result, parse2};
 
 use self::emit::emit_partial;
+use self::generics::check_used_generics;
 use self::parse::{parse_field_spec, parse_struct_options};
 use crate::attr::named_fields;
 use crate::config::CrateConfig;
@@ -44,6 +46,7 @@ pub(crate) fn expand_with_config(
     if let Some(err) = errors {
         return Err(err);
     }
+    check_used_generics(&parsed.generics, &specs)?;
 
     Ok(emit_partial(parsed, &opts, &specs, config))
 }

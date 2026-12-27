@@ -59,21 +59,16 @@ pub(super) struct PartialFieldSpec {
     pub(super) extra_attrs: Vec<TokenStream>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum VisOrigin {
-    TopLevel,
-    Scoped,
-}
-
 #[derive(Default)]
 struct StructSlots {
     name: AttrSlot<Ident>,
     prefix: AttrSlot<PrefixPolicy>,
     suffix: AttrSlot<PrefixPolicy>,
-    default_impl: AttrSlot<DefaultImplMode>,
+    top_default_impl: AttrSlot<DefaultImplMode>,
+    scoped_default_impl: AttrSlot<DefaultImplMode>,
     wrap_option: AttrSlot<WrapOptionMode>,
-    vis: AttrSlot<Visibility>,
-    vis_origin: Option<VisOrigin>,
+    top_vis: AttrSlot<Visibility>,
+    scoped_vis: AttrSlot<Visibility>,
     derives: Vec<RustPath>,
     derive_span: Option<Span>,
     no_derive: AttrSlot<()>,
@@ -85,14 +80,14 @@ impl StructSlots {
         for clause in clauses {
             match clause {
                 PartialStructAttr::Common(CommonAtom::Vis(val, span)) => {
-                    self.vis.set(val, span, "vis")?;
-                    self.vis_origin = Some(VisOrigin::Scoped);
+                    self.scoped_vis.set(val, span, "vis")?;
                 }
                 PartialStructAttr::Common(CommonAtom::Crate(path, span)) => {
                     let _ = (path, span);
                 }
                 PartialStructAttr::DefaultImpl(DefaultImplAtom(mode, span)) => {
-                    self.default_impl.set(mode, span, "default/no_default")?;
+                    self.scoped_default_impl
+                        .set(mode, span, "default/no_default")?;
                 }
                 PartialStructAttr::Affix(AffixAtom(policy, span)) => {
                     self.prefix.set(policy, span, "prefix/no_prefix")?;
@@ -119,19 +114,13 @@ impl StructSlots {
     fn apply_top_level(&mut self, clause: StructAttr) -> Result<()> {
         match clause {
             StructAttr::PartialScope(clauses) => self.apply_scoped(clauses),
-            StructAttr::Common(CommonAtom::Vis(val, span)) => {
-                if self.vis_origin != Some(VisOrigin::Scoped) {
-                    self.vis.set(val, span, "vis")?;
-                    self.vis_origin = Some(VisOrigin::TopLevel);
-                }
-                Ok(())
-            }
+            StructAttr::Common(CommonAtom::Vis(val, span)) => self.top_vis.set(val, span, "vis"),
             StructAttr::Common(CommonAtom::Crate(path, span)) => {
                 let _ = (path, span);
                 Ok(())
             }
             StructAttr::DefaultImpl(DefaultImplAtom(mode, span)) => {
-                self.default_impl.set(mode, span, "default/no_default")
+                self.top_default_impl.set(mode, span, "default/no_default")
             }
             #[cfg(any(feature = "with", feature = "builder"))]
             StructAttr::Input(_) | StructAttr::Bool(_) | StructAttr::On(_) => Ok(()),
@@ -245,15 +234,17 @@ pub(super) fn parse_struct_options(
     Ok(PartialStructOptions {
         struct_name,
         vis: slots
-            .vis
+            .scoped_vis
             .get()
+            .or_else(|| slots.top_vis.get())
             .cloned()
             .unwrap_or_else(|| parsed.vis.clone()),
         prefix,
         suffix,
         default_impl: slots
-            .default_impl
+            .scoped_default_impl
             .get()
+            .or_else(|| slots.top_default_impl.get())
             .copied()
             .or(config.partial.default_impl)
             .unwrap_or(DefaultImplMode::Emit),
@@ -272,8 +263,8 @@ pub(super) fn parse_struct_options(
 #[derive(Default)]
 struct FieldSlots {
     skip: AttrSlot<()>,
-    vis: AttrSlot<Visibility>,
-    vis_origin: Option<VisOrigin>,
+    top_vis: AttrSlot<Visibility>,
+    scoped_vis: AttrSlot<Visibility>,
     wrap_option: AttrSlot<WrapOptionMode>,
     nested: AttrSlot<PartialNestedMode>,
     extra_attrs: Vec<TokenStream>,
@@ -285,8 +276,7 @@ impl FieldSlots {
             match clause {
                 PartialFieldAttr::Skip(span) => self.skip.set_flag(span, "skip")?,
                 PartialFieldAttr::Vis(val, span) => {
-                    self.vis.set(val, span, "vis")?;
-                    self.vis_origin = Some(VisOrigin::Scoped);
+                    self.scoped_vis.set(val, span, "vis")?;
                 }
                 PartialFieldAttr::WrapOption(PartialWrapOptionAtom(mode, span)) => {
                     self.wrap_option
@@ -305,13 +295,7 @@ impl FieldSlots {
         match clause {
             FieldAttr::PartialScope(clauses) => self.apply_scoped(clauses),
             FieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
-            FieldAttr::Vis(val, span) => {
-                if self.vis_origin != Some(VisOrigin::Scoped) {
-                    self.vis.set(val, span, "vis")?;
-                    self.vis_origin = Some(VisOrigin::TopLevel);
-                }
-                Ok(())
-            }
+            FieldAttr::Vis(val, span) => self.top_vis.set(val, span, "vis"),
             #[cfg(any(feature = "with", feature = "builder"))]
             FieldAttr::Input(_)
             | FieldAttr::Bool(_)
@@ -436,8 +420,9 @@ pub(super) fn parse_field_spec(
     Ok(Some(PartialFieldSpec {
         ident,
         vis: slots
-            .vis
+            .scoped_vis
             .get()
+            .or_else(|| slots.top_vis.get())
             .cloned()
             .unwrap_or_else(|| field.vis.clone()),
         shape,
