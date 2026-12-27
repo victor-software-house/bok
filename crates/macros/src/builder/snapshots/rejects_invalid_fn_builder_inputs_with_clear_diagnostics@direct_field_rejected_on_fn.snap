@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+`#[bok(field)]` is only supported on `#[derive(Builder)]` structs

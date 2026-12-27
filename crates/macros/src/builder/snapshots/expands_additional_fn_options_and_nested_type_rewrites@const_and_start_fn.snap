@@ -81,7 +81,6 @@ impl<__BokState: sum_builder::State> SumBuilder<__BokState> {
     where
         __BokState::Delta: ::bok::state::CanAssign<sum_builder::members::Delta>,
     {
-        ::bok::state::const_forget_unset(self.__bok_field_delta);
         SumBuilder {
             __bok_field_base: self.__bok_field_base,
             __bok_field_delta: ::core::option::Option::Some(value),

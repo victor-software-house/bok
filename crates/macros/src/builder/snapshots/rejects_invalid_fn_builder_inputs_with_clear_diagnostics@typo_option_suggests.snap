@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+unknown `#[bok(overwritabel)]` option on builder; did you mean `overwritable`?

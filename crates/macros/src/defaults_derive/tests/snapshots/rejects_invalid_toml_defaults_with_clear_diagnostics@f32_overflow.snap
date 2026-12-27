@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+float `1000000000000000000000000000000000000000` for field `ratio` is out of range for `f32`

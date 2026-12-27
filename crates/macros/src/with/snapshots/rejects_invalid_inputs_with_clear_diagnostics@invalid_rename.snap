@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+`rename` must be a valid Rust identifier stem

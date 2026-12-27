@@ -194,6 +194,12 @@ fn expand_impl_method(
     if method.sig.constness.is_some() {
         opts.const_mode = ConstMode::Const;
     }
+    if ctx.trait_path.is_some() && opts.const_mode.is_const() {
+        return Err(Error::new(
+            method.sig.ident.span(),
+            "`#[bok::builder]` does not support `const` on trait `impl` methods",
+        ));
+    }
 
     let method_ident = &method.sig.ident;
     let vis = opts.vis.clone().unwrap_or_else(|| {

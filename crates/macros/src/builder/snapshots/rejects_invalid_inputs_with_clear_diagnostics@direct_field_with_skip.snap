@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`#[bok(field)]` cannot be combined with `skip`

@@ -1,0 +1,11 @@
+error: duplicate enum string `json` (conflicts with `json`)
+ --> tests/fixtures/compile_fail/enum_str_duplicate_alias.rs:5:19
+  |
+5 |     #[bok(alias = "json")]
+  |                   ^^^^^^
+
+error: `#[derive(EnumStr)]` only supports unit variants without fields
+ --> tests/fixtures/compile_fail/enum_str_duplicate_alias.rs:7:12
+  |
+7 |     Wrapped(u8),
+  |            ^^^^

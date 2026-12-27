@@ -1,10 +1,11 @@
 use indoc::indoc;
 use insta::assert_snapshot;
 use proc_macro2::TokenStream;
-use rstest::rstest;
+use rstest::{Context, rstest};
 use syn::File;
 
 use super::expand;
+use crate::snapshot_case_settings;
 
 fn render_expansion(source: &str) -> String {
     let tokens: TokenStream = source.parse().expect("valid test Rust input");
@@ -63,63 +64,46 @@ fn expands_copy_receiver_for_as_str() {
     assert_snapshot!("enum_str_copy_receiver", output);
 }
 
+#[test]
+fn expands_trim_custom_err_deprecated_and_empty_enum() {
+    let trimmed = render_expansion(indoc! {r#"
+        #[deprecated(since = "0.0.1", note = "use NextMode")]
+        #[derive(EnumStr)]
+        #[bok(trim, case_insensitive, err = CustomErr, rename_all = "camelCase")]
+        pub enum TrimmedMode {
+            #[bok(alias = "f")]
+            FastPath,
+            SafePath,
+        }
+    "#});
+    assert_snapshot!("enum_str_trim_custom_err_deprecated", trimmed);
+
+    let empty = render_expansion("pub enum EmptySignal {}");
+    assert_snapshot!("enum_str_empty", empty);
+}
+
 #[rstest]
-#[case::struct_rejected(
-    "pub struct NotAnEnum { pub a: u32 }",
-    "`#[derive(EnumStr)]` only supports enums with unit variants"
-)]
-#[case::tuple_variant_rejected(
-    "pub enum Bad { Wrap(u32) }",
-    "`#[derive(EnumStr)]` only supports unit variants without fields"
-)]
-#[case::struct_variant_rejected(
-    "pub enum Bad { Named { x: u32 } }",
-    "`#[derive(EnumStr)]` only supports unit variants without fields"
-)]
-#[case::generic_enum_rejected(
-    "pub enum Bad<T> { A }",
-    "`#[derive(EnumStr)]` does not support generic enums"
-)]
-#[case::unknown_rename_all(
-    r#"#[bok(rename_all = "train-case")] pub enum Bad { A }"#,
-    "unknown `rename_all` case `train-case`; expected one of: kebab-case, snake_case, SCREAMING_SNAKE_CASE, SCREAMING-KEBAB-CASE, camelCase, PascalCase, lowercase, UPPERCASE"
-)]
+#[case::struct_rejected("pub struct NotAnEnum { pub a: u32 }")]
+#[case::tuple_variant_rejected("pub enum Bad { Wrap(u32) }")]
+#[case::struct_variant_rejected("pub enum Bad { Named { x: u32 } }")]
+#[case::generic_enum_rejected("pub enum Bad<T> { A }")]
+#[case::unknown_rename_all(r#"#[bok(rename_all = "train-case")] pub enum Bad { A }"#)]
 #[case::duplicate_canonical_name(
-    r#"pub enum Bad { #[bok(rename = "same")] First, #[bok(rename = "same")] Second }"#,
-    "duplicate enum string `same` (conflicts with `same`)"
+    r#"pub enum Bad { #[bok(rename = "same")] First, #[bok(rename = "same")] Second }"#
 )]
 #[case::duplicate_case_insensitive_alias(
-    r#"#[bok(case_insensitive)] pub enum Bad { #[bok(alias = "JSON")] Json }"#,
-    "duplicate enum string `JSON` (conflicts with `json`)"
+    r#"#[bok(case_insensitive)] pub enum Bad { #[bok(alias = "JSON")] Json }"#
 )]
-#[case::empty_rename(
-    r#"pub enum Bad { #[bok(rename = "")] First }"#,
-    "`rename` must not be empty"
-)]
-#[case::empty_alias(
-    r#"pub enum Bad { #[bok(alias = "")] First }"#,
-    "`alias` must not be empty"
-)]
-#[case::typo_rename_all_suggests(
-    r#"#[bok(rename_all = "snake-case")] pub enum Bad { A }"#,
-    "unknown `rename_all` case `snake-case`; did you mean `snake_case`?; expected one of: kebab-case, snake_case, SCREAMING_SNAKE_CASE, SCREAMING-KEBAB-CASE, camelCase, PascalCase, lowercase, UPPERCASE"
-)]
-#[case::unknown_enum_option(
-    "#[bok(bogus)] pub enum Bad { First }",
-    "unknown `#[bok(bogus)]` option on enum"
-)]
-#[case::typo_enum_option_suggests(
-    "#[bok(no_displayx)] pub enum Bad { First }",
-    "unknown `#[bok(no_displayx)]` option on enum; did you mean `no_display`?"
-)]
-#[case::unknown_variant_option(
-    "pub enum Bad { #[bok(bogus)] First }",
-    "unknown `#[bok(bogus)]` option on variant"
-)]
-#[case::typo_variant_option_suggests(
-    r#"pub enum Bad { #[bok(aliasx = "a")] First }"#,
-    "unknown `#[bok(aliasx)]` option on variant; did you mean `alias`?"
-)]
-fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
-    assert_eq!(expand_error(source), expected);
+#[case::empty_rename(r#"pub enum Bad { #[bok(rename = "")] First }"#)]
+#[case::empty_alias(r#"pub enum Bad { #[bok(alias = "")] First }"#)]
+#[case::typo_rename_all_suggests(r#"#[bok(rename_all = "snake-case")] pub enum Bad { A }"#)]
+#[case::unknown_enum_option("#[bok(bogus)] pub enum Bad { First }")]
+#[case::typo_enum_option_suggests("#[bok(no_displayx)] pub enum Bad { First }")]
+#[case::unknown_variant_option("pub enum Bad { #[bok(bogus)] First }")]
+#[case::typo_variant_option_suggests(r#"pub enum Bad { #[bok(aliasx = "a")] First }"#)]
+#[case::duplicate_rename_on_variant(r#"pub enum Bad { #[bok(rename = "a", rename = "b")] First }"#)]
+#[case::duplicate_enum_trim("#[bok(trim, trim)] pub enum Bad { First }")]
+fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
+    let err = expand_error(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
 }

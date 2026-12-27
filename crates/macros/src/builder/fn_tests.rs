@@ -1,19 +1,11 @@
 use indoc::indoc;
-use insta::{Settings, assert_snapshot};
+use insta::assert_snapshot;
 use proc_macro2::TokenStream;
 use rstest::{Context, rstest};
 use syn::{File, parse2};
 
 use super::expand_attr;
-
-fn case_settings(ctx: &Context) -> Settings {
-    let mut settings = Settings::clone_current();
-    if let Some(desc) = ctx.description {
-        settings.set_snapshot_suffix(desc);
-    }
-    settings.set_prepend_module_to_snapshot(false);
-    settings
-}
+use crate::snapshot_case_settings;
 
 fn render_attr(attr: &str, item: &str) -> String {
     let attr_tokens: TokenStream = attr.parse().expect("valid test attr tokens");
@@ -102,97 +94,52 @@ fn expands_inherent_impl_methods_and_preserves_plain_methods() {
 }
 
 #[rstest]
-#[case::const_async_rejected(
-    "const",
-    "pub async fn bad(x: u8) -> u8 { x }",
-    "`#[bok::builder]` cannot combine `const` and `async`"
-)]
-#[case::into_future_requires_async(
-    "into_future",
-    "pub fn bad(x: u8) -> u8 { x }",
-    "`#[bok(into_future)]` requires an `async fn`"
-)]
-#[case::extern_fn_rejected(
-    "",
-    r#"pub extern "C" fn bad(x: u8) -> u8 { x }"#,
-    "`#[bok::builder]` does not support `extern` functions"
-)]
-#[case::struct_guided_to_derive(
-    "",
-    "pub struct Config { pub port: u16 }",
-    "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and `impl` blocks"
-)]
-#[case::enum_rejected(
-    "",
-    "pub enum Mode { Fast }",
-    "`#[bok::builder]` only supports free functions and `impl` blocks"
-)]
-#[case::impl_without_builder_methods(
-    "",
-    "impl Foo { pub fn plain(&self) {} }",
-    "no methods marked with `#[builder]` inside `#[bok::builder]` impl block"
-)]
+#[case::const_async_rejected("const", "pub async fn bad(x: u8) -> u8 { x }")]
+#[case::into_future_requires_async("into_future", "pub fn bad(x: u8) -> u8 { x }")]
+#[case::extern_fn_rejected("", r#"pub extern "C" fn bad(x: u8) -> u8 { x }"#)]
+#[case::struct_guided_to_derive("", "pub struct Config { pub port: u16 }")]
+#[case::enum_rejected("", "pub enum Mode { Fast }")]
+#[case::impl_without_builder_methods("", "impl Foo { pub fn plain(&self) {} }")]
 #[case::duplicate_builder_attr_on_method(
     "",
-    "impl Foo { #[builder] #[bok::builder] pub fn dup(&self) {} }",
-    "duplicate `#[builder]` attribute on method"
+    "impl Foo { #[builder] #[bok::builder] pub fn dup(&self) {} }"
 )]
-#[case::destructured_param_requires_rename(
-    "",
-    "pub fn bad((a, b): (u8, u8)) -> u8 { a + b }",
-    r#"destructured parameter pattern in `#[bok::builder]` requires `#[bok(rename = "...")]`"#
-)]
-#[case::wildcard_param_requires_rename_skip_or_default(
-    "",
-    "pub fn bad(_: u8) -> u8 { 1 }",
-    r#"wildcard `_` parameter in `#[bok::builder]` requires `#[bok(rename = "...")]`, `#[bok(skip)]`, or `#[bok(default)]`"#
-)]
-#[case::to_builder_rejected_on_fn(
-    "no_to_builder",
-    "pub fn bad(x: u8) -> u8 { x }",
-    "`to_builder_fn` and `no_to_builder` only apply to `#[derive(bok::Builder)]` on structs"
-)]
-#[case::typo_option_suggests(
-    "overwritabel",
-    "pub fn bad(x: u8) -> u8 { x }",
-    "unknown `#[bok(overwritabel)]` option on builder; did you mean `overwritable`?"
-)]
-#[case::invalid_finish_fn(
-    r#"finish_fn = "123""#,
-    "pub fn bad(x: u8) -> u8 { x }",
-    "`finish_fn` must be a valid Rust identifier: expected identifier"
-)]
+#[case::destructured_param_requires_rename("", "pub fn bad((a, b): (u8, u8)) -> u8 { a + b }")]
+#[case::wildcard_param_requires_rename_skip_or_default("", "pub fn bad(_: u8) -> u8 { 1 }")]
+#[case::to_builder_rejected_on_fn("no_to_builder", "pub fn bad(x: u8) -> u8 { x }")]
+#[case::typo_option_suggests("overwritabel", "pub fn bad(x: u8) -> u8 { x }")]
+#[case::invalid_finish_fn(r#"finish_fn = "123""#, "pub fn bad(x: u8) -> u8 { x }")]
 #[case::name_value_method_builder_rejected(
     "",
-    r#"impl Foo { #[builder = "bad"] pub fn bad(&self) {} }"#,
-    "expected `#[builder]` or `#[builder(...)]`"
+    r#"impl Foo { #[builder = "bad"] pub fn bad(&self) {} }"#
 )]
 #[case::impl_level_builder_name_rejected(
     r#"builder_name = "Shared""#,
-    "impl Foo { #[builder] pub fn a(&self) {} }",
-    "`builder_name` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+    "impl Foo { #[builder] pub fn a(&self) {} }"
 )]
 #[case::impl_level_state_mod_rejected(
     r#"state_mod = "shared""#,
-    "impl Foo { #[builder] pub fn a(&self) {} }",
-    "`state_mod` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+    "impl Foo { #[builder] pub fn a(&self) {} }"
 )]
 #[case::impl_level_start_fn_rejected(
     r#"start_fn = "shared""#,
-    "impl Foo { #[builder] pub fn a(&self) {} }",
-    "`start_fn` must be set on individual `#[builder(...)]` methods, not on the `impl` block"
+    "impl Foo { #[builder] pub fn a(&self) {} }"
 )]
 #[case::direct_field_rejected_on_fn(
     "",
-    "fn bad(#[bok(field)] envs: Vec<String>) { let _ = envs; }",
-    "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs"
+    "fn bad(#[bok(field)] envs: Vec<String>) { let _ = envs; }"
+)]
+#[case::const_on_trait_impl_rejected(
+    "",
+    "impl Greeter for Friendly { #[builder(const)] fn greet(&self, x: u8) -> u8 { x } }"
 )]
 fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
+    #[context] ctx: Context,
     #[case] attr: &str,
     #[case] item: &str,
-    #[case] expected: &str,
 ) {
-    assert_eq!(attr_error(attr, item), expected);
+    let err = attr_error(attr, item);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
 }
 
 #[rstest]
@@ -224,11 +171,23 @@ fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
     "",
     r#"impl Greeter for Friendly { #[builder(builder_name = "GreeterGreetBuilder")] fn greet(self: Box<Self>, name: &str) -> String { format!("{}: {name}", self.prefix) } }"#
 )]
+#[case::into_future_local_and_async_default(
+    "into_future(local)",
+    "pub async fn load(handle: Rc<u32>, #[bok(default = fallback().await)] extra: u32) -> u32 { *handle + extra }"
+)]
+#[case::elided_impl_and_rpit(
+    "",
+    "impl Borrowed<'_> { #[builder] pub fn items(&self, sep: char) -> impl Iterator<Item = &str> { self.raw.split(sep) } }"
+)]
+#[case::unsafe_and_track_caller(
+    "",
+    "#[track_caller] pub unsafe fn raw_add(a: u32, b: u32) -> u32 { a + b }"
+)]
 fn expands_additional_fn_options_and_nested_type_rewrites(
     #[context] ctx: Context,
     #[case] attr: &str,
     #[case] item: &str,
 ) {
     let rendered = render_attr(attr, item);
-    case_settings(&ctx).bind(|| assert_snapshot!(rendered));
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }

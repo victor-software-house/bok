@@ -1,0 +1,14 @@
+error[E0277]: required builder field `TraceId` was not set
+  --> tests/fixtures/compile_fail/builder_required_missing_option.rs:11:63
+   |
+11 |     let _call = TracedCall::builder().host("api.example.com").build();
+   |                                                               ^^^^^ set `TraceId` before finishing this builder
+   |
+   = help: the trait `AssignedSlot<TraceId>` is not implemented for `Unset`
+note: required by a bound in `TracedCallBuilder::<__BokState>::build`
+  --> tests/fixtures/compile_fail/builder_required_missing_option.rs:3:10
+   |
+ 3 | #[derive(Builder)]
+   |          ^^^^^^^ required by this bound in `TracedCallBuilder::<__BokState>::build`
+ 4 | struct TracedCall {
+   = note: this error originates in the derive macro `Builder` (in Nightly builds, run with -Z macro-backtrace for more info)

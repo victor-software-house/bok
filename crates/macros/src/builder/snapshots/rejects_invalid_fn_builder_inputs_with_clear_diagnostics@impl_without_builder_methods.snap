@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+no methods marked with `#[builder]` inside `#[bok::builder]` impl block

@@ -1,0 +1,5 @@
+error: unsupported `format` `xml`; expected `toml` or `yaml`
+ --> tests/fixtures/compile_fail_defaults/defaults_invalid_format.rs:4:40
+  |
+4 | #[bok(file = "defaults.toml", format = "xml")]
+  |                                        ^^^^^

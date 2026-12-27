@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+duplicate enum string `JSON` (conflicts with `json`)

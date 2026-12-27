@@ -15,7 +15,7 @@ use crate::attr::{
     combine_error, deprecated_attrs, doc_paragraph, field_docs, named_fields, prefixed_ident,
     raw_stem,
 };
-use crate::classify::CollectionShape;
+use crate::classify::{CollectionShape, is_known_heap_owned};
 use crate::defaults::MacroDefaults;
 use crate::setter::{
     Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
@@ -106,8 +106,12 @@ fn expand_field(
         deprecated: deprecated_attrs(&field.attrs),
     };
     let strategy = resolve_setter_strategy(&field.ty, struct_opts, field_opts)?;
+    let accums = if matches!(strategy, SetterStrategy::Skip) {
+        TokenStream::new()
+    } else {
+        emit_accumulators(&ctx, &field_opts.accumulators, struct_opts.const_mode)?
+    };
     let main = emit_strategy(&ctx, &strategy, struct_opts.const_mode)?;
-    let accums = emit_accumulators(&ctx, &field_opts.accumulators, struct_opts.const_mode)?;
     Ok(quote! {
         #main
         #accums
@@ -143,14 +147,24 @@ fn emit_strategy(
             emit_custom_with_option(ctx, target, inner)
         }
         SetterStrategy::Optional { inner, conversion } => {
-            if const_mode.is_const() && matches!(conversion, Conversion::Into) {
-                reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+            if const_mode.is_const() {
+                if matches!(conversion, Conversion::Into) {
+                    reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+                }
+                if is_known_heap_owned(inner) {
+                    reject_const(ConstMode::Const, ctx.ident, "heap-owning field")?;
+                }
             }
             emit_option(ctx, inner, *conversion)
         }
         SetterStrategy::Direct { ty, conversion } => {
-            if const_mode.is_const() && matches!(conversion, Conversion::Into) {
-                reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+            if const_mode.is_const() {
+                if matches!(conversion, Conversion::Into) {
+                    reject_const(ConstMode::Const, ctx.ident, "`into`")?;
+                }
+                if is_known_heap_owned(ty) {
+                    reject_const(ConstMode::Const, ctx.ident, "heap-owning field")?;
+                }
             }
             emit_direct(ctx, ty, *conversion)
         }

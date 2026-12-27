@@ -1,0 +1,107 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: accums_out
+---
+impl ExtraAccums {
+    /// Transforms `child` in place via a closure.
+    #[must_use]
+    pub fn with_child(
+        mut self,
+        update: impl ::core::ops::FnOnce(Child) -> Child,
+    ) -> Self {
+        self.child = update(self.child);
+        self
+    }
+    /// Sets `opt_child` to `Some(...)`.
+    #[must_use]
+    pub fn with_opt_child(mut self, value: Child) -> Self {
+        self.opt_child = ::core::option::Option::Some(value);
+        self
+    }
+    /// Clears `opt_child` to `None`.
+    #[must_use]
+    pub fn without_opt_child(mut self) -> Self {
+        self.opt_child = ::core::option::Option::None;
+        self
+    }
+    /// Sets `opt_child` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_child(mut self, value: ::core::option::Option<Child>) -> Self {
+        self.opt_child = value;
+        self
+    }
+    /// Returns `self` with `label` updated.
+    #[must_use]
+    pub fn with_label(mut self, value: String) -> Self {
+        self.label = value;
+        self
+    }
+    /// Returns `self` with `ports` updated.
+    #[must_use]
+    pub fn with_ports(mut self, value: Vec<u16>) -> Self {
+        self.ports = value;
+        self
+    }
+    /// Appends to `ports`.
+    #[must_use]
+    pub fn add_port(mut self, value: u16) -> Self {
+        self.ports.push(value);
+        self
+    }
+    /// Returns `self` with `tags` updated.
+    #[must_use]
+    pub fn with_tags(mut self, value: BTreeSet<String>) -> Self {
+        self.tags = value;
+        self
+    }
+    /// Appends to `tags`.
+    #[must_use]
+    pub fn add_tag(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.tags.insert(::core::convert::Into::into(value));
+        self
+    }
+    /// Returns `self` with `nums` updated.
+    #[must_use]
+    pub fn with_nums(mut self, value: BTreeMap<u8, u16>) -> Self {
+        self.nums = value;
+        self
+    }
+    /// Appends to `nums`.
+    #[must_use]
+    pub fn put_num(mut self, key: u8, value: u16) -> Self {
+        self.nums.insert(key, value);
+        self
+    }
+    /// Returns `self` with `headers` updated.
+    #[must_use]
+    pub fn with_headers(mut self, value: BTreeMap<String, String>) -> Self {
+        self.headers = value;
+        self
+    }
+    /// Appends to `headers`.
+    #[must_use]
+    pub fn header(
+        mut self,
+        key: impl ::core::convert::Into<String>,
+        value: impl ::core::convert::Into<String>,
+    ) -> Self {
+        self.headers
+            .insert(
+                ::core::convert::Into::into(key),
+                ::core::convert::Into::into(value),
+            );
+        self
+    }
+    /// Sets `quiet` to `true`.
+    #[must_use]
+    pub fn with_quiet(mut self) -> Self {
+        self.quiet = true;
+        self
+    }
+    /// Sets `quiet` to `false`.
+    #[must_use]
+    pub fn without_quiet(mut self) -> Self {
+        self.quiet = false;
+        self
+    }
+}

@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+`#[bok(inline(default))]` cannot be used with `#[bok(const_defaults)]`

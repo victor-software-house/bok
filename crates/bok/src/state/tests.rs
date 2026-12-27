@@ -10,8 +10,7 @@ use core::fmt;
 use rstest::rstest;
 
 use super::{
-    AssignedSlot, CanAssign, FieldSlot, IsSet, IsSlot, IsUnset, PreSet, Set, Unset,
-    const_forget_unset, const_unwrap,
+    AssignedSlot, CanAssign, FieldSlot, IsSet, IsSlot, IsUnset, PreSet, Set, Unset, const_unwrap,
 };
 
 const fn assert_unset<S: IsUnset + CanAssign + FieldSlot + IsSlot>() {}
@@ -25,7 +24,10 @@ fn render_slot<S: FieldSlot, T>(storage: &S::Storage<T>) -> String {
 }
 
 #[cfg(feature = "alloc")]
-fn render_slot_debug<S: FieldSlot, T: fmt::Debug>(storage: &S::Storage<T>) -> String {
+fn render_slot_debug<S: FieldSlot, T>(storage: &S::Storage<T>) -> String
+where
+    S::Storage<T>: fmt::Debug,
+{
     alloc::format!("{:?}", fmt::from_fn(|f| S::fmt_slot_debug::<T>(storage, f)))
 }
 
@@ -53,7 +55,6 @@ fn typestate_markers_satisfy_bounds_and_slot_conversions() {
     assert_eq!(PreSet::<u32>::into_option(7_u32), Some(7));
     assert_eq!(PreSet::<u32>::as_option(&7_u32), Some(&7));
     assert_eq!(UNWRAPPED, 8080);
-    const_forget_unset::<u16>(None);
 }
 
 #[cfg(feature = "alloc")]

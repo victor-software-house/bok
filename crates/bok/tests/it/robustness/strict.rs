@@ -1,0 +1,151 @@
+//! Verifies generated code across all five derives and `#[bok::builder]`
+//! compiles with zero warnings under strict compiler and Clippy lints.
+
+#![deny(
+    warnings,
+    clippy::multiple_inherent_impl,
+    unsafe_op_in_unsafe_fn,
+    missing_docs,
+    unused_qualifications,
+    unreachable_pub
+)]
+
+use core::str::FromStr;
+
+use bok::{Builder, EnumStr, Getters, With};
+
+/// Strictly linted builder struct.
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+#[bok(derive(Clone, Debug, PartialEq, Eq), getter)]
+pub(crate) struct StrictBuilderRecord {
+    /// Target host.
+    #[bok(start_fn)]
+    pub(crate) host: String,
+    /// Target port.
+    pub(crate) port: u16,
+    /// Enable transport security.
+    pub(crate) tls: bool,
+    /// Optional tag.
+    pub(crate) tag: Option<String>,
+    /// Retry limit.
+    #[bok(default = 2_u8)]
+    pub(crate) retries: u8,
+}
+
+/// Strictly linted fluent updater struct.
+#[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+pub(crate) struct StrictWithRecord {
+    /// Target host.
+    pub(crate) host: String,
+    /// Enable transport security.
+    pub(crate) tls: bool,
+    /// Labels.
+    #[bok(push_into = "add_label")]
+    pub(crate) labels: Vec<String>,
+}
+
+/// Strictly linted getter struct.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
+#[bok(mut)]
+pub(crate) struct StrictGettersRecord {
+    /// Target host.
+    pub(crate) host: String,
+    /// Target port.
+    pub(crate) port: u16,
+}
+
+/// Strictly linted string enum.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+#[bok(trim, case_insensitive)]
+pub(crate) enum StrictMode {
+    /// Fast path.
+    #[bok(alias = "f")]
+    Fast,
+    /// Safe path.
+    Safe,
+}
+
+/// Strictly linted builder free function.
+#[bok::builder]
+#[must_use]
+pub(crate) fn strict_endpoint(host: &str, port: u16, tls: bool) -> String {
+    format!("{host}:{port}?tls={tls}")
+}
+
+/// Strictly linted method host.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StrictService {
+    /// Base URL.
+    base: String,
+}
+
+#[bok::builder]
+impl StrictService {
+    /// Builds a request URL.
+    #[builder]
+    #[must_use]
+    pub(crate) fn request_url(&self, path: &str, #[bok(default = 1_u8)] retries: u8) -> String {
+        format!("{}{path}?retries={retries}", self.base)
+    }
+}
+
+#[cfg(feature = "defaults-toml")]
+#[derive(Clone, Copy, Debug, PartialEq, bok::Defaults)]
+#[bok(
+    file = "tests/fixtures/defaults.toml",
+    section = "service",
+    allow_unknown,
+    const_defaults
+)]
+pub(crate) struct StrictDefaultsRecord {
+    /// Service name.
+    pub(crate) name: &'static str,
+    /// Service port.
+    pub(crate) port: u16,
+}
+
+#[test]
+fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
+    let builder = StrictBuilderRecord::builder("api.example.com")
+        .port(443)
+        .tls()
+        .tag("v1");
+    assert_eq!(builder.get_host(), "api.example.com");
+    let built = builder.build();
+    assert_eq!(built.port, 443);
+    assert_eq!(built.retries, 2);
+
+    let updated = StrictWithRecord::default()
+        .with_host("edge.example.com")
+        .with_tls()
+        .add_label("prod");
+    assert_eq!(updated.labels, vec!["prod"]);
+
+    let mut getters = StrictGettersRecord {
+        host: String::from("a"),
+        port: 80,
+    };
+    *getters.port_mut() = 8080;
+    assert_eq!(getters.host(), "a");
+    assert_eq!(getters.port(), 8080);
+
+    assert_eq!(StrictMode::from_str(" F "), Ok(StrictMode::Fast));
+    assert_eq!(
+        strict_endpoint().host("h").port(443).tls().call(),
+        "h:443?tls=true"
+    );
+
+    let svc = StrictService {
+        base: String::from("https://api.example.com"),
+    };
+    assert_eq!(
+        svc.request_url().path("/health").call(),
+        "https://api.example.com/health?retries=1"
+    );
+
+    #[cfg(feature = "defaults-toml")]
+    {
+        assert_eq!(StrictDefaultsRecord::DEFAULTS.name, "bok-service");
+        assert_eq!(StrictDefaultsRecord::DEFAULTS.port, 8080);
+    }
+}

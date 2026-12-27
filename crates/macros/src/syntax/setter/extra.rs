@@ -7,7 +7,7 @@ use syn::{Error, ExprClosure, Ident, Pat, PatType, Result, Type};
 
 use super::{Conversion, direct_param_and_expr};
 use crate::attr::{AccumConv, AccumOp, CustomWithTarget, PushSpec, WithPathTarget};
-use crate::classify::{CollectionShape, collection_append, collection_shape};
+use crate::classify::{CollectionShape, collection_append, collection_shape, is_result_path};
 use crate::defaults::AppendMethod;
 
 /// Pieces for one `#[bok(with = ...)]` setter.
@@ -30,8 +30,10 @@ pub(crate) fn custom_with_emission(
         } => {
             let (params, raw_expr) = custom_with_closure_parts(closure)?;
             let (value_expr, err_tokens) = match fallible_err {
-                Some(err_ty) => (quote! { #raw_expr? }, Some(quote! { #err_ty })),
-                None => (raw_expr, None),
+                Some(err_ty) if !is_result_path(value_ty) => {
+                    (quote! { #raw_expr? }, Some(quote! { #err_ty }))
+                }
+                Some(_) | None => (raw_expr, None),
             };
             Ok(CustomWithEmission {
                 extra_generics: TokenStream::new(),

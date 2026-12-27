@@ -361,6 +361,7 @@ fn validate_inactive_field(meta: &ParseNestedMeta<'_>) -> Result<()> {
 /// `CARGO_MANIFEST_DIR`.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let parsed: DeriveInput = parse2(input)?;
+    let _fields = named_fields(&parsed, "Defaults")?;
     let struct_opts = DefaultsStructOptions::parse(&parsed.attrs)?;
     let (file_rel, file_span) = struct_opts.file.as_ref().ok_or_else(|| {
         Error::new(

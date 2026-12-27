@@ -161,7 +161,7 @@ pub(super) fn emit_from_str(
     };
     let trim_stmt = match options.trim_mode {
         TrimMode::Exact => TokenStream::new(),
-        TrimMode::Trim => quote! { let input = ::core::primitive::str::trim(input); },
+        TrimMode::Trim => quote! { let input = ::core::primitive::str::trim_ascii(input); },
     };
     let raw_err = quote! {
         #crate_path::ParseEnumError::for_input(

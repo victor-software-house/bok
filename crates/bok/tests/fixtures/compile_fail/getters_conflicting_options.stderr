@@ -1,0 +1,5 @@
+error: duplicate or conflicting `#[bok(copy/ref/deref/exact)]` option
+ --> tests/fixtures/compile_fail/getters_conflicting_options.rs:5:17
+  |
+5 |     #[bok(copy, ref)]
+  |                 ^^^

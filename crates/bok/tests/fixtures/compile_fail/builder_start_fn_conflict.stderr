@@ -1,0 +1,5 @@
+error: `#[bok(start_fn)]` cannot be combined with `default`
+ --> tests/fixtures/compile_fail/builder_start_fn_conflict.rs:5:11
+  |
+5 |     #[bok(start_fn, default = 1_u8)]
+  |           ^^^^^^^^

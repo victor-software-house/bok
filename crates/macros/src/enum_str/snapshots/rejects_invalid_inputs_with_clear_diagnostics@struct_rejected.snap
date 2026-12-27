@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+`#[derive(EnumStr)]` only supports enums with unit variants

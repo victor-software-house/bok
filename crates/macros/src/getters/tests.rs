@@ -1,15 +1,16 @@
 use indoc::indoc;
 use insta::assert_snapshot;
 use proc_macro2::TokenStream;
-use rstest::rstest;
-use syn::{File, parse2};
+use rstest::{Context, rstest};
+use syn::File;
 
 use super::expand;
+use crate::snapshot_case_settings;
 
 fn render_expansion(source: &str) -> String {
     let tokens: TokenStream = source.parse().expect("valid test Rust input");
     let expanded = expand(tokens).expect("macro expansion succeeds");
-    let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
+    let file: File = syn::parse2(expanded).expect("expanded tokens parse as a Rust file");
     prettyplease::unparse(&file)
 }
 
@@ -61,55 +62,41 @@ fn expands_scoped_options_custom_prefix_and_mut_opt_out() {
     assert_snapshot!("getters_scoped_mut_and_visibility", output);
 }
 
+#[test]
+fn expands_suffix_cfg_and_deprecated_getters() {
+    let output = render_expansion(indoc! {r#"
+        #[deprecated(since = "0.0.1", note = "use NextRecord")]
+        #[derive(Getters)]
+        #[bok(suffix = "_val", mut)]
+        pub struct Suffixed {
+            port: u16,
+            #[cfg(feature = "extra")]
+            host: String,
+        }
+    "#});
+    assert_snapshot!("getters_suffix_cfg_and_deprecated", output);
+}
+
 #[rstest]
-#[case::enum_rejected(
-    "pub enum Mode { Fast }",
-    "`#[derive(Getters)]` only supports structs with named fields, not enums"
-)]
-#[case::tuple_struct_rejected(
-    "pub struct Wrapper(pub u32);",
-    "`#[derive(Getters)]` requires a struct with named fields; tuple structs are not supported"
-)]
-#[case::unit_struct_rejected(
-    "pub struct Marker;",
-    "`#[derive(Getters)]` requires a struct with named fields; unit structs have no fields"
-)]
-#[case::union_rejected(
-    "pub union Raw { a: u32 }",
-    "`#[derive(Getters)]` only supports structs with named fields, not unions"
-)]
-#[case::conflicting_copy_ref(
-    "pub struct Bad { #[bok(copy, ref)] pub count: u32 }",
-    "duplicate or conflicting `#[bok(copy/ref/deref/exact)]` option"
-)]
-#[case::conflicting_mut_no_mut(
-    "pub struct Bad { #[bok(mut, no_mut)] pub count: u32 }",
-    "duplicate or conflicting `#[bok(mut/no_mut)]` option"
-)]
-#[case::conflicting_struct_copy_deref(
-    "#[bok(copy, deref)] pub struct Bad { pub count: u32 }",
-    "duplicate or conflicting `#[bok(copy/ref/deref/exact)]` option"
-)]
-#[case::conflicting_struct_mut_no_mut(
-    "#[bok(mut, no_mut)] pub struct Bad { pub count: u32 }",
-    "duplicate or conflicting `#[bok(mut/no_mut)]` option"
-)]
-#[case::reserved_bare_self_stem(
-    r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#,
-    r#"cannot generate method `self` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
-)]
-#[case::reserved_bare_super_stem(
-    r#"pub struct Bad { #[bok(rename = "super")] pub count: u32 }"#,
-    r#"cannot generate method `super` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
-)]
+#[case::enum_rejected("pub enum Mode { Fast }")]
+#[case::tuple_struct_rejected("pub struct Wrapper(pub u32);")]
+#[case::unit_struct_rejected("pub struct Marker;")]
+#[case::union_rejected("pub union Raw { a: u32 }")]
+#[case::conflicting_copy_ref("pub struct Bad { #[bok(copy, ref)] pub count: u32 }")]
+#[case::conflicting_mut_no_mut("pub struct Bad { #[bok(mut, no_mut)] pub count: u32 }")]
+#[case::conflicting_struct_copy_deref("#[bok(copy, deref)] pub struct Bad { pub count: u32 }")]
+#[case::conflicting_struct_mut_no_mut("#[bok(mut, no_mut)] pub struct Bad { pub count: u32 }")]
+#[case::reserved_bare_self_stem(r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#)]
+#[case::reserved_bare_super_stem(r#"pub struct Bad { #[bok(rename = "super")] pub count: u32 }"#)]
 #[case::reserved_bare_self_type_stem(
-    r#"pub struct Bad { #[bok(rename = "Self")] pub count: u32 }"#,
-    r#"cannot generate method `Self` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
+    r#"pub struct Bad { #[bok(rename = "Self")] pub count: u32 }"#
 )]
-#[case::typo_option_suggests(
-    "pub struct Bad { #[bok(derefx)] pub count: u32 }",
-    "unknown `#[bok(derefx)]` option on field; did you mean `deref`?"
+#[case::typo_option_suggests("pub struct Bad { #[bok(derefx)] pub count: u32 }")]
+#[case::conflicting_top_and_scoped_prefix(
+    r#"#[bok(prefix = "a_", getters(prefix = "b_"))] pub struct Bad { pub port: u16 }"#
 )]
-fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
-    assert_eq!(expand_error(source), expected);
+#[case::invalid_suffix(r#"#[bok(suffix = "-bad")] pub struct Bad { pub port: u16 }"#)]
+fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
+    let err = expand_error(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
 }

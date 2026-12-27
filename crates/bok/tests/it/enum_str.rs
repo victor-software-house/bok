@@ -214,8 +214,18 @@ fn supports_all_names_const_parse_str_trim_and_custom_error() {
     assert_eq!(CONST_SENSITIVE, Some(OutputFormat::Yaml));
     assert_eq!(CONST_INSENSITIVE, Some(TrimmedMode::Fast));
     assert_eq!(CONST_MISS, None);
+    assert_eq!(TrimmedMode::parse_str("  FAST\t"), Some(TrimmedMode::Fast));
+    assert_eq!(TrimmedMode::parse_str("F"), Some(TrimmedMode::Fast));
+    assert_eq!(TrimmedMode::parse_str("sl"), None);
+    assert_eq!(TrimmedMode::parse_str("slow"), None);
+    assert_eq!(TrimmedMode::parse_str("\u{a0}fast"), None);
     assert_eq!(TrimmedMode::from_str("  f  "), Ok(TrimmedMode::Fast));
     assert_eq!(TrimmedMode::from_str(" \tSafe\t "), Ok(TrimmedMode::Safe));
+    let nbsp_err = TrimmedMode::from_str("\u{a0}fast").expect_err("non-ASCII whitespace rejected");
+    assert_snapshot!(
+        nbsp_err.0,
+        @r#"invalid TrimmedMode "\u{a0}fast"; did you mean `fast`?; expected one of: fast, safe"#
+    );
     let err = TrimmedMode::from_str("  slow  ").expect_err("unknown trimmed mode");
     assert_snapshot!(
         err.0,

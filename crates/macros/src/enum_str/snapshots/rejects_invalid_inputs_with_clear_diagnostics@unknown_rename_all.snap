@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+unknown `rename_all` case `train-case`; expected one of: kebab-case, snake_case, SCREAMING_SNAKE_CASE, SCREAMING-KEBAB-CASE, camelCase, PascalCase, lowercase, UPPERCASE

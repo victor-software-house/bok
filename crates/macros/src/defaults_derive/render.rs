@@ -104,6 +104,8 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
     let fn_name = &ctx.fn_name;
     let field_inits = ctx.field_inits;
     let (impl_generics, ty_generics, where_clause) = ctx.parsed.generics.split_for_impl();
+    // Only unconditional `#[deprecated]` is collected and the impl names
+    // `#name`.
     let expect_dep = (!deprecated.is_empty())
         .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     match (ctx.mode, ctx.runtime_fn) {
@@ -153,6 +155,8 @@ fn emit_ctor_block(ctx: &RenderContext<'_>) -> TokenStream {
 
 fn emit_default_impl(ctx: &RenderContext<'_>) -> TokenStream {
     let name = &ctx.parsed.ident;
+    // Only unconditional `#[deprecated]` is collected and the impl names
+    // `#name`.
     let expect_dep = (!ctx.deprecated.is_empty())
         .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     let const_name = &ctx.const_name;

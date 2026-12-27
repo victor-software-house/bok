@@ -2,8 +2,6 @@
 
 #[cfg(feature = "builder")]
 mod builder;
-#[cfg(feature = "builder")]
-mod compile_fail;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 mod defaults;
 #[cfg(feature = "enum-str")]
@@ -12,5 +10,6 @@ mod enum_str;
 mod fn_builder;
 #[cfg(feature = "getters")]
 mod getters;
+mod robustness;
 #[cfg(feature = "with")]
 mod with;

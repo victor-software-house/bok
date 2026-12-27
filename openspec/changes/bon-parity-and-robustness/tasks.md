@@ -29,10 +29,13 @@
 
 ## 3. Full test suite and docs (`BOK-003`)
 
-- [ ] 3.1 Add `trybuild` UI tests for every derive, `#![no_implicit_prelude]` shadow tests, strict-lint tests, `#![no_std]` checks, 25-field tests, and `insta` snapshots replacing `assert_eq!` in `enum_str/tests.rs`.
+- [x] 3.1 Add `trybuild` UI tests for every derive, `#![no_implicit_prelude]` shadow tests, strict-lint tests, `#![no_std]` checks, 25-field tests, and `insta` snapshots replacing `assert_eq!` in `enum_str/tests.rs`.
   Verify: `INSTA_UPDATE=no mise run -c verify` passes and every `.snap` and `.stderr` file is reviewed line by line.
-- [ ] 3.2 Update [API docs][api-docs] and add a `.changeset/` file for the release.
+  Evidence (2026-12-27 UTC): Added [robustness.rs][robustness-it], UI fixtures, [features.sh][features-sh], and `insta` snapshots; fixed [PR 26][bok#26] findings.
+- [x] 3.2 Update [API docs][api-docs] and add a `.changeset/` file for the release.
   Verify: `mise run -c lint:prose ::: lint:md ::: specs ::: specs:budget` passes.
+  Evidence (2026-12-27 UTC): Updated [API docs][api-docs] and added the [release changeset][changeset-parity].
+  Passed `lint:prose`, `lint:md`, `specs`, and `specs:budget`.
 
 [defaults-toml]: ../../../crates/macros/src/assets/defaults.toml
 [defaults-parser]: ../../../crates/macros/src/syntax/defaults/parser.rs
@@ -43,4 +46,8 @@
 [enum-str-it]: ../../../crates/bok/tests/it/enum_str.rs
 [getters-it]: ../../../crates/bok/tests/it/getters.rs
 [with-it]: ../../../crates/bok/tests/it/with.rs
+[robustness-it]: ../../../crates/bok/tests/it/robustness.rs
+[features-sh]: ../../../mise-tasks/check/features.sh
+[changeset-parity]: ../../../.changeset/bon-parity-and-robustness.md
 [bok#25]: https://github.com/victor-software-house/bok/pull/25
+[bok#26]: https://github.com/victor-software-house/bok/pull/26

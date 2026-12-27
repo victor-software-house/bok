@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`#[bok(const)]` does not support heap-owning fields with destructors

@@ -68,6 +68,8 @@ fn emit_inherent_impl(spec: &BuilderSpec, split: &SplitGenerics) -> Result<Token
     let where_clause = &split.where_clause;
     let builder_name = &spec.builder_name;
     let cfg_attrs = &spec.cfg_attrs;
+    // Only unconditional `#[deprecated]` is collected and this impl always
+    // names `#builder_name`.
     let expect_dep = (!spec.deprecated_attrs.is_empty())
         .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
 

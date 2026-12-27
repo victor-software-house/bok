@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+unknown `#[bok(aliasx)]` option on variant; did you mean `alias`?

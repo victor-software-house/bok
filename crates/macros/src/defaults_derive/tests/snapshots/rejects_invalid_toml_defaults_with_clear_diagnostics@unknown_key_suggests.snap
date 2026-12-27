@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+unknown key `prot` in `defaults.toml`; did you mean `port`?

@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`#[bok(default_impl)]` requires every field to have a default or be optional; `x` is required

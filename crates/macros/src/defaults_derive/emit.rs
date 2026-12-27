@@ -82,7 +82,10 @@ fn emit_ref(
         path,
         attrs: _,
     }) = elem
-        && path.is_ident("str")
+        && path
+            .segments
+            .last()
+            .is_some_and(|seg| seg.ident == "str" && seg.arguments.is_none())
     {
         let text = expect_str(node, "&str", field_name, span)?;
         return Ok(quote! { #text });

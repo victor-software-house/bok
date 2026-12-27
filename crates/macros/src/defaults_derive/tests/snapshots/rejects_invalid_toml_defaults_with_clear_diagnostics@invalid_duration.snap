@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+invalid Duration `forever` for field `timeout`; use a suffix like `"250ms"`, `"10s"`, `"5m"`, or `"1h"`

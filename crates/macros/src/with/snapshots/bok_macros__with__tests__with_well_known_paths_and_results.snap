@@ -1,0 +1,75 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: paths_out
+---
+impl ExtraWithPaths {
+    /// Updates `list` using its custom conversion.
+    #[must_use]
+    pub fn with_list(
+        mut self,
+        items: impl ::core::iter::IntoIterator<Item = u8>,
+    ) -> Self {
+        self.list = ::core::iter::FromIterator::from_iter(items);
+        self
+    }
+    /// Updates `from_val` using its custom conversion.
+    #[must_use]
+    pub fn with_from_val(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.from_val = ::core::convert::Into::into(value);
+        self
+    }
+    /// Updates `small` using its custom conversion.
+    pub fn with_small<__BokErr>(
+        mut self,
+        value: impl ::core::convert::TryInto<u8, Error = __BokErr>,
+    ) -> ::core::result::Result<Self, __BokErr> {
+        self.small = ::core::convert::TryInto::try_into(value)?;
+        ::core::result::Result::Ok(self)
+    }
+    /// Updates `parsed` using its custom conversion.
+    pub fn with_parsed(
+        mut self,
+        value: &str,
+    ) -> ::core::result::Result<Self, <u16 as ::core::str::FromStr>::Err> {
+        self.parsed = <u16 as ::core::str::FromStr>::from_str(value)?;
+        ::core::result::Result::Ok(self)
+    }
+    /// Updates `cloned` using its custom conversion.
+    #[must_use]
+    pub fn with_cloned(mut self, value: &String) -> Self {
+        self.cloned = ::core::clone::Clone::clone(value);
+        self
+    }
+    /// Sets `opt_checked` to `Some(...)` using its custom conversion.
+    pub fn with_opt_checked(
+        mut self,
+        raw: &str,
+    ) -> ::core::result::Result<Self, ParseIntError> {
+        self.opt_checked = ::core::option::Option::Some(
+            ::core::convert::identity(|raw: &str| -> Result<u16, ParseIntError> {
+                raw.parse()
+            })(raw)?,
+        );
+        ::core::result::Result::Ok(self)
+    }
+    /// Clears `opt_checked` to `None`.
+    #[must_use]
+    pub fn without_opt_checked(mut self) -> Self {
+        self.opt_checked = ::core::option::Option::None;
+        self
+    }
+    /// Sets `opt_checked` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_checked(mut self, value: ::core::option::Option<u16>) -> Self {
+        self.opt_checked = value;
+        self
+    }
+    /// Updates `stored_res` using its custom conversion.
+    #[must_use]
+    pub fn with_stored_res(mut self, raw: &str) -> Self {
+        self.stored_res = ::core::convert::identity(|
+            raw: &str,
+        | -> Result<u16, ParseIntError> { raw.parse() })(raw);
+        self
+    }
+}

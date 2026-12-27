@@ -143,6 +143,8 @@ struct CustomWithCases {
     cloned: String,
     #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
     checked: Option<u16>,
+    #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+    stored_result: Result<u16, ParseIntError>,
     #[bok(push = "push_q")]
     queue: VecDeque<u8>,
     #[bok(push_into = "add_set")]
@@ -162,6 +164,7 @@ fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
         .cloned(&shared)
         .checked("9090")
         .expect("valid checked port")
+        .stored_result("1234")
         .push_q(1)
         .push_q(2)
         .add_set("a")
@@ -174,6 +177,7 @@ fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
     assert_eq!(built.parsed_port, 443);
     assert_eq!(built.cloned, "shared");
     assert_eq!(built.checked, Some(9090));
+    assert_eq!(built.stored_result, Ok(1234));
     assert_eq!(built.queue, VecDeque::from([1, 2]));
     assert_eq!(
         built.seen,
