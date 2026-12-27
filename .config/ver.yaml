@@ -6,7 +6,6 @@ prepare:
 packages:
   - name: bok
     path: Cargo.toml
-    prerelease: rc
 
 # Keep the workspace dependency on bok-macros pinned to the exact release version.
 patterns:
