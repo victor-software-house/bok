@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+bare `#[bok(getter)]` on `a` requires `#[bok(getter(only))]` on the struct
+help: add `only` on the struct for field-level opt-in, or remove the bare marker

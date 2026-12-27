@@ -1,0 +1,11 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: except_named
+---
+impl ExceptRecord {
+    /// Returns `host`.
+    #[must_use]
+    pub fn host(&self) -> &str {
+        ::core::ops::Deref::deref(&self.host)
+    }
+}

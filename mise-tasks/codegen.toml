@@ -1,0 +1,16 @@
+[codegen]
+description = "Regenerate bok-macros grammar, crate-config, defaults, and JSON Schemas"
+sources = [
+  "codegen/Cargo.*",
+  "codegen/schema/*.toml",
+  "codegen/src/**",
+  "codegen/templates/**",
+]
+outputs = { auto = true }
+run = "cargo run --locked --manifest-path codegen/Cargo.toml"
+env = { CARGO_TARGET_DIR = "codegen/target" }
+
+["codegen:check"]
+description = "Fail when generated bok-macros sources or JSON Schemas are out of date"
+run = "cargo run --locked --manifest-path codegen/Cargo.toml -- --check"
+env = { CARGO_TARGET_DIR = "codegen/target" }

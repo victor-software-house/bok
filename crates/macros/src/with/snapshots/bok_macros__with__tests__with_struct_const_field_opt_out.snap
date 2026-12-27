@@ -1,0 +1,18 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: struct_const_opt_out
+---
+impl OptOutConstWith {
+    /// Returns `self` with `port` updated.
+    #[must_use]
+    pub const fn with_port(mut self, value: u16) -> Self {
+        self.port = value;
+        self
+    }
+    /// Returns `self` with `host` updated.
+    #[must_use]
+    pub fn with_host(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.host = ::core::convert::Into::into(value);
+        self
+    }
+}

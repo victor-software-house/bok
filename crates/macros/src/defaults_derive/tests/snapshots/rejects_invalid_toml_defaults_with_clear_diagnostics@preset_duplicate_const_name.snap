@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+duplicate defaults preset constant `DUP`
+help: disambiguate with `const_name = "..."` inside `preset(...)`

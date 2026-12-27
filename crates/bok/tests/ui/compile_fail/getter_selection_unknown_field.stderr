@@ -1,0 +1,5 @@
+error: unknown field `portx` in `#[bok(getter(only(...)))]`; did you mean `port`?
+ --> tests/ui/compile_fail/getter_selection_unknown_field.rs:4:19
+  |
+4 | #[bok(getter(only(portx)))]
+  |                   ^^^^^

@@ -42,7 +42,7 @@ fn expands_basic_builder_with_smart_defaults_and_to_builder() {
             pub tls: TlsConfig,
             #[bok(iter)]
             pub headers: BTreeMap<String, String>,
-            #[bok(skip)]
+            #[bok(builder(skip))]
             pub internal_id: usize,
         }
     "});
@@ -88,7 +88,7 @@ fn expands_custom_names_no_to_builder_and_scoped_options(
 fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
     let output = render_expansion(indoc! {r#"
         #[derive(Builder)]
-        #[bok(derive(Clone, Debug, PartialEq, Eq), on(String, into), getter)]
+        #[bok(derive(Clone, Debug, PartialEq, Eq), on(String, into), builder(getter))]
         pub struct Request {
             #[bok(start_fn)]
             pub method: String,
@@ -112,12 +112,12 @@ fn expands_optional_builder_getters_for_all_view_shapes() {
             pub path: Option<PathBuf>,
             pub bytes: Option<Vec<u8>>,
             pub count: Option<u8>,
-            #[bok(getter(deref))]
+            #[bok(builder(getter(deref)))]
             pub boxed: Option<Box<str>>,
             pub custom: Option<Custom>,
             #[bok(default)]
             pub timeout: Duration,
-            #[bok(default, getter(deref))]
+            #[bok(default, builder(getter(deref)))]
             pub title: Box<str>,
         }
     "});
@@ -129,7 +129,7 @@ fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
     let const_out = render_expansion(indoc! {r#"
         #[deprecated(since = "0.0.1", note = "use NextConst")]
         #[derive(Builder)]
-        #[bok(const, getter, default, derive(Clone, Debug, PartialEq, Eq))]
+        #[bok(const, builder(getter), default, derive(Clone, Debug, PartialEq, Eq))]
         pub struct ConstCfg {
             #[bok(default = 80_u16)]
             pub port: u16,
@@ -144,19 +144,19 @@ fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
 
     let getters_out = render_expansion(indoc! {r#"
         #[derive(Builder)]
-        #[bok(getter, on(&str, exact), on([u8], exact), on((u8, u16), exact))]
+        #[bok(builder(getter), on(&str, exact), on([u8], exact), on((u8, u16), exact))]
         pub struct GetterModes<'a> {
             #[bok(field)]
             pub local_buf: Vec<String>,
-            #[bok(getter(name = "read_label", ref))]
+            #[bok(builder(getter(name = "read_label", ref)))]
             pub label: &'a str,
-            #[bok(getter(copy))]
+            #[bok(builder(getter(copy)))]
             pub mode: CustomCopy,
-            #[bok(getter(deref))]
+            #[bok(builder(getter(deref)))]
             pub boxed: Box<str>,
-            #[bok(getter(ref))]
+            #[bok(builder(getter(ref)))]
             pub raw_opt: Option<String>,
-            #[bok(no_getter)]
+            #[bok(builder(no_getter))]
             pub hidden: u8,
         }
     "#});
@@ -165,7 +165,7 @@ fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
     let on_out = render_expansion(indoc! {r"
         #[derive(Builder)]
         #[bok(
-            getter,
+            builder(getter),
             on([u8; 2], exact),
             on(Option<_>, overwritable),
             on(Vec<_>, iter, into),
@@ -180,6 +180,22 @@ fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
         }
     "});
     assert_snapshot!("builder_on_patterns_and_opt_getters", on_out);
+}
+
+#[test]
+fn expands_builder_field_selection() {
+    let only_named = render_expansion(indoc! {"
+        #[derive(Builder)]
+        #[bok(builder(only(host, port)))]
+        pub struct SelectedBuilder {
+            pub host: String,
+            pub port: u16,
+            pub internal_id: usize,
+            #[bok(default = 7_u8)]
+            pub version: u8,
+        }
+    "});
+    assert_snapshot!("builder_selection_only_named", only_named);
 }
 
 #[rstest]
@@ -214,18 +230,22 @@ fn computes_exact_child_visibility(
 #[case::flag_on_non_bool("pub struct Bad { #[bok(flag)] pub count: u32 }")]
 #[case::iter_on_non_collection("pub struct Bad { #[bok(iter)] pub count: u32 }")]
 #[case::untyped_custom_map("pub struct Bad { #[bok(map = |x| x)] pub count: u32 }")]
-#[case::reserved_bare_self_rename(r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#)]
+#[case::reserved_bare_self_rename(
+    r#"pub struct Bad { #[bok(builder(rename = "self"))] pub count: u32 }"#
+)]
 #[case::slot_collision("pub struct Bad { pub foo_bar: u8, pub fooBar: u8 }")]
 #[case::typo_struct_option("#[bok(overwritabel)] pub struct Bad { pub count: u32 }")]
 #[case::typo_field_option("pub struct Bad { #[bok(defaltx)] pub count: u32 }")]
 #[case::reserved_bok_state_field("pub struct Bad { pub __bok_state: u8 }")]
 #[case::reserved_direct_field("pub struct Bad { #[bok(field)] pub __bok_state: u8 }")]
 #[case::direct_field_with_default("pub struct Bad { #[bok(field, default)] pub items: Vec<u8> }")]
-#[case::direct_field_with_skip("pub struct Bad { #[bok(field, skip)] pub items: Vec<u8> }")]
+#[case::direct_field_with_skip(
+    "pub struct Bad { #[bok(field, builder(skip))] pub items: Vec<u8> }"
+)]
 #[case::direct_field_with_into("pub struct Bad { #[bok(field, into)] pub items: Vec<u8> }")]
 #[case::start_fn_with_default("pub struct Bad { #[bok(start_fn, default)] pub x: u8 }")]
 #[case::required_with_default("pub struct Bad { #[bok(required, default)] pub x: Option<u8> }")]
-#[case::required_with_skip("pub struct Bad { #[bok(required, skip)] pub x: Option<u8> }")]
+#[case::required_with_skip("pub struct Bad { #[bok(required, builder(skip))] pub x: Option<u8> }")]
 #[case::default_impl_missing_default("#[bok(default)] pub struct Bad { pub x: u8 }")]
 #[case::const_with_into("#[bok(const)] pub struct Bad { #[bok(into)] pub s: &'static str }")]
 #[case::const_with_heap_field("#[bok(const)] pub struct Bad { pub s: String }")]
@@ -235,10 +255,12 @@ fn computes_exact_child_visibility(
 #[case::on_missing_opts("#[bok(on(String))] pub struct Bad { pub s: String }")]
 #[case::on_invalid_opt("#[bok(on(String, bogus))] pub struct Bad { pub s: String }")]
 #[case::on_duplicate_opt("#[bok(on(String, into, exact))] pub struct Bad { pub s: String }")]
-#[case::nested_inactive_scope("#[bok(with(getters(mut)))] pub struct Bad { pub x: u8 }")]
+#[case::nested_inactive_scope("#[bok(with(getter(mut)))] pub struct Bad { pub x: u8 }")]
 #[case::unknown_inactive_struct_opt("#[bok(with(bogus))] pub struct Bad { pub x: u8 }")]
-#[case::nested_inactive_field_scope("pub struct Bad { #[bok(with(getters(skip)))] pub x: u8 }")]
+#[case::nested_inactive_field_scope("pub struct Bad { #[bok(with(getter(skip)))] pub x: u8 }")]
 #[case::unknown_inactive_field_opt("pub struct Bad { #[bok(with(bogus))] pub x: u8 }")]
+#[case::unscoped_skip("pub struct Bad { #[bok(skip)] pub x: u8 }")]
+#[case::unscoped_no_getter("pub struct Bad { #[bok(no_getter)] pub x: u8 }")]
 #[case::method_collision_with_finish(
     r#"#[bok(finish_fn = "port")] pub struct Bad { pub port: u16 }"#
 )]

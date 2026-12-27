@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`skip` must be scoped to its owning derive
+help: use `#[bok(with(skip))]`, `#[bok(getter(skip))]`, `#[bok(builder(skip))]`, `#[bok(defaults(skip))]`, or `#[bok(partial(skip))]`

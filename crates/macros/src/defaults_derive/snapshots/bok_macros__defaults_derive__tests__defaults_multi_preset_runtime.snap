@@ -1,0 +1,32 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: rendered
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "glyphs.toml")
+    );
+};
+impl PromptGlyphs {
+    /// Returns defaults loaded from section `unicode` of `glyphs.toml`.
+    #[must_use]
+    pub fn unicode() -> Self {
+        Self {
+            pointer: ::bok::__private::alloc::string::String::from("›"),
+            mask: '•',
+        }
+    }
+    /// Returns defaults loaded from section `ascii` of `glyphs.toml`.
+    #[must_use]
+    pub fn ascii() -> Self {
+        Self {
+            pointer: ::bok::__private::alloc::string::String::from(">"),
+            mask: '*',
+        }
+    }
+}
+impl ::core::default::Default for PromptGlyphs {
+    fn default() -> Self {
+        Self::unicode()
+    }
+}

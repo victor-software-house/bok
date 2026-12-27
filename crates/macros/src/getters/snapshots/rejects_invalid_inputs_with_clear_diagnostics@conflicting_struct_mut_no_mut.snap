@@ -1,5 +1,0 @@
----
-source: crates/macros/src/getters/tests.rs
-expression: err
----
-duplicate or conflicting `#[bok(mut/no_mut)]` option

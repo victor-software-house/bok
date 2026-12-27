@@ -2,7 +2,7 @@
 
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -10,11 +10,16 @@
     feature = "partial"
 ))]
 pub(crate) mod attr;
-#[cfg(any(feature = "enum-str", feature = "builder"))]
+#[cfg(any(
+    feature = "enum-str",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) mod case;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -23,7 +28,7 @@ pub(crate) mod case;
 pub(crate) mod classify;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -33,7 +38,7 @@ pub(crate) mod classify;
 pub(crate) mod config;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -43,7 +48,7 @@ pub(crate) mod config;
 pub(crate) mod defaults;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
@@ -55,7 +60,7 @@ pub(crate) mod error;
 pub(crate) mod setter;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",

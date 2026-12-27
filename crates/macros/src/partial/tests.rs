@@ -78,11 +78,35 @@ fn expands_empty_and_all_skipped_struct_cleanly() {
     let output = render_expansion(indoc! {"
         #[derive(Partial)]
         pub struct AllSkipped {
-            #[bok(skip)]
+            #[bok(partial(skip))]
             pub internal: u64,
         }
     "});
     assert_snapshot!("partial_all_skipped", output);
+}
+
+#[test]
+fn expands_partial_field_selection() {
+    let only_named = render_expansion(indoc! {"
+        #[derive(Partial)]
+        #[bok(partial(only(host, port)))]
+        pub struct OnlySelected {
+            pub host: String,
+            pub port: u16,
+            pub runtime_id: u64,
+        }
+    "});
+    assert_snapshot!("partial_selection_only_named", only_named);
+
+    let except_named = render_expansion(indoc! {"
+        #[derive(Partial)]
+        #[bok(partial(except(runtime_id)))]
+        pub struct ExceptSelected {
+            pub host: String,
+            pub runtime_id: u64,
+        }
+    "});
+    assert_snapshot!("partial_selection_except", except_named);
 }
 
 #[test]
@@ -133,7 +157,7 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
         #[derive(Partial)]
         #[bok(vis = pub, no_default, partial(vis = pub(crate), default))]
         pub struct OrderCheck {
-            #[bok(vis = pub, partial(vis = pub(crate)))]
+            #[bok(partial(vis = pub(crate)))]
             pub host: String,
         }
     "});
@@ -141,7 +165,7 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
         #[derive(Partial)]
         #[bok(partial(vis = pub(crate), default), vis = pub, no_default)]
         pub struct OrderCheck {
-            #[bok(partial(vis = pub(crate)), vis = pub)]
+            #[bok(partial(vis = pub(crate)))]
             pub host: String,
         }
     "});
@@ -168,7 +192,7 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
     "pub struct Bad { #[bok(partial(nested))] pub child: Option<Child> }"
 )]
 #[case::nested_and_skip_conflict(
-    "pub struct Bad { #[bok(skip, partial(nested))] pub child: Child }"
+    "pub struct Bad { #[bok(partial(skip, nested))] pub child: Child }"
 )]
 #[case::nested_and_wrap_option_conflict(
     "pub struct Bad { #[bok(partial(nested, wrap_option))] pub child: Child }"
@@ -183,20 +207,22 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
     "#[bok(partial(wrap_optionx))] pub struct Bad { pub a: u8 }"
 )]
 #[case::unused_type_param_after_skip(
-    "pub struct Bad<T> { #[bok(skip)] pub skipped: T, pub a: u8 }"
+    "pub struct Bad<T> { #[bok(partial(skip))] pub skipped: T, pub a: u8 }"
 )]
 #[case::unused_lifetime_after_skip(
-    "pub struct Bad<'a> { #[bok(skip)] pub skipped: &'a str, pub a: u8 }"
+    "pub struct Bad<'a> { #[bok(partial(skip))] pub skipped: &'a str, pub a: u8 }"
 )]
 #[case::unused_type_param_after_custom_nested(
     "pub struct Bad<T> { #[bok(partial(nested = ConcretePatch))] pub child: Child<T> }"
 )]
 #[case::unused_type_param_shadowed_by_path_tail(
-    "pub struct Bad<T> { #[bok(skip)] pub skipped: T, pub other: module::T }"
+    "pub struct Bad<T> { #[bok(partial(skip))] pub skipped: T, pub other: module::T }"
 )]
 #[case::unused_type_param_shadowed_by_assoc_binding(
-    "pub struct Bad<Item> { #[bok(skip)] pub skipped: Item, pub iter: Box<dyn Iterator<Item = u8>> }"
+    "pub struct Bad<Item> { #[bok(partial(skip))] pub skipped: Item, pub iter: Box<dyn Iterator<Item = u8>> }"
 )]
+#[case::unscoped_skip_rejected("pub struct Bad { #[bok(skip)] pub a: u8 }")]
+#[case::unscoped_field_vis_rejected("pub struct Bad { #[bok(vis = pub)] pub a: u8 }")]
 fn rejects_invalid_partial_inputs(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));

@@ -4,7 +4,7 @@
 #[cfg(all(
     feature = "builder",
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "enum-str"
 ))]
 mod compile_fail;
@@ -13,14 +13,14 @@ mod edges;
 #[cfg(all(
     feature = "builder",
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "enum-str"
 ))]
 mod hygiene;
 #[cfg(all(
     feature = "builder",
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "enum-str"
 ))]
 mod strict;

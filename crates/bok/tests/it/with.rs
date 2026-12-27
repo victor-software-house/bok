@@ -26,7 +26,7 @@ struct HttpConfig {
     tags: BTreeSet<String>,
     #[bok(iter)]
     headers: BTreeMap<String, String>,
-    #[bok(skip)]
+    #[bok(with(skip))]
     skipped: usize,
 }
 
@@ -46,7 +46,7 @@ struct AppConfig {
     #[bok(map = |(host, port): (&str, u16)| format!("{host}:{port}"))]
     endpoint: String,
     r#type: String,
-    #[bok(rename = "env_name")]
+    #[bok(with(rename = "env_name"))]
     environment: String,
 }
 
@@ -329,4 +329,39 @@ fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
 fn compiles_cleanly_for_deprecated_with_struct() {
     let val = DeprecatedWithTarget::default().with_active();
     assert!(val.active);
+}
+
+#[test]
+fn supports_per_field_const_and_field_selection() {
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+    #[bok(with(no_prefix))]
+    struct MixedConst {
+        label: String,
+        #[bok(with(const))]
+        mask: char,
+    }
+
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
+    #[bok(with(only(port)))]
+    struct SelectedWith {
+        host: String,
+        port: u16,
+    }
+
+    const fn set_mask_const(mut cfg: MixedConst) -> MixedConst {
+        cfg = cfg.mask('*');
+        cfg
+    }
+
+    let updated = set_mask_const(MixedConst::default().label("prompt"));
+    assert_eq!(updated.label, "prompt");
+    assert_eq!(updated.mask, '*');
+
+    let sel = SelectedWith {
+        host: String::from("fixed"),
+        port: 80,
+    }
+    .with_port(443);
+    assert_eq!(sel.host, "fixed");
+    assert_eq!(sel.port, 443);
 }

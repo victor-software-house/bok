@@ -1,13 +1,14 @@
 //! Crate-level global configuration loaded from `[package.metadata.bok]` in
 //! `Cargo.toml` and an optional referenced `config = "bok.toml"` file.
 
+#[rustfmt::skip]
 mod generated;
 pub(crate) mod reader;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeMap;
-#[cfg(any(feature = "getters", feature = "builder"))]
+#[cfg(any(feature = "getter", feature = "builder"))]
 use std::collections::BTreeSet;
 use std::path::{Path as FsPath, PathBuf};
 use std::result::Result as StdResult;
@@ -44,7 +45,7 @@ use crate::attr::DefaultImplMode;
 use crate::attr::NestedDefault;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "partial"
 ))]
@@ -60,7 +61,7 @@ use crate::attr::{BoolPolicy, IntoPolicy};
 use crate::attr::{BuilderGetterDefault, OverwritePolicy, ToBuilderMode};
 #[cfg(feature = "enum-str")]
 use crate::attr::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
-#[cfg(feature = "getters")]
+#[cfg(feature = "getter")]
 use crate::attr::{GetterReturn, MutPolicy};
 #[cfg(feature = "enum-str")]
 use crate::defaults::CaseRule;
@@ -91,10 +92,10 @@ pub(crate) struct BuilderCrateConfig {
     pub(crate) default_impl: Option<DefaultImplMode>,
 }
 
-/// Crate-level defaults for `#[derive(bok::Getters)]`.
-#[cfg(feature = "getters")]
+/// Crate-level defaults for `#[derive(bok::Getter)]`.
+#[cfg(feature = "getter")]
 #[derive(Clone, Default)]
-pub(crate) struct GettersCrateConfig {
+pub(crate) struct GetterCrateConfig {
     pub(crate) prefix: PrefixPolicy,
     pub(crate) suffix: PrefixPolicy,
     pub(crate) getter_return: Option<GetterReturn>,
@@ -137,7 +138,7 @@ pub(crate) struct PartialCrateConfig {
 #[derive(Clone, Default)]
 pub(crate) struct CrateConfig {
     pub(crate) config_file: Option<String>,
-    #[cfg(any(feature = "getters", feature = "builder"))]
+    #[cfg(any(feature = "getter", feature = "builder"))]
     pub(crate) copy_idents: BTreeSet<String>,
     #[cfg(any(
         feature = "builder",
@@ -150,8 +151,8 @@ pub(crate) struct CrateConfig {
     pub(crate) with: WithCrateConfig,
     #[cfg(feature = "builder")]
     pub(crate) builder: BuilderCrateConfig,
-    #[cfg(feature = "getters")]
-    pub(crate) getters: GettersCrateConfig,
+    #[cfg(feature = "getter")]
+    pub(crate) getter: GetterCrateConfig,
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     pub(crate) defaults: DefaultsCrateConfig,
     #[cfg(feature = "enum-str")]

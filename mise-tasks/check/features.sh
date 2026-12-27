@@ -23,6 +23,6 @@ done < <(
   '
 )
 
-cargo check --locked --package bok --no-default-features --features builder,with,getters,enum-str,partial
-cargo check --locked --package bok --no-default-features --features builder,with,getters,enum-str,partial,alloc
+cargo check --locked --package bok --no-default-features --features builder,with,getter,enum-str,partial
+cargo check --locked --package bok --no-default-features --features builder,with,getter,enum-str,partial,alloc
 cargo check --locked --workspace --all-targets --all-features

@@ -22,16 +22,16 @@ cargo add bok --features defaults-toml
 
 ```rust
 use core::time::Duration;
-use bok::{Builder, Getters, With};
+use bok::{Builder, Getter, With};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getter)]
 pub struct HttpConfig {
     pub timeout: Duration,
     pub allow_private_hosts: bool,
     pub user_agent: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Builder, Getters)]
+#[derive(Clone, Debug, PartialEq, Eq, Builder, Getter)]
 pub struct AppConfig {
     pub host: String,
     #[bok(nested, default)]
@@ -55,7 +55,7 @@ assert_eq!(staged.host(), "staging.example.com");
 
 - `builder`: `#[derive(Builder)]`, `.to_builder()`, and `#[bok::builder]` on functions and inherent `impl` blocks.
 - `with`: `#[derive(With)]` for consuming `with_*` updates, nested `FnOnce` transforms, and flag toggles.
-- `getters`: `#[derive(Getters)]` for `foo()` and `foo_mut()` readers with no `get_` prefix.
+- `getter`: `#[derive(Getter)]` for `foo()` and `foo_mut()` readers with no `get_` prefix.
 - `enum-str`: `#[derive(EnumStr)]` for `const fn as_str`, `Display`, `FromStr`, and structured `ParseEnumError`.
 - `partial`: `#[derive(Partial)]` for companion `Partial<Name>` overlay structs with `apply_to`, `merge`, and `is_empty`.
 - `defaults-toml`, `defaults-yaml`, `defaults`: `#[derive(Defaults)]` loads TOML and YAML defaults at compile time.

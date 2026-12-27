@@ -13,11 +13,11 @@
         vis = pub(crate)
     ),
     with(prefix = "set_"),
-    getters(mut)
+    getter(mut)
 )]
 struct Service {
     #[bok(builder(rename = "kind", no_setter_prefix))]
     r#type: String,
-    #[bok(overwritable, vis = pub, getter(no_prefix))]
+    #[bok(overwritable, builder(vis = pub, getter(no_prefix)))]
     port: u16,
 }

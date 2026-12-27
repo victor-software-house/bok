@@ -34,7 +34,7 @@ struct ClientConfig {
     tags: BTreeSet<u16>,
     #[bok(map = |secs: u64| Duration::from_secs(secs), default = Duration::from_secs(5))]
     timeout: Duration,
-    #[bok(skip, default = 77_usize)]
+    #[bok(builder(skip), default = 77_usize)]
     internal_id: usize,
 }
 
@@ -67,7 +67,7 @@ where
     no_to_builder
 )]
 struct CustomNamed {
-    #[bok(rename = "kind")]
+    #[bok(builder(rename = "kind"))]
     r#type: String,
 }
 
@@ -182,14 +182,14 @@ fn supports_generics_lifetimes_const_params_overwritable_and_custom_names() {
     assert_eq!(custom.r#type, "http");
 }
 
-#[cfg(all(feature = "defaults-toml", feature = "with", feature = "getters"))]
+#[cfg(all(feature = "defaults-toml", feature = "with", feature = "getter"))]
 #[test]
-fn composes_defaults_with_getters_and_builder_on_one_struct() {
+fn composes_defaults_with_getter_and_builder_on_one_struct() {
     use core::num::NonZeroU16;
 
-    use bok::{Defaults, Getters, With};
+    use bok::{Defaults, Getter, With};
 
-    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults, With, Getters, Builder)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Defaults, With, Getter, Builder)]
     #[bok(
         file = "tests/fixtures/defaults.toml",
         section = "service",
@@ -228,7 +228,7 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
     #[bok(builder(setter_prefix = "set_"))]
     struct Cache<S> {
         store: S,
-        #[bok(rename = "state")]
+        #[bok(builder(rename = "state"))]
         _state: u8,
     }
 
@@ -363,14 +363,14 @@ fn supports_direct_builder_fields_with_custom_helpers_and_to_builder() {
     assert_eq!(rebuilt.transforms.len(), 1);
 }
 
-#[cfg(all(feature = "with", feature = "getters"))]
+#[cfg(all(feature = "with", feature = "getter"))]
 #[test]
-fn composes_direct_builder_fields_with_scoped_with_and_getters_options() {
-    use bok::{Getters, With};
+fn composes_direct_builder_fields_with_scoped_with_and_getter_options() {
+    use bok::{Getter, With};
 
-    #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters, Builder)]
+    #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getter, Builder)]
     struct Composed {
-        #[bok(field, getters(skip), with(iter))]
+        #[bok(field, getter(skip), with(iter))]
         labels: Vec<String>,
         host: String,
     }
@@ -381,6 +381,28 @@ fn composes_direct_builder_fields_with_scoped_with_and_getters_options() {
 
     let updated = cfg.with_labels(["alpha", "beta"]);
     assert_eq!(updated.labels, vec!["alpha", "beta"]);
+}
+
+#[test]
+fn supports_builder_field_selection_only_and_except() {
+    #[derive(Debug, PartialEq, Eq, Builder)]
+    #[bok(builder(only(host, port)))]
+    struct Selected {
+        host: String,
+        port: u16,
+        #[bok(default = 9_u8)]
+        version: u8,
+        internal: usize,
+    }
+
+    let built = Selected::builder()
+        .host("api.example.com")
+        .port(443)
+        .build();
+    assert_eq!(built.host, "api.example.com");
+    assert_eq!(built.port, 443);
+    assert_eq!(built.version, 9);
+    assert_eq!(built.internal, 0);
 }
 
 mod parity;

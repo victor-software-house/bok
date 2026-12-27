@@ -1,7 +1,7 @@
 use bok::With;
 
 #[derive(With)]
-#[bok(with(getters(mut)))]
+#[bok(with(getter(mut)))]
 struct NestedScopeRejected {
     port: u16,
 }

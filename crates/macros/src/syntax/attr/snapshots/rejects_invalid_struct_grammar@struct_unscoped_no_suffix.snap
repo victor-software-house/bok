@@ -3,4 +3,4 @@ source: crates/macros/src/syntax/attr/tests.rs
 expression: err
 ---
 `no_suffix` must be scoped to its owning derive
-help: use `#[bok(getters(suffix = "..."))]` or `#[bok(getters(no_suffix))]`
+help: use `#[bok(getter(suffix = "..."))]` or `#[bok(partial(suffix = "..."))]`

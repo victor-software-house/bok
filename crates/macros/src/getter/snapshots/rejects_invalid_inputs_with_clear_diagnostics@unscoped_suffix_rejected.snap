@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`suffix` must be scoped to its owning derive
+help: use `#[bok(getter(suffix = "..."))]` or `#[bok(partial(suffix = "..."))]`

@@ -1,5 +1,0 @@
----
-source: crates/macros/src/syntax/config/tests.rs
-expression: err.to_string()
----
-unknown `[package.metadata.bok].getters` key `bogus`

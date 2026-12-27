@@ -1,7 +1,7 @@
 use bok::Builder;
 
 #[derive(Builder)]
-#[bok(getter)]
+#[bok(builder(getter))]
 struct Endpoint {
     host: String,
     port: u16,

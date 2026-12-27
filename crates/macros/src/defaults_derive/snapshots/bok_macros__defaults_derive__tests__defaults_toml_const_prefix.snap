@@ -8,7 +8,7 @@ const _: () = {
     );
 };
 impl ServiceDefaults {
-    /// Compile-time defaults loaded from `defaults.toml`.
+    /// Compile-time defaults loaded from section `service` of `defaults.toml`.
     pub const DEFAULTS: Self = Self {
         name: "bok-api",
         port: 8080u16,
@@ -24,7 +24,7 @@ impl ServiceDefaults {
         ports: [80u16, 443u16],
         optional_tag: ::core::option::Option::None,
     };
-    /// Returns compile-time defaults loaded from `defaults.toml`.
+    /// Returns compile-time defaults loaded from section `service` of `defaults.toml`.
     #[must_use]
     pub const fn defaults() -> Self {
         Self::DEFAULTS

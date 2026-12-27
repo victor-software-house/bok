@@ -11,8 +11,10 @@ use syn::{Error, ExprClosure, Field, Ident, Pat, PatType, Path as RustPath, Resu
 use super::emit::emit_typed_expr;
 use super::emit_inline::emit_inline_field;
 use super::node::ConfigNode;
-use super::{DefaultsFieldOptions, DefaultsStructOptions};
-use crate::attr::{ConstMode, DefaultFallback, UnknownPolicy, raw_stem};
+use super::{DefaultsFieldOptions, ResolvedPreset};
+use crate::attr::{
+    ConstMode, DefaultFallback, FieldInclusion, SelectedField, UnknownPolicy, raw_stem,
+};
 use crate::classify::option_inner;
 use crate::error::{MacroError, combine_error, suggest};
 
@@ -54,45 +56,31 @@ impl ConsumedNode {
     }
 }
 
-pub(super) fn resolve_struct_fields(
-    fields: &[&Field],
-    struct_opts: &DefaultsStructOptions,
+pub(super) fn resolve_preset_fields(
+    selected: &[SelectedField<'_, DefaultsFieldOptions>],
+    preset: &ResolvedPreset,
+    crate_path: &RustPath,
     section: &ConfigNode,
     section_map: &BTreeMap<String, ConfigNode>,
-    file_rel: &str,
-    file_span: Span,
 ) -> Result<Vec<TokenStream>> {
     let mut consumed = ConsumedNode::new_partial();
-    let mut field_inits = Vec::with_capacity(fields.len());
+    let mut field_inits = Vec::with_capacity(selected.len());
     let mut errors: Option<Error> = None;
 
-    for field in fields {
-        let Some(ident) = field.ident.as_ref() else {
-            combine_error(
-                &mut errors,
-                MacroError::InvalidUsage {
-                    message: String::from("expected a named struct field"),
-                    help: None,
-                    span: field.span(),
-                }
-                .into(),
-            );
-            continue;
-        };
-        let field_opts = match DefaultsFieldOptions::parse(&field.attrs) {
-            Ok(opts) => opts,
-            Err(err) => {
-                combine_error(&mut errors, err);
-                continue;
-            }
-        };
+    for SelectedField {
+        field,
+        ident,
+        opts: field_opts,
+        inclusion,
+    } in selected
+    {
         let field_stem = raw_stem(ident);
         let key_path = field_opts
             .key
             .get()
             .map_or(field_stem.as_str(), String::as_str);
-        let segments: Vec<&str> = key_path.split('.').collect();
-        if !field_opts.skip.is_set() {
+        if inclusion.is_included() {
+            let segments: Vec<&str> = key_path.split('.').collect();
             consumed.mark_path(&segments);
         }
 
@@ -100,10 +88,11 @@ pub(super) fn resolve_struct_fields(
             field,
             ident,
             key_path,
-            &field_opts,
+            field_opts,
+            *inclusion,
             section,
-            struct_opts.const_mode,
-            &struct_opts.crate_path,
+            preset.const_mode,
+            crate_path,
         ) {
             Ok(init) => field_inits.push(quote! { #ident: #init }),
             Err(err) => combine_error(&mut errors, err),
@@ -114,16 +103,8 @@ pub(super) fn resolve_struct_fields(
         return Err(err);
     }
 
-    if struct_opts.unknown_policy == UnknownPolicy::Deny {
-        check_unknown_keys(
-            section_map,
-            &consumed,
-            "",
-            struct_opts,
-            file_rel,
-            file_span,
-            &mut errors,
-        );
+    if preset.unknown_policy == UnknownPolicy::Deny {
+        check_unknown_keys(section_map, &consumed, "", preset, &mut errors);
         if let Some(err) = errors {
             return Err(err);
         }
@@ -136,9 +117,7 @@ fn check_unknown_keys(
     map: &BTreeMap<String, ConfigNode>,
     consumed: &ConsumedNode,
     prefix: &str,
-    struct_opts: &DefaultsStructOptions,
-    file_rel: &str,
-    file_span: Span,
+    preset: &ResolvedPreset,
     errors: &mut Option<Error>,
 ) {
     let ConsumedNode::Partial(children) = consumed else {
@@ -150,16 +129,16 @@ fn check_unknown_keys(
         match children.get(key) {
             None => {
                 let hint = suggest::suffix(key, &expected);
-                let section_desc = struct_opts.section.get().map_or_else(
-                    || format!("`{file_rel}`"),
-                    |section| format!("section `{section}` in `{file_rel}`"),
+                let section_desc = preset.section.as_ref().map_or_else(
+                    || format!("`{}`", preset.file_rel),
+                    |(section, _)| format!("section `{section}` in `{}`", preset.file_rel),
                 );
                 combine_error(
                     errors,
                     MacroError::InvalidUsage {
                         message: format!("unknown key `{full_key}` in {section_desc}{hint}"),
                         help: None,
-                        span: file_span,
+                        span: preset.file_span,
                     }
                     .into(),
                 );
@@ -167,31 +146,28 @@ fn check_unknown_keys(
             Some(ConsumedNode::Whole) => {}
             Some(child @ ConsumedNode::Partial(_)) => {
                 if let Some(sub_map) = node.as_map() {
-                    check_unknown_keys(
-                        sub_map,
-                        child,
-                        &full_key,
-                        struct_opts,
-                        file_rel,
-                        file_span,
-                        errors,
-                    );
+                    check_unknown_keys(sub_map, child, &full_key, preset, errors);
                 }
             }
         }
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper resolving one struct field initializer against a preset section"
+)]
 fn resolve_field_init(
     field: &Field,
     ident: &Ident,
     key_path: &str,
     field_opts: &DefaultsFieldOptions,
+    inclusion: FieldInclusion,
     section: &ConfigNode,
     mode: ConstMode,
     crate_path: &RustPath,
 ) -> Result<TokenStream> {
-    if field_opts.skip.is_set() {
+    if inclusion == FieldInclusion::Excluded {
         return emit_fallback(field_opts, mode, field.span());
     }
     if field_opts.nested.is_set() {

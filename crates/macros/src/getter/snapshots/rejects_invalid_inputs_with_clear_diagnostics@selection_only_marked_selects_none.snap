@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`#[bok(getter(only))]` selected zero fields
+help: mark included fields with `#[bok(<derive>)]` or `#[bok(<derive>(...))]`, or pass explicit field names in `only(a, b)`

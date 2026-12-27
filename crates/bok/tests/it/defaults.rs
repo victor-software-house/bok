@@ -46,7 +46,7 @@ mod toml_defaults {
         tls: TlsDefaults,
         #[bok(default = 5_u8)]
         retries: u8,
-        #[bok(skip)]
+        #[bok(defaults(skip))]
         runtime_counter: usize,
     }
 
@@ -204,6 +204,46 @@ mod toml_defaults {
     fn compiles_cleanly_for_deprecated_defaults_struct() {
         assert_eq!(DeprecatedDefaultsTarget::default().ttl_secs, 300);
     }
+
+    #[cfg(feature = "getter")]
+    #[test]
+    fn loads_multiple_named_presets_into_one_struct_without_twin_types() {
+        use bok::Getter;
+
+        #[derive(Clone, Debug, PartialEq, Eq, Defaults, With, Getter)]
+        #[bok(
+            defaults(
+                file = "tests/fixtures/glyphs.toml",
+                preset(section = "unicode", default),
+                preset(section = "ascii"),
+            ),
+            with(no_prefix),
+            getter(suffix = "_glyph")
+        )]
+        struct PromptGlyphs {
+            pointer: String,
+            done: String,
+            #[bok(with(const), getter(rename = "mask_char", no_suffix))]
+            mask: char,
+        }
+
+        const fn override_mask(glyphs: PromptGlyphs) -> PromptGlyphs {
+            glyphs.mask('#')
+        }
+
+        let uni = PromptGlyphs::unicode();
+        assert_eq!(uni, PromptGlyphs::default());
+        assert_eq!(uni.pointer_glyph(), "›");
+        assert_eq!(uni.done_glyph(), "✓");
+        assert_eq!(uni.mask_char(), '•');
+
+        let ascii = PromptGlyphs::ascii();
+        assert_eq!(ascii.pointer_glyph(), ">");
+        assert_eq!(ascii.done_glyph(), "+");
+        assert_eq!(ascii.mask_char(), '*');
+
+        assert_eq!(override_mask(ascii).mask_char(), '#');
+    }
 }
 
 #[cfg(feature = "defaults-yaml")]
@@ -277,12 +317,12 @@ mod yaml_defaults {
         assert_eq!(RuntimeNamedDefault::preset().port, 9090);
     }
 
-    #[cfg(feature = "getters")]
+    #[cfg(feature = "getter")]
     #[test]
     fn omits_unrequested_defaults_method_to_avoid_field_and_method_collisions() {
-        use bok::Getters;
+        use bok::Getter;
 
-        #[derive(Clone, Debug, PartialEq, Eq, Defaults, Getters)]
+        #[derive(Clone, Debug, PartialEq, Eq, Defaults, Getter)]
         #[bok(file = "tests/fixtures/defaults.yaml", section = "http", allow_unknown)]
         struct WithDefaultsField {
             #[bok(key = "host")]

@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`except` must be scoped to its owning derive
+help: field selection belongs on the struct (e.g. `#[bok(getter(only(...)))]` or `#[bok(with(except(...)))]`)

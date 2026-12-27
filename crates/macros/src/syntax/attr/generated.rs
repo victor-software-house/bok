@@ -5,7 +5,7 @@ pub(crate) mod atoms;
 pub(crate) mod enum_grammar;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -14,7 +14,7 @@ pub(crate) mod enum_grammar;
 pub(crate) mod field_grammar;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
@@ -23,7 +23,7 @@ pub(crate) mod field_grammar;
 pub(crate) mod struct_grammar;
 #[cfg(any(
     feature = "with",
-    feature = "getters",
+    feature = "getter",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",

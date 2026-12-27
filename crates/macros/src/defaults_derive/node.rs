@@ -16,7 +16,7 @@ use toml_edit::{Document, Item, Value};
 use crate::defaults::format_canonical;
 
 /// Supported declarative defaults file formats.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum SourceFormat {
     Toml,
     Yaml,

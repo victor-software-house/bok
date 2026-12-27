@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+duplicate field `a` in `only(...)`

@@ -1,5 +1,5 @@
-//! Shared getter view resolution and emission used by both `#[derive(Getters)]`
-//! and `Builder` `#[bok(getter)]` readers.
+//! Shared getter view resolution and emission used by both `#[derive(Getter)]`
+//! and `Builder` `#[bok(builder(getter))]` readers.
 
 use std::collections::BTreeSet;
 

@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+invalid `suffix`: empty string is not allowed
+help: use `no_suffix` to omit the suffix

@@ -44,7 +44,7 @@
 [fn-builder-parity]: ../../../crates/bok/tests/it/fn_builder/parity.rs
 [defaults-it]: ../../../crates/bok/tests/it/defaults.rs
 [enum-str-it]: ../../../crates/bok/tests/it/enum_str.rs
-[getters-it]: ../../../crates/bok/tests/it/getters.rs
+[getters-it]: ../../../crates/bok/tests/it/getter.rs
 [with-it]: ../../../crates/bok/tests/it/with.rs
 [robustness-it]: ../../../crates/bok/tests/it/robustness.rs
 [features-sh]: ../../../mise-tasks/check/features.sh

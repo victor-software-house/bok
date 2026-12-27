@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`only(...)` requires at least one field name

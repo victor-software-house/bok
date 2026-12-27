@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: err
+---
+`#[derive(Getter)]` requires a struct with named fields; unit structs have no fields

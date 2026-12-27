@@ -3,7 +3,7 @@ name = "bok-codegen"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.101.0"
-description = "Generates bok-macros grammar, crate-config, and defaults modules from declarative TOML schemas"
+description = "Generates bok-macros grammar, crate-config, defaults modules, and JSON Schemas from declarative TOML schemas"
 license = "MIT"
 repository = "https://github.com/victor-software-house/bok"
 publish = false
@@ -16,9 +16,17 @@ askama = { version = "0.16.1", default-features = false, features = [
   "config",
   "derive",
 ] }
+indoc = "2.0.8"
+prettyplease = "0.3.0"
+schemars = { version = "1.2.3", default-features = false, features = ["derive"] }
 serde = { version = "1.0.230", default-features = false, features = [
   "std",
   "derive",
+] }
+serde_json = { version = "1.0.157", default-features = false, features = ["std"] }
+syn = { version = "3.0.10", default-features = false, features = [
+  "full",
+  "parsing",
 ] }
 thiserror = { version = "2.0.21", default-features = false }
 toml = { version = "1.1.8", default-features = false, features = [
