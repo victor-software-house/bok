@@ -1,5 +1,17 @@
 # Changelog
 
+## bok [0.0.4](https://github.com/victor-software-house/bok/compare/v0.0.3...v0.0.4) - 2026-12-27
+
+- Redesign `bok` around strict per-derive scoping, unified field selection, per-field `with(const)`, and multi-preset `#[derive(bok::Defaults)]` ([`7fa444d`](https://github.com/victor-software-house/bok/commit/7fa444d322ec0100b07db953e40adc34a5831c30)).
+
+  - Rename `#[derive(bok::Getters)]` to `#[derive(bok::Getter)]`, feature `getters` to `getter`, attribute scope `getters(...)` to `getter(...)`, and config section `[getter]`.
+  - Require derive scoping on struct-field `skip`, `rename`, `vis`, `no_getter`, `only`, and `except`, plus struct-level `only`, `except`, `no_getter`, `preset`, and affixes.
+  - Add mutually exclusive `only(...)`, `except(...)`, and bare `only` + `#[bok(<derive>)]` field selection across `Getter`, `With`, `Partial`, `Builder`, and `Defaults`.
+  - Add per-field `with(const)` and `with(no_const)` overrides so structs with owned fields can still expose `const fn` setters on `Copy` fields.
+  - Add `#[bok(defaults(file = "...", preset(section = "...", default), preset(...)))]` multi-preset loading on one struct without twin helper structs.
+  - Publish JSON Schemas for `bok.toml` (`schemas/bok.schema.json`) and internal codegen inputs via pure-Rust `schemars` + `prettyplease` codegen.
+- Graduate `bok` `0.0.4` from the release train to a stable patch release ([`6e6db5b`](https://github.com/victor-software-house/bok/commit/6e6db5bb153145f7b0d066d91a83695d69941aa9)).
+
 ## bok [0.0.4-rc.1](https://github.com/victor-software-house/bok/compare/v0.0.3...v0.0.4-rc.1) - 2026-12-27
 
 - Redesign `bok` around strict per-derive scoping, unified field selection, per-field `with(const)`, and multi-preset `#[derive(bok::Defaults)]` ([`7fa444d`](https://github.com/victor-software-house/bok/commit/7fa444d322ec0100b07db953e40adc34a5831c30)).
