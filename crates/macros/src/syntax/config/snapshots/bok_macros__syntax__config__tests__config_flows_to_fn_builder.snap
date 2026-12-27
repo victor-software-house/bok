@@ -1,0 +1,187 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: fn_out
+---
+/// Typestate markers for [`FetchBuilder`].
+pub mod fetch_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `id`.
+        type Id: ::custom_bok::state::FieldSlot;
+        /// Typestate slot for `host`.
+        type Host: ::custom_bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Id = ::custom_bok::state::Unset;
+        type Host = ::custom_bok::state::Unset;
+    }
+    /// Transition marking `id` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetId<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetId<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetId<S> {
+        type Id = ::custom_bok::state::Set<members::Id>;
+        type Host = S::Host;
+    }
+    /// Transition marking `host` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetHost<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetHost<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetHost<S> {
+        type Id = S::Id;
+        type Host = ::custom_bok::state::Set<members::Host>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Id: ::custom_bok::state::AssignedSlot<members::Id>,
+            Host: ::custom_bok::state::AssignedSlot<members::Host>,
+        > {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Id: ::custom_bok::state::AssignedSlot<members::Id>,
+        S::Host: ::custom_bok::state::AssignedSlot<members::Host>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `id`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Id;
+        /// Field marker for `host`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Host;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for `fetch`.
+#[must_use]
+pub struct FetchBuilder<__BokState: fetch_builder::State = fetch_builder::Empty> {
+    __bok_field_id: <__BokState::Id as ::custom_bok::state::FieldSlot>::Storage<UserId>,
+    __bok_field_host: <__BokState::Host as ::custom_bok::state::FieldSlot>::Storage<
+        String,
+    >,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<__BokState: fetch_builder::State> ::core::fmt::Debug for FetchBuilder<__BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(FetchBuilder))
+            .field_with(
+                ::core::stringify!(id),
+                |f| {
+                    <__BokState::Id as ::custom_bok::state::FieldSlot>::fmt_slot::<
+                        UserId,
+                    >(&self.__bok_field_id, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(host),
+                |f| {
+                    <__BokState::Host as ::custom_bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.__bok_field_host, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<__BokState: fetch_builder::State> FetchBuilder<__BokState> {
+    /// Sets `id`.
+    #[must_use]
+    pub fn set_id(
+        self,
+        value: UserId,
+    ) -> FetchBuilder<fetch_builder::SetId<__BokState>> {
+        FetchBuilder {
+            __bok_field_id: value,
+            __bok_field_host: self.__bok_field_host,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `host`.
+    #[must_use]
+    pub fn set_host(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> FetchBuilder<fetch_builder::SetHost<__BokState>> {
+        FetchBuilder {
+            __bok_field_id: self.__bok_field_id,
+            __bok_field_host: ::core::convert::Into::into(value),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `id`.
+    #[must_use]
+    pub fn peek_id(&self) -> UserId
+    where
+        __BokState::Id: ::custom_bok::state::AssignedSlot<fetch_builder::members::Id>,
+    {
+        *(<__BokState::Id as ::custom_bok::state::AssignedSlot<
+            fetch_builder::members::Id,
+        >>::as_value(&self.__bok_field_id))
+    }
+    /// Returns `host`.
+    #[must_use]
+    pub fn peek_host(&self) -> &str
+    where
+        __BokState::Host: ::custom_bok::state::AssignedSlot<
+            fetch_builder::members::Host,
+        >,
+    {
+        ::core::ops::Deref::deref(
+            <__BokState::Host as ::custom_bok::state::AssignedSlot<
+                fetch_builder::members::Host,
+            >>::as_value(&self.__bok_field_host),
+        )
+    }
+    /// Calls `fetch` with the configured arguments.
+    pub fn call(self) -> usize
+    where
+        __BokState::Id: ::custom_bok::state::AssignedSlot<fetch_builder::members::Id>,
+        __BokState::Host: ::custom_bok::state::AssignedSlot<
+            fetch_builder::members::Host,
+        >,
+    {
+        let id: UserId = <__BokState::Id as ::custom_bok::state::AssignedSlot<
+            fetch_builder::members::Id,
+        >>::into_value(self.__bok_field_id);
+        let host: String = <__BokState::Host as ::custom_bok::state::AssignedSlot<
+            fetch_builder::members::Host,
+        >>::into_value(self.__bok_field_host);
+        let _ = (id, host);
+        0
+    }
+}
+/// Starts a new [`FetchBuilder`].
+#[must_use]
+pub fn fetch() -> FetchBuilder<fetch_builder::Empty> {
+    FetchBuilder {
+        __bok_field_id: (),
+        __bok_field_host: (),
+        __bok_state: ::core::marker::PhantomData,
+    }
+}

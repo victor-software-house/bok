@@ -60,4 +60,4 @@ Every `bok` derive SHALL have `rstest` tables, reviewed `insta` snapshots, `tryb
 - **WHEN** `INSTA_UPDATE=no mise run -c verify` runs
 - **THEN** all unit, integration, doctest, `trybuild`, and `#![no_std]` tests pass with zero warnings.
 
-[defaults-toml]: ../../../../../crates/macros/src/assets/defaults.toml
+[defaults-toml]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/assets/defaults.toml

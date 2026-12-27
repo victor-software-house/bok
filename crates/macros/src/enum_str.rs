@@ -10,104 +10,60 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::spanned::Spanned;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Fields, Ident, LitStr, Path, Result, Type, Variant,
+    Attribute, Data, DeriveInput, Error, Fields, Ident, Path as RustPath, Result, Type, Variant,
     Visibility, parse_quote, parse_str, parse2,
 };
 
 use self::emit::{emit_from_str, emit_inherent};
-use crate::attr::{combine_error, deprecated_attrs, set_once, unknown_option};
+use crate::attr::atoms::{CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom};
+use crate::attr::enum_grammar::{EnumAttr, VariantAttr};
+use crate::attr::{
+    AttrSlot, EmitToggle, MatchMode, ReceiverMode, TrimMode, deprecated_attrs,
+    expect_deprecated_attr, parse_bok_attrs,
+};
 use crate::case::{capitalize, split_words};
-use crate::defaults::MacroDefaults;
-use crate::suggest;
+use crate::config::CrateConfig;
+use crate::defaults::{CaseRule, naming};
+use crate::error::{MacroError, combine_error, suggest};
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum CaseRule {
-    #[default]
-    Kebab,
-    Snake,
-    ScreamingSnake,
-    ScreamingKebab,
-    Camel,
-    Pascal,
-    Lower,
-    Upper,
+fn parse_case_rule(raw: &str, span: Span) -> Result<CaseRule> {
+    CaseRule::from_name(raw).ok_or_else(|| {
+        let hint = suggest::suffix(raw, CaseRule::ALL_NAMES);
+        let expected = CaseRule::ALL_NAMES.join(", ");
+        MacroError::InvalidUsage {
+            message: format!(
+                "unknown `rename_all` case `{raw}`{hint}; expected one of: {expected}"
+            ),
+            help: None,
+            span,
+        }
+        .into()
+    })
 }
 
-impl CaseRule {
-    fn parse(raw: &str, span: Span) -> Result<Self> {
-        match raw {
-            "kebab-case" => Ok(Self::Kebab),
-            "snake_case" => Ok(Self::Snake),
-            "SCREAMING_SNAKE_CASE" => Ok(Self::ScreamingSnake),
-            "SCREAMING-KEBAB-CASE" => Ok(Self::ScreamingKebab),
-            "camelCase" => Ok(Self::Camel),
-            "PascalCase" => Ok(Self::Pascal),
-            "lowercase" => Ok(Self::Lower),
-            "UPPERCASE" => Ok(Self::Upper),
-            _ => {
-                let styles = &MacroDefaults::get().options.case_styles;
-                let hint = suggest::suffix(raw, styles);
-                let expected = styles.join(", ");
-                Err(Error::new(
-                    span,
-                    format!("unknown `rename_all` case `{raw}`{hint}; expected one of: {expected}"),
-                ))
+fn format_variant_name(rule: CaseRule, ident: &Ident) -> String {
+    let text = ident.to_string();
+    let words = split_words(text.trim_prefix("r#"));
+    match rule {
+        CaseRule::Kebab => words.join("-"),
+        CaseRule::Snake => words.join("_"),
+        CaseRule::ScreamingSnake => words.join("_").to_ascii_uppercase(),
+        CaseRule::ScreamingKebab => words.join("-").to_ascii_uppercase(),
+        CaseRule::Lower => words.concat(),
+        CaseRule::Upper => words.concat().to_ascii_uppercase(),
+        CaseRule::Pascal => words.iter().map(|word| capitalize(word)).collect(),
+        CaseRule::Camel => {
+            let mut iter = words.iter();
+            let Some(first) = iter.next() else {
+                return String::new();
+            };
+            let mut out = first.clone();
+            for word in iter {
+                out.push_str(&capitalize(word));
             }
+            out
         }
     }
-
-    fn format(self, ident: &Ident) -> String {
-        let text = ident.to_string();
-        let words = split_words(text.trim_prefix("r#"));
-        match self {
-            Self::Kebab => words.join("-"),
-            Self::Snake => words.join("_"),
-            Self::ScreamingSnake => words.join("_").to_ascii_uppercase(),
-            Self::ScreamingKebab => words.join("-").to_ascii_uppercase(),
-            Self::Lower => words.concat(),
-            Self::Upper => words.concat().to_ascii_uppercase(),
-            Self::Pascal => words.iter().map(|word| capitalize(word)).collect(),
-            Self::Camel => {
-                let mut iter = words.iter();
-                let Some(first) = iter.next() else {
-                    return String::new();
-                };
-                let mut out = first.clone();
-                for word in iter {
-                    out.push_str(&capitalize(word));
-                }
-                out
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum MatchMode {
-    #[default]
-    Sensitive,
-    Insensitive,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum TrimMode {
-    #[default]
-    Exact,
-    Trim,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(super) enum ReceiverMode {
-    #[default]
-    Ref,
-    Copy,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum EmitToggle {
-    #[default]
-    Emit,
-    Skip,
 }
 
 pub(super) struct EnumOptions {
@@ -119,94 +75,81 @@ pub(super) struct EnumOptions {
     from_str: EmitToggle,
     pub(super) custom_err: Option<Type>,
     vis: Option<Visibility>,
-    pub(super) crate_path: Path,
+    pub(super) crate_path: RustPath,
 }
 
-impl Default for EnumOptions {
-    fn default() -> Self {
-        let crate_path = parse_str(&MacroDefaults::get().naming.crate_path)
-            .unwrap_or_else(|_| parse_quote!(::bok));
+impl EnumOptions {
+    fn from_config(config: &CrateConfig) -> Self {
+        let crate_path = config.parsed_crate_path().unwrap_or_else(|| {
+            parse_str(naming::CRATE_PATH).unwrap_or_else(|_| parse_quote!(::bok))
+        });
         Self {
-            rename_all: CaseRule::default(),
-            match_mode: MatchMode::default(),
-            trim_mode: TrimMode::default(),
-            receiver_mode: ReceiverMode::default(),
-            display: EmitToggle::default(),
-            from_str: EmitToggle::default(),
+            rename_all: config.enum_str.rename_all.unwrap_or_default(),
+            match_mode: config.enum_str.match_mode.unwrap_or_default(),
+            trim_mode: config.enum_str.trim_mode.unwrap_or_default(),
+            receiver_mode: config.enum_str.receiver_mode.unwrap_or_default(),
+            display: config.enum_str.display.unwrap_or_default(),
+            from_str: config.enum_str.from_str.unwrap_or_default(),
             custom_err: None,
             vis: None,
             crate_path,
         }
     }
-}
 
-#[derive(Default)]
-struct EnumOptionSpans {
-    rename_all: Option<Span>,
-    case: Option<Span>,
-    trim: Option<Span>,
-    copy: Option<Span>,
-    display: Option<Span>,
-    from_str: Option<Span>,
-    err: Option<Span>,
-    vis: Option<Span>,
-    crate_path: Option<Span>,
-}
+    fn parse(attrs: &[Attribute], config: &CrateConfig) -> Result<Self> {
+        let mut options = Self::from_config(config);
+        let mut rename_all: AttrSlot<CaseRule> = AttrSlot::default();
+        let mut match_mode: AttrSlot<MatchMode> = AttrSlot::default();
+        let mut trim_mode: AttrSlot<TrimMode> = AttrSlot::default();
+        let mut receiver_mode: AttrSlot<ReceiverMode> = AttrSlot::default();
+        let mut display: AttrSlot<EmitToggle> = AttrSlot::default();
+        let mut from_str: AttrSlot<EmitToggle> = AttrSlot::default();
+        let mut custom_err: AttrSlot<Type> = AttrSlot::default();
+        let mut vis: AttrSlot<Visibility> = AttrSlot::default();
+        let mut crate_path: AttrSlot<RustPath> = AttrSlot::default();
 
-impl EnumOptions {
-    fn parse(attrs: &[Attribute]) -> Result<Self> {
-        let mut options = Self::default();
-        let mut spans = EnumOptionSpans::default();
-        let allowed = &MacroDefaults::get().options.enum_opts;
-
-        for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| {
-                let span = meta.path.span();
-                let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "enum", allowed));
-                };
-                match ident.to_string().as_str() {
-                    "rename_all" => {
-                        set_once(&mut spans.rename_all, span, "rename_all")?;
-                        let lit: LitStr = meta.value()?.parse()?;
-                        options.rename_all = CaseRule::parse(&lit.value(), lit.span())?;
-                    }
-                    "case_insensitive" => {
-                        set_once(&mut spans.case, span, "case_insensitive")?;
-                        options.match_mode = MatchMode::Insensitive;
-                    }
-                    "trim" => {
-                        set_once(&mut spans.trim, span, "trim")?;
-                        options.trim_mode = TrimMode::Trim;
-                    }
-                    "copy" => {
-                        set_once(&mut spans.copy, span, "copy")?;
-                        options.receiver_mode = ReceiverMode::Copy;
-                    }
-                    "no_display" => {
-                        set_once(&mut spans.display, span, "no_display")?;
-                        options.display = EmitToggle::Skip;
-                    }
-                    "no_from_str" => {
-                        set_once(&mut spans.from_str, span, "no_from_str")?;
-                        options.from_str = EmitToggle::Skip;
-                    }
-                    "err" => {
-                        set_once(&mut spans.err, span, "err")?;
-                        options.custom_err = Some(meta.value()?.parse()?);
-                    }
-                    "vis" => {
-                        set_once(&mut spans.vis, span, "vis")?;
-                        options.vis = Some(meta.value()?.parse()?);
-                    }
-                    "crate" => {
-                        set_once(&mut spans.crate_path, span, "crate")?;
-                        options.crate_path = meta.value()?.parse()?;
-                    }
-                    _ => return Err(unknown_option(&meta, "enum", allowed)),
+        for clause in parse_bok_attrs::<EnumAttr>(attrs)? {
+            match clause {
+                EnumAttr::Common(CommonAtom::Vis(val, span)) => vis.set(val, span, "vis")?,
+                EnumAttr::Common(CommonAtom::Crate(path, span)) => {
+                    crate_path.set(path, span, "crate")?;
                 }
-                Ok(())
-            })?;
+                EnumAttr::RenameAll(raw, span) => {
+                    rename_all.set(parse_case_rule(&raw, span)?, span, "rename_all")?;
+                }
+                EnumAttr::Match(MatchAtom(mode, span)) => {
+                    match_mode.set(mode, span, "case_insensitive/case_sensitive")?;
+                }
+                EnumAttr::Trim(TrimAtom(mode, span)) => {
+                    trim_mode.set(mode, span, "trim/no_trim")?;
+                }
+                EnumAttr::Receiver(ReceiverAtom(mode, span)) => {
+                    receiver_mode.set(mode, span, "copy/no_copy")?;
+                }
+                EnumAttr::Display(DisplayAtom(toggle, span)) => {
+                    display.set(toggle, span, "display/no_display")?;
+                }
+                EnumAttr::FromStr(FromStrAtom(toggle, span)) => {
+                    from_str.set(toggle, span, "from_str/no_from_str")?;
+                }
+                EnumAttr::ErrorTy(ty, span) => custom_err.set(*ty, span, "err")?,
+            }
+        }
+
+        options.rename_all = rename_all.unwrap_or(options.rename_all);
+        options.match_mode = match_mode.unwrap_or(options.match_mode);
+        options.trim_mode = trim_mode.unwrap_or(options.trim_mode);
+        options.receiver_mode = receiver_mode.unwrap_or(options.receiver_mode);
+        options.display = display.unwrap_or(options.display);
+        options.from_str = from_str.unwrap_or(options.from_str);
+        if let Some(ty) = custom_err.get() {
+            options.custom_err = Some(ty.clone());
+        }
+        if let Some(val) = vis.get() {
+            options.vis = Some(val.clone());
+        }
+        if let Some(path) = crate_path.get() {
+            options.crate_path = path.clone();
         }
         Ok(options)
     }
@@ -214,44 +157,18 @@ impl EnumOptions {
 
 #[derive(Default)]
 struct VariantOptions {
-    rename: Option<(String, Span)>,
+    rename: AttrSlot<String>,
     aliases: Vec<(String, Span)>,
 }
 
 impl VariantOptions {
     fn parse(attrs: &[Attribute]) -> Result<Self> {
         let mut options = Self::default();
-        let allowed = &MacroDefaults::get().options.variant_opts;
-        for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| {
-                let span = meta.path.span();
-                let Some(ident) = meta.path.get_ident() else {
-                    return Err(unknown_option(&meta, "variant", allowed));
-                };
-                match ident.to_string().as_str() {
-                    "rename" => {
-                        if options.rename.is_some() {
-                            return Err(Error::new(span, "duplicate `#[bok(rename)]` option"));
-                        }
-                        let lit: LitStr = meta.value()?.parse()?;
-                        let text = lit.value();
-                        if text.is_empty() {
-                            return Err(Error::new(lit.span(), "`rename` must not be empty"));
-                        }
-                        options.rename = Some((text, lit.span()));
-                    }
-                    "alias" => {
-                        let lit: LitStr = meta.value()?.parse()?;
-                        let text = lit.value();
-                        if text.is_empty() {
-                            return Err(Error::new(lit.span(), "`alias` must not be empty"));
-                        }
-                        options.aliases.push((text, lit.span()));
-                    }
-                    _ => return Err(unknown_option(&meta, "variant", allowed)),
-                }
-                Ok(())
-            })?;
+        for clause in parse_bok_attrs::<VariantAttr>(attrs)? {
+            match clause {
+                VariantAttr::Rename(text, span) => options.rename.set(text, span, "rename")?,
+                VariantAttr::Alias(text, span) => options.aliases.push((text, span)),
+            }
         }
         Ok(options)
     }
@@ -266,27 +183,37 @@ pub(super) struct ParsedVariant<'a> {
 /// Expands `#[derive(EnumStr)]` for a unit-only enum.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     let parsed: DeriveInput = parse2(input)?;
-    let options = EnumOptions::parse(&parsed.attrs)?;
+    let config = CrateConfig::for_current_crate(parsed.ident.span())?;
+    expand_with_config(&parsed, &config)
+}
+
+/// Expands `#[derive(EnumStr)]` with an explicit [`CrateConfig`].
+pub(crate) fn expand_with_config(
+    parsed: &DeriveInput,
+    config: &CrateConfig,
+) -> Result<TokenStream> {
+    let options = EnumOptions::parse(&parsed.attrs, config)?;
     if !parsed.generics.params.is_empty() {
-        return Err(Error::new(
-            parsed.generics.span(),
-            "`#[derive(EnumStr)]` does not support generic enums",
-        ));
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[derive(EnumStr)]` does not support generic enums"),
+            help: None,
+            span: parsed.generics.span(),
+        }
+        .into());
     }
 
-    let variants = unit_variants(&parsed, &options)?;
+    let variants = unit_variants(parsed, &options)?;
     let vis = options.vis.as_ref().unwrap_or(&parsed.vis);
     let name = &parsed.ident;
     let deprecated = deprecated_attrs(&parsed.attrs);
+    let expect_dep = expect_deprecated_attr(&deprecated);
+    let dep_track = config.dep_track();
 
     let inherent = emit_inherent(name, vis, &options, &variants, &deprecated);
     let as_ref_body = match options.receiver_mode {
         ReceiverMode::Ref => quote! { Self::as_str(self) },
         ReceiverMode::Copy => quote! { Self::as_str(*self) },
     };
-    // Only bare `#[deprecated]` is copied, and each impl names `#name`.
-    let expect_dep = (!deprecated.is_empty())
-        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     let as_ref = quote! {
         #expect_dep
         impl ::core::convert::AsRef<str> for #name {
@@ -312,6 +239,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
     };
 
     Ok(quote! {
+        #dep_track
         #inherent
         #as_ref
         #display
@@ -324,10 +252,12 @@ fn unit_variants<'a>(
     options: &EnumOptions,
 ) -> Result<Vec<ParsedVariant<'a>>> {
     let Data::Enum(data) = &input.data else {
-        return Err(Error::new(
-            input.ident.span(),
-            "`#[derive(EnumStr)]` only supports enums with unit variants",
-        ));
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[derive(EnumStr)]` only supports enums with unit variants"),
+            help: None,
+            span: input.ident.span(),
+        }
+        .into());
     };
 
     let mut seen: BTreeMap<String, String> = BTreeMap::new();
@@ -353,20 +283,27 @@ fn parse_variant<'a>(
     match &variant.fields {
         Fields::Unit => {}
         Fields::Named(_) | Fields::Unnamed(_) => {
-            return Err(Error::new(
-                variant.fields.span(),
-                "`#[derive(EnumStr)]` only supports unit variants without fields",
-            ));
+            return Err(MacroError::InvalidUsage {
+                message: String::from(
+                    "`#[derive(EnumStr)]` only supports unit variants without fields",
+                ),
+                help: None,
+                span: variant.fields.span(),
+            }
+            .into());
         }
     }
 
     let variant_opts = VariantOptions::parse(&variant.attrs)?;
-    let (canonical, canonical_span) = variant_opts.rename.unwrap_or_else(|| {
-        (
-            options.rename_all.format(&variant.ident),
-            variant.ident.span(),
-        )
-    });
+    let (canonical, canonical_span) = variant_opts.rename.pair().map_or_else(
+        || {
+            (
+                format_variant_name(options.rename_all, &variant.ident),
+                variant.ident.span(),
+            )
+        },
+        |(text, span)| (text.clone(), span),
+    );
     register_token(seen, &canonical, canonical_span, options.match_mode)?;
 
     let mut aliases = Vec::with_capacity(variant_opts.aliases.len());
@@ -393,10 +330,12 @@ fn register_token(
         MatchMode::Insensitive => token.to_ascii_lowercase(),
     };
     if let Some(previous) = seen.get(&key) {
-        return Err(Error::new(
+        return Err(MacroError::InvalidUsage {
+            message: format!("duplicate enum string `{token}` (conflicts with `{previous}`)"),
+            help: None,
             span,
-            format!("duplicate enum string `{token}` (conflicts with `{previous}`)"),
-        ));
+        }
+        .into());
     }
     seen.insert(key, token.to_owned());
     Ok(())

@@ -119,7 +119,7 @@ fn supports_const_fn_into_future_impl_trait_patterns_receivers_and_trait_impl() 
         "Hi, world!"
     );
     assert_eq!(
-        friendly.greet().target("world").set_excited(false).call(),
+        friendly.greet().target("world").without_excited().call(),
         "Hi, world."
     );
 }

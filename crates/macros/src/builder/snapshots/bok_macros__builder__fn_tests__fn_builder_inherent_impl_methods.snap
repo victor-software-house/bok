@@ -429,24 +429,6 @@ where
             __bok_state: ::core::marker::PhantomData,
         }
     }
-    /// Sets `follow` to `value`.
-    #[must_use]
-    pub fn set_follow(
-        self,
-        value: bool,
-    ) -> ClientRequestBuilder<
-        '__bok_self,
-        'a,
-        T,
-        client_request_builder::SetFollow<__BokState>,
-    > {
-        ClientRequestBuilder {
-            __bok_receiver: self.__bok_receiver,
-            __bok_field_path: self.__bok_field_path,
-            __bok_field_follow: value,
-            __bok_state: ::core::marker::PhantomData,
-        }
-    }
     /// Calls `request` with the configured arguments.
     pub fn call(
         self,

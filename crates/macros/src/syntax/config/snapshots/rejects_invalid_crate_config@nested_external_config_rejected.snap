@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `bok.toml`: external bok config must not nest another `config` path

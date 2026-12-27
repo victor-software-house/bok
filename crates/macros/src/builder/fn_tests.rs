@@ -54,8 +54,8 @@ fn expands_async_generic_free_fn_with_custom_names() {
         indoc! {r"
             pub async fn fetch<'a, T: Clone, const N: usize>(
                 label: &'a str,
-                #[bok(iter_into)] headers: BTreeMap<String, String>,
-                #[bok(with = |a: u16, b: u16| (a, b))] range: (u16, u16),
+                #[bok(iter)] headers: BTreeMap<String, String>,
+                #[bok(map = |a: u16, b: u16| (a, b))] range: (u16, u16),
                 #[bok(default)] fixed: [T; N],
             ) -> usize
             where
@@ -144,11 +144,11 @@ fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
 
 #[rstest]
 #[case::into_and_bool_param(
-    r#"into, bool_param, prefix = "set_", vis = pub(crate)"#,
+    r#"into, bool_param, setter_prefix = "set_", vis = pub(crate)"#,
     "fn f(a: u32, b: bool) -> (u32, bool) { (a, b) }"
 )]
-#[case::flag_and_no_prefix(
-    "flag, no_prefix",
+#[case::flag_and_no_setter_prefix(
+    "flag, no_setter_prefix",
     "fn f(a: bool, b: Option<(&str, [&str; 2])>) -> Option<&str> { let _ = (a, b); None }"
 )]
 #[case::cow_elided_lifetime(

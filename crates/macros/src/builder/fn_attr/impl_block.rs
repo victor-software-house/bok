@@ -23,7 +23,8 @@ use super::rewrite::{
 use super::{FnAttrs, collect_fn_params, extract_fn_attrs, is_builder_method_attr, validate_sig};
 use crate::attr::{ConstMode, DefaultImplMode, StructOptions, raw_stem};
 use crate::case::{to_pascal_case, to_snake_case};
-use crate::defaults::MacroDefaults;
+use crate::config::CrateConfig;
+use crate::defaults::naming;
 
 struct ImplContext<'a> {
     self_ty: &'a Type,
@@ -33,11 +34,13 @@ struct ImplContext<'a> {
     impl_generics: &'a Generics,
     impl_cfg_attrs: &'a [Attribute],
     base_opts: &'a StructOptions,
+    config: &'a CrateConfig,
 }
 
 pub(super) fn expand_impl_block(
     mut item_impl: ItemImpl,
     base_opts: &StructOptions,
+    config: &CrateConfig,
 ) -> Result<TokenStream> {
     reject_impl_block_naming_opts(base_opts)?;
 
@@ -71,6 +74,7 @@ pub(super) fn expand_impl_block(
         impl_generics: &rewritten_impl_generics,
         impl_cfg_attrs: &impl_cfg_attrs,
         base_opts,
+        config,
     };
 
     let mut external_items = Vec::new();
@@ -102,8 +106,10 @@ pub(super) fn expand_impl_block(
         ));
     }
 
+    let dep_track = config.dep_track();
     item_impl.items = new_items;
     Ok(quote! {
+        #dep_track
         #item_impl
         #(#external_items)*
     })
@@ -116,7 +122,6 @@ struct MethodNames {
     finish_fn: Ident,
     call_fn_name: Ident,
     call_trait_name: Option<Ident>,
-    prefix: String,
     crate_path: Path,
 }
 
@@ -126,7 +131,6 @@ fn resolve_method_names(
     self_stem: Option<&str>,
     trait_path: Option<&Path>,
 ) -> Result<MethodNames> {
-    let naming = &MacroDefaults::get().naming;
     let span = method_ident.span();
     let method_stem = raw_stem(method_ident);
     let builder_name = opts.builder_name.clone().unwrap_or_else(|| {
@@ -134,7 +138,7 @@ fn resolve_method_names(
         format_ident!(
             "{prefix}{}{}",
             to_pascal_case(&method_stem),
-            naming.builder_suffix,
+            naming::BUILDER_SUFFIX,
             span = span
         )
     });
@@ -144,7 +148,7 @@ fn resolve_method_names(
             || method_snake.clone(),
             |stem| format!("{}_{method_snake}", to_snake_case(stem)),
         );
-        format_ident!("{full_snake}{}", naming.state_mod_suffix, span = span)
+        format_ident!("{full_snake}{}", naming::STATE_MOD_SUFFIX, span = span)
     });
     let start_fn = opts
         .start_fn
@@ -153,10 +157,9 @@ fn resolve_method_names(
     let finish_fn = opts
         .finish_fn
         .clone()
-        .unwrap_or_else(|| Ident::new(&naming.fn_finish_fn, span));
-    let prefix = opts.prefix.resolve(&naming.builder_prefix).to_owned();
+        .unwrap_or_else(|| Ident::new(naming::FN_FINISH_FN, span));
     let crate_path = resolve_crate_path(opts)?;
-    let call_fn_name = format_ident!("{}{method_stem}", naming.call_fn_prefix, span = span);
+    let call_fn_name = format_ident!("{}{method_stem}", naming::CALL_FN_PREFIX, span = span);
     let call_trait_name = trait_path
         .is_some()
         .then(|| format_ident!("__BokTraitCall{builder_name}", span = span));
@@ -167,7 +170,6 @@ fn resolve_method_names(
         finish_fn,
         call_fn_name,
         call_trait_name,
-        prefix,
         crate_path,
     })
 }
@@ -319,16 +321,19 @@ fn build_impl_spec(
         state_mod: names.state_mod,
         start_fn: names.start_fn,
         finish_fn: names.finish_fn,
-        prefix: names.prefix,
+        setter_prefix: opts.prefix.clone(),
+        getter_prefix: opts.builder_getter_prefix.clone(),
         vis,
         cfg_attrs: all_cfg_attrs.to_vec(),
         deprecated_attrs: attrs.deprecated_attrs,
         generics: merged_generics,
         crate_path: names.crate_path,
         const_mode: opts.const_mode,
-        default_impl: DefaultImplMode::None,
+        default_impl: DefaultImplMode::Omit,
         builder_derives: opts.builder_derives,
         into_future: opts.into_future,
+        extra_copy: ctx.config.copy_idents.clone(),
+        dep_track: TokenStream::new(),
         start_fn_fields,
         direct_fields: Vec::new(),
         fields,

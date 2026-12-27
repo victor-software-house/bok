@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+`#[bok(each = "...")]` requires a known sequence or map collection type

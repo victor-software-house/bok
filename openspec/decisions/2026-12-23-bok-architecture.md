@@ -1,44 +1,54 @@
-# bok architecture decisions
+# bok design choices
 
-- **2026-12-23 Unified replacement for `bon` and Lombok:**
+- **2026-12-23 One crate for `bon` and Lombok:**
   `bok` owns typestate builders, `to_builder`, function builders, defaults, and Lombok derives.
-  Users depend on one crate and one `#[bok(...)]` attribute.
-- **2026-12-23 Standalone public workspace:**
-  `bok` lives in `victor-software-house/bok` as `crates/bok` and `crates/macros`.
-  Pure SDK crates can use `bok` without depending on `ctl-core`.
-- **2026-12-23 Modular additive features:**
-  Each derive lives behind its own additive feature so users pay only for what they use.
-  `--no-default-features` stays `#![no_std]` with no dependencies.
-- **2026-12-23 Derive scope:**
-  `Builder` covers typestate builders, `to_builder`, and `#[bok::builder]` on functions and methods.
-  `With` covers flat updates, nested `FnOnce(T) -> T` hooks, and flag toggles.
-  `Getters` covers `foo()` and `foo_mut()` readers with no `get_` prefix.
-  `EnumStr` covers `const fn as_str`, `Display`, and `FromStr` for unit enums.
-  `Defaults` covers compile-time defaults from TOML and YAML files.
-- **2026-12-23 Smart overridable defaults:**
-  Provide strong defaults with opt-in `#[bok(...)]` overrides.
-  Builders derive `Debug`, emit `#[must_use]`, and write docs by default.
-  `String` and `PathBuf` take `impl Into<T>` unless marked `#[bok(exact)]`.
-  `bool` fields emit flag toggles unless marked `#[bok(bool_param)]`.
-- **2026-12-26 Data-driven macro tables with no hardcoded lists:**
-  Keep all static macro lists in `crates/macros/src/assets/defaults.toml`, loaded once via `src/assets.rs` and `LazyLock`.
-  That includes leaf types, containers, reserved idents, naming defaults, option lists, format aliases, and duration units.
-  Share `attr.rs`, `setter.rs`, `case.rs`, and `classify.rs` across derives so no logic is duplicated.
-- **2026-12-26 Declarative defaults with no parser at run time:**
-  `bok` is not a TOML or YAML parser.
-  Compile-time parsing lives behind `defaults-toml` (`toml_edit`) and `defaults-yaml` (`saphyr`).
-  `#[derive(Defaults)]` emits pure Rust `Default` or `const` values with no parser at run time.
-- **2026-12-26 Safe typestate builders with generic associated types:**
-  `bok::state::FieldSlot` stores `()` for `Unset` and `T` directly for `Set<M>` and `PreSet<M>`, while `IsSlot`, `IsSet`, and `IsUnset` stay empty dyn-compatible markers.
+  Users add one crate and write one `#[bok(...)]` tag.
+- **2026-12-23 Standalone public repo:**
+  `bok` lives in [`victor-software-house/bok`][bok-repo] as [`crates/bok`][bok-crate] and [`crates/macros`][macros-crate].
+  Pure SDK crates can depend on `bok` without `ctl-core`.
+- **2026-12-23 Additive features:**
+  Each derive sits behind its own feature using `dep:*` entries so users pay only for what they turn on.
+  `--no-default-features` stays `#![no_std]` with no deps.
+- **2026-12-23 Five derives:**
+  `Builder` builds structs, `to_builder`, and `#[bok::builder]` on functions and `impl` blocks.
+  `With` emits flat setters, nested `FnOnce(T) -> T` hooks, and flag toggles.
+  `Getters` emits `foo()` and `foo_mut()` readers with no `get_` prefix.
+  `EnumStr` emits `const fn as_str`, `const fn parse_str`, `Display`, and `FromStr`.
+  `Defaults` loads compile-time defaults from TOML and YAML files.
+- **2026-12-27 Askama codegen (`codegen/`, `publish = false`):**
+  Each keyword, atom, config key, type list, default name, case rule, format alias, and time unit lives once in [`grammar.toml`][grammar-toml], [`config.toml`][config-toml], and [`defaults.toml`][defaults-toml].
+  [`bok-codegen`][codegen-toml] writes checked-in Rust with Askama and shared macros, checked by `mise run codegen:check` with no `build.rs`.
+- **2026-12-27 Typed grammar with full `match`:**
+  Generated atoms own their keyword rules once and dispatch via `match kw` with `AttrSlot<T>` slots.
+  Derives read the AST with full `match`, and inactive scopes parse through real grammar checks.
+- **2026-12-27 Scoped affixes and clear builder prefixes:**
+  Struct and field affixes (`prefix`, `suffix`, `setter_prefix`, `getter_prefix`, and `no_*` forms) must sit inside their derive scope.
+  `Builder` and `#[bok::builder]` always require `setter_prefix` or `getter_prefix`, and empty affix strings fail at compile time.
+- **2026-12-27 Clean options with no `bon` shims:**
+  `bok` stays clean on `0.0.x` patch releases with no old aliases.
+  `#[bok(const)]` and `#[bok(no_const)]` unify `const` across derives, and `bool` fields emit flags only unless `#[bok(bool_param)]` is set.
+- **2026-12-27 Split input, output, and list options:**
+  `into` and `exact` control setter inputs only, while `copy`, `ref`, and `deref` control getter outputs only.
+  Custom mapping uses `try_into`, `from_str`, `clone`, and `map`, while lists and maps use `iter` and `each`.
+- **2026-12-27 Crate defaults via `[package.metadata.bok]`:**
+  `bok-macros` reads `[package.metadata.bok]` and optional `config = "bok.toml"` at compile time via `toml_edit` with no runtime bytes.
+  Each setting has a local override and shares [`view.rs`][view-rs] with `copy_types`.
+- **2026-12-26 Safe typestate builders with GATs:**
+  `bok::state::FieldSlot` stores `()` for `Unset` and `T` directly for `Set<M>` and `PreSet<M>`, while `IsSlot`, `IsSet`, and `IsUnset` stay empty markers.
   Generated `build()` and `to_builder()` need no `Option::unwrap`, no `panic!`, and no `unsafe`.
-  `PreSet<M>` satisfies both `AssignedSlot` and `CanAssign`, so `to_builder()` works immediately and allows overrides.
-- **2026-12-26 Structured errors and i18n formatting:**
-  Runtime errors store structured fields, reason codes, and a short inline input preview with no heap use (`Copy`, `#![no_std]`).
-  Display escapes control, bidi, and format chars via `char::escape_debug()`, suggests close typos, and supports custom locales via `ParseEnumFormatter`.
-  Compile-time `#[bok(...)]` errors also suggest the closest option on typos.
-- **2026-12-26 Quality, testing, and doc gates:**
-  Keep `docs/api.md` current with runnable examples and option tables on each slice.
-  Test every derive and runtime helper with `#[rstest]` tables and cleanly named `insta` snapshots (`INSTA_UPDATE=no`).
-- **2026-12-23 Incremental rollout:**
-  Bootstrap and reserve `bok` and `bok-macros` on crates.io at `0.0.0` first.
-  Ship each slice in order: `With`, `EnumStr`, `Defaults`, `Getters`, `Builder` + `to_builder`, and `#[bok::builder]`.
+- **2026-12-27 Clear runtime and compile errors:**
+  Runtime `ParseEnumError` stores structured fields, error codes, safe previews, close-match hints, and `ParseEnumFormatter` (`Copy`, `#![no_std]`).
+  Compile errors flow through `thiserror::Error` [`MacroError`][error-rs] (`default-features = false`, `syn 3`) for clean spans, hints, and `help:` lines.
+- **2026-12-27 Split input fixtures and UI tests:**
+  `crates/bok/tests/fixtures/` stores input files only (`defaults.toml`, `defaults.yaml`, `inline_defaults.toml`).
+  `trybuild` UI tests live in `crates/bok/tests/ui/`, and macro expansion snapshots live in `crates/macros/src/**/snapshots/`.
+
+[bok-repo]: https://github.com/victor-software-house/bok
+[bok-crate]: ../../crates/bok/Cargo.toml
+[macros-crate]: ../../crates/macros/Cargo.toml
+[codegen-toml]: ../../codegen/Cargo.toml
+[grammar-toml]: ../../codegen/schema/grammar.toml
+[config-toml]: ../../codegen/schema/config.toml
+[defaults-toml]: ../../codegen/schema/defaults.toml
+[view-rs]: ../../crates/macros/src/syntax/classify/view.rs
+[error-rs]: ../../crates/macros/src/syntax/error.rs

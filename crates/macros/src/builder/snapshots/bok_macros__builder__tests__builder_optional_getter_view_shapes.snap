@@ -1,0 +1,936 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`ViewsBuilder`].
+pub mod views_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `label`.
+        type Label: ::bok::state::FieldSlot;
+        /// Typestate slot for `path`.
+        type Path: ::bok::state::FieldSlot;
+        /// Typestate slot for `bytes`.
+        type Bytes: ::bok::state::FieldSlot;
+        /// Typestate slot for `count`.
+        type Count: ::bok::state::FieldSlot;
+        /// Typestate slot for `boxed`.
+        type Boxed: ::bok::state::FieldSlot;
+        /// Typestate slot for `custom`.
+        type Custom: ::bok::state::FieldSlot;
+        /// Typestate slot for `timeout`.
+        type Timeout: ::bok::state::FieldSlot;
+        /// Typestate slot for `title`.
+        type Title: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Label = ::bok::state::Unset;
+        type Path = ::bok::state::Unset;
+        type Bytes = ::bok::state::Unset;
+        type Count = ::bok::state::Unset;
+        type Boxed = ::bok::state::Unset;
+        type Custom = ::bok::state::Unset;
+        type Timeout = ::bok::state::Unset;
+        type Title = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type Label = ::bok::state::PreSet<members::Label>;
+        type Path = ::bok::state::PreSet<members::Path>;
+        type Bytes = ::bok::state::PreSet<members::Bytes>;
+        type Count = ::bok::state::PreSet<members::Count>;
+        type Boxed = ::bok::state::PreSet<members::Boxed>;
+        type Custom = ::bok::state::PreSet<members::Custom>;
+        type Timeout = ::bok::state::PreSet<members::Timeout>;
+        type Title = ::bok::state::PreSet<members::Title>;
+    }
+    /// Transition marking `label` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetLabel<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetLabel<S> {
+        type Label = ::bok::state::Set<members::Label>;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `path` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetPath<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPath<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetPath<S> {
+        type Label = S::Label;
+        type Path = ::bok::state::Set<members::Path>;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `bytes` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetBytes<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetBytes<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetBytes<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = ::bok::state::Set<members::Bytes>;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `count` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetCount<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetCount<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetCount<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = ::bok::state::Set<members::Count>;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `boxed` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetBoxed<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetBoxed<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetBoxed<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = ::bok::state::Set<members::Boxed>;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `custom` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetCustom<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetCustom<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetCustom<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = ::bok::state::Set<members::Custom>;
+        type Timeout = S::Timeout;
+        type Title = S::Title;
+    }
+    /// Transition marking `timeout` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTimeout<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTimeout<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTimeout<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = ::bok::state::Set<members::Timeout>;
+        type Title = S::Title;
+    }
+    /// Transition marking `title` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTitle<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTitle<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTitle<S> {
+        type Label = S::Label;
+        type Path = S::Path;
+        type Bytes = S::Bytes;
+        type Count = S::Count;
+        type Boxed = S::Boxed;
+        type Custom = S::Custom;
+        type Timeout = S::Timeout;
+        type Title = ::bok::state::Set<members::Title>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> IsComplete for S {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `label`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Label;
+        /// Field marker for `path`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Path;
+        /// Field marker for `bytes`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Bytes;
+        /// Field marker for `count`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Count;
+        /// Field marker for `boxed`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Boxed;
+        /// Field marker for `custom`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Custom;
+        /// Field marker for `timeout`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Timeout;
+        /// Field marker for `title`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Title;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`Views`].
+#[must_use]
+pub struct ViewsBuilder<__BokState: views_builder::State = views_builder::Empty> {
+    __bok_field_label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >,
+    __bok_field_path: <__BokState::Path as ::bok::state::FieldSlot>::Storage<
+        Option<PathBuf>,
+    >,
+    __bok_field_bytes: <__BokState::Bytes as ::bok::state::FieldSlot>::Storage<
+        Option<Vec<u8>>,
+    >,
+    __bok_field_count: <__BokState::Count as ::bok::state::FieldSlot>::Storage<
+        Option<u8>,
+    >,
+    __bok_field_boxed: <__BokState::Boxed as ::bok::state::FieldSlot>::Storage<
+        Option<Box<str>>,
+    >,
+    __bok_field_custom: <__BokState::Custom as ::bok::state::FieldSlot>::Storage<
+        Option<Custom>,
+    >,
+    __bok_field_timeout: <__BokState::Timeout as ::bok::state::FieldSlot>::Storage<
+        Duration,
+    >,
+    __bok_field_title: <__BokState::Title as ::bok::state::FieldSlot>::Storage<Box<str>>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<__BokState: views_builder::State> ::core::fmt::Debug for ViewsBuilder<__BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(ViewsBuilder))
+            .field_with(
+                ::core::stringify!(label),
+                |f| {
+                    <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<String>,
+                    >(&self.__bok_field_label, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(path),
+                |f| {
+                    <__BokState::Path as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<PathBuf>,
+                    >(&self.__bok_field_path, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(bytes),
+                |f| {
+                    <__BokState::Bytes as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<Vec<u8>>,
+                    >(&self.__bok_field_bytes, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(count),
+                |f| {
+                    <__BokState::Count as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<u8>,
+                    >(&self.__bok_field_count, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(boxed),
+                |f| {
+                    <__BokState::Boxed as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<Box<str>>,
+                    >(&self.__bok_field_boxed, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(custom),
+                |f| {
+                    <__BokState::Custom as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<Custom>,
+                    >(&self.__bok_field_custom, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(timeout),
+                |f| {
+                    <__BokState::Timeout as ::bok::state::FieldSlot>::fmt_slot::<
+                        Duration,
+                    >(&self.__bok_field_timeout, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(title),
+                |f| {
+                    <__BokState::Title as ::bok::state::FieldSlot>::fmt_slot::<
+                        Box<str>,
+                    >(&self.__bok_field_title, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<__BokState: views_builder::State> ViewsBuilder<__BokState> {
+    /// Sets `label` to `Some(...)`.
+    #[must_use]
+    pub fn label(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> ViewsBuilder<views_builder::SetLabel<__BokState>>
+    where
+        __BokState::Label: ::bok::state::CanAssign<views_builder::members::Label>,
+    {
+        ViewsBuilder {
+            __bok_field_label: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `label` to `None`.
+    #[must_use]
+    pub fn without_label(self) -> ViewsBuilder<views_builder::SetLabel<__BokState>>
+    where
+        __BokState::Label: ::bok::state::CanAssign<views_builder::members::Label>,
+    {
+        ViewsBuilder {
+            __bok_field_label: ::core::option::Option::None,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `label` from an `Option`.
+    #[must_use]
+    pub fn maybe_label(
+        self,
+        value: ::core::option::Option<impl ::core::convert::Into<String>>,
+    ) -> ViewsBuilder<views_builder::SetLabel<__BokState>>
+    where
+        __BokState::Label: ::bok::state::CanAssign<views_builder::members::Label>,
+    {
+        ViewsBuilder {
+            __bok_field_label: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `path` to `Some(...)`.
+    #[must_use]
+    pub fn path(
+        self,
+        value: impl ::core::convert::Into<PathBuf>,
+    ) -> ViewsBuilder<views_builder::SetPath<__BokState>>
+    where
+        __BokState::Path: ::bok::state::CanAssign<views_builder::members::Path>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `path` to `None`.
+    #[must_use]
+    pub fn without_path(self) -> ViewsBuilder<views_builder::SetPath<__BokState>>
+    where
+        __BokState::Path: ::bok::state::CanAssign<views_builder::members::Path>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: ::core::option::Option::None,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `path` from an `Option`.
+    #[must_use]
+    pub fn maybe_path(
+        self,
+        value: ::core::option::Option<impl ::core::convert::Into<PathBuf>>,
+    ) -> ViewsBuilder<views_builder::SetPath<__BokState>>
+    where
+        __BokState::Path: ::bok::state::CanAssign<views_builder::members::Path>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `bytes` to `Some(...)`.
+    #[must_use]
+    pub fn bytes(
+        self,
+        value: Vec<u8>,
+    ) -> ViewsBuilder<views_builder::SetBytes<__BokState>>
+    where
+        __BokState::Bytes: ::bok::state::CanAssign<views_builder::members::Bytes>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: ::core::option::Option::Some(value),
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `bytes` to `None`.
+    #[must_use]
+    pub fn without_bytes(self) -> ViewsBuilder<views_builder::SetBytes<__BokState>>
+    where
+        __BokState::Bytes: ::bok::state::CanAssign<views_builder::members::Bytes>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: ::core::option::Option::None,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `bytes` from an `Option`.
+    #[must_use]
+    pub fn maybe_bytes(
+        self,
+        value: ::core::option::Option<Vec<u8>>,
+    ) -> ViewsBuilder<views_builder::SetBytes<__BokState>>
+    where
+        __BokState::Bytes: ::bok::state::CanAssign<views_builder::members::Bytes>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: value,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `count` to `Some(...)`.
+    #[must_use]
+    pub fn count(self, value: u8) -> ViewsBuilder<views_builder::SetCount<__BokState>>
+    where
+        __BokState::Count: ::bok::state::CanAssign<views_builder::members::Count>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: ::core::option::Option::Some(value),
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `count` to `None`.
+    #[must_use]
+    pub fn without_count(self) -> ViewsBuilder<views_builder::SetCount<__BokState>>
+    where
+        __BokState::Count: ::bok::state::CanAssign<views_builder::members::Count>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: ::core::option::Option::None,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `count` from an `Option`.
+    #[must_use]
+    pub fn maybe_count(
+        self,
+        value: ::core::option::Option<u8>,
+    ) -> ViewsBuilder<views_builder::SetCount<__BokState>>
+    where
+        __BokState::Count: ::bok::state::CanAssign<views_builder::members::Count>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: value,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `boxed` to `Some(...)`.
+    #[must_use]
+    pub fn boxed(
+        self,
+        value: Box<str>,
+    ) -> ViewsBuilder<views_builder::SetBoxed<__BokState>>
+    where
+        __BokState::Boxed: ::bok::state::CanAssign<views_builder::members::Boxed>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: ::core::option::Option::Some(value),
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `boxed` to `None`.
+    #[must_use]
+    pub fn without_boxed(self) -> ViewsBuilder<views_builder::SetBoxed<__BokState>>
+    where
+        __BokState::Boxed: ::bok::state::CanAssign<views_builder::members::Boxed>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: ::core::option::Option::None,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `boxed` from an `Option`.
+    #[must_use]
+    pub fn maybe_boxed(
+        self,
+        value: ::core::option::Option<Box<str>>,
+    ) -> ViewsBuilder<views_builder::SetBoxed<__BokState>>
+    where
+        __BokState::Boxed: ::bok::state::CanAssign<views_builder::members::Boxed>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: value,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `custom` to `Some(...)`.
+    #[must_use]
+    pub fn custom(
+        self,
+        value: Custom,
+    ) -> ViewsBuilder<views_builder::SetCustom<__BokState>>
+    where
+        __BokState::Custom: ::bok::state::CanAssign<views_builder::members::Custom>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: ::core::option::Option::Some(value),
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `custom` to `None`.
+    #[must_use]
+    pub fn without_custom(self) -> ViewsBuilder<views_builder::SetCustom<__BokState>>
+    where
+        __BokState::Custom: ::bok::state::CanAssign<views_builder::members::Custom>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: ::core::option::Option::None,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `custom` from an `Option`.
+    #[must_use]
+    pub fn maybe_custom(
+        self,
+        value: ::core::option::Option<Custom>,
+    ) -> ViewsBuilder<views_builder::SetCustom<__BokState>>
+    where
+        __BokState::Custom: ::bok::state::CanAssign<views_builder::members::Custom>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: value,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `timeout`.
+    #[must_use]
+    pub fn timeout(
+        self,
+        value: Duration,
+    ) -> ViewsBuilder<views_builder::SetTimeout<__BokState>>
+    where
+        __BokState::Timeout: ::bok::state::CanAssign<views_builder::members::Timeout>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: value,
+            __bok_field_title: self.__bok_field_title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `title`.
+    #[must_use]
+    pub fn title(
+        self,
+        value: Box<str>,
+    ) -> ViewsBuilder<views_builder::SetTitle<__BokState>>
+    where
+        __BokState::Title: ::bok::state::CanAssign<views_builder::members::Title>,
+    {
+        ViewsBuilder {
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_path: self.__bok_field_path,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_field_count: self.__bok_field_count,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_custom: self.__bok_field_custom,
+            __bok_field_timeout: self.__bok_field_timeout,
+            __bok_field_title: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `label`.
+    #[must_use]
+    pub fn get_label(&self) -> ::core::option::Option<&str> {
+        ::core::option::Option::and_then(
+            <__BokState::Label as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_label,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `path`.
+    #[must_use]
+    pub fn get_path(&self) -> ::core::option::Option<&::std::path::Path> {
+        ::core::option::Option::and_then(
+            <__BokState::Path as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_path,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `bytes`.
+    #[must_use]
+    pub fn get_bytes(&self) -> ::core::option::Option<&[u8]> {
+        ::core::option::Option::and_then(
+            <__BokState::Bytes as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_bytes,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `count`.
+    #[must_use]
+    pub fn get_count(&self) -> ::core::option::Option<u8> {
+        ::core::option::Option::flatten(
+            match <__BokState::Count as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_count,
+            ) {
+                ::core::option::Option::Some(__bok_v) => {
+                    ::core::option::Option::Some(*__bok_v)
+                }
+                ::core::option::Option::None => ::core::option::Option::None,
+            },
+        )
+    }
+    /// Returns `boxed`.
+    #[must_use]
+    pub fn get_boxed(
+        &self,
+    ) -> ::core::option::Option<&<Box<str> as ::core::ops::Deref>::Target> {
+        ::core::option::Option::and_then(
+            <__BokState::Boxed as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_boxed,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `custom`.
+    #[must_use]
+    pub fn get_custom(&self) -> ::core::option::Option<&Custom> {
+        ::core::option::Option::and_then(
+            <__BokState::Custom as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_custom,
+            ),
+            ::core::option::Option::as_ref,
+        )
+    }
+    /// Returns `timeout`.
+    #[must_use]
+    pub fn get_timeout(&self) -> ::core::option::Option<Duration> {
+        match <__BokState::Timeout as ::bok::state::FieldSlot>::as_option(
+            &self.__bok_field_timeout,
+        ) {
+            ::core::option::Option::Some(__bok_v) => {
+                ::core::option::Option::Some(*__bok_v)
+            }
+            ::core::option::Option::None => ::core::option::Option::None,
+        }
+    }
+    /// Returns `title`.
+    #[must_use]
+    pub fn get_title(
+        &self,
+    ) -> ::core::option::Option<&<Box<str> as ::core::ops::Deref>::Target> {
+        ::core::option::Option::map(
+            <__BokState::Title as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_title,
+            ),
+            ::core::ops::Deref::deref,
+        )
+    }
+    /// Builds [`Views`].
+    #[must_use]
+    pub fn build(self) -> Views {
+        Views {
+            label: ::core::option::Option::flatten(
+                <__BokState::Label as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_label,
+                ),
+            ),
+            path: ::core::option::Option::flatten(
+                <__BokState::Path as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_path,
+                ),
+            ),
+            bytes: ::core::option::Option::flatten(
+                <__BokState::Bytes as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_bytes,
+                ),
+            ),
+            count: ::core::option::Option::flatten(
+                <__BokState::Count as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_count,
+                ),
+            ),
+            boxed: ::core::option::Option::flatten(
+                <__BokState::Boxed as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_boxed,
+                ),
+            ),
+            custom: ::core::option::Option::flatten(
+                <__BokState::Custom as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_custom,
+                ),
+            ),
+            timeout: ::core::option::Option::unwrap_or_default(
+                <__BokState::Timeout as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_timeout,
+                ),
+            ),
+            title: ::core::option::Option::unwrap_or_default(
+                <__BokState::Title as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_title,
+                ),
+            ),
+        }
+    }
+}
+impl Views {
+    /// Starts a new [`ViewsBuilder`] for [`Views`].
+    #[must_use]
+    pub fn builder() -> ViewsBuilder<views_builder::Empty> {
+        ViewsBuilder {
+            __bok_field_label: (),
+            __bok_field_path: (),
+            __bok_field_bytes: (),
+            __bok_field_count: (),
+            __bok_field_boxed: (),
+            __bok_field_custom: (),
+            __bok_field_timeout: (),
+            __bok_field_title: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`ViewsBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> ViewsBuilder<views_builder::AllSet> {
+        ViewsBuilder {
+            __bok_field_label: self.label,
+            __bok_field_path: self.path,
+            __bok_field_bytes: self.bytes,
+            __bok_field_count: self.count,
+            __bok_field_boxed: self.boxed,
+            __bok_field_custom: self.custom,
+            __bok_field_timeout: self.timeout,
+            __bok_field_title: self.title,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}

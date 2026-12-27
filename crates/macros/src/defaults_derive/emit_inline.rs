@@ -7,10 +7,10 @@ use syn::{
     TypeReference, parse_str,
 };
 
-use super::InlineMode;
-use super::emit::{ConstMode, emit_typed_expr, require_runtime};
+use super::emit::{emit_typed_expr, require_runtime};
 use super::emit_scalar::{expect_seq, type_mismatch, unsupported_field};
 use super::node::ConfigNode;
+use crate::attr::{ConstMode, InlineMode};
 use crate::classify::type_args;
 
 /// Emits a `#[bok(inline)]` struct, slice/Vec/array of structs, Option, or map.
@@ -26,7 +26,7 @@ pub(super) fn emit_inline_field(
     if inline_mode == InlineMode::WithDefault && mode == ConstMode::Const {
         return Err(Error::new(
             span,
-            "`#[bok(inline(default))]` cannot be used with `#[bok(const_defaults)]`",
+            "`#[bok(inline(default))]` cannot be used with `#[bok(const)]`",
         ));
     }
     match ty {

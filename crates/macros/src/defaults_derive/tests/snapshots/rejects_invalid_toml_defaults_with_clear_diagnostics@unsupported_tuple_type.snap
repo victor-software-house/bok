@@ -2,4 +2,4 @@
 source: crates/macros/src/defaults_derive/tests/errors.rs
 expression: err
 ---
-unsupported field type for `pair` in `#[derive(Defaults)]`; add `#[bok(nested)]`, `#[bok(with = |raw: T| ...)]`, or `#[bok(default = ...)]`
+unsupported field type for `pair` in `#[derive(Defaults)]`; add `#[bok(nested)]`, `#[bok(map = |raw: T| ...)]`, or `#[bok(default = ...)]`

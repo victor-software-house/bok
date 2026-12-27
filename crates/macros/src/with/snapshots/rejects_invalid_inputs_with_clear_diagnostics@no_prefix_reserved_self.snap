@@ -2,4 +2,5 @@
 source: crates/macros/src/with/tests.rs
 expression: err
 ---
-cannot generate method `self` without a prefix; add a prefix or `#[bok(rename = "...")]`
+cannot generate method `self` without a prefix
+help: add a prefix or `#[bok(rename = "...")]`

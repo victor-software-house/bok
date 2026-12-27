@@ -1,0 +1,93 @@
+# Schema for `[package.metadata.bok]` and `bok.toml` keys and checks.
+# `bok-codegen` builds `crates/macros/src/syntax/config/generated.rs` from this file.
+
+[[enums]]
+name = "into"
+fn_name = "parse_into"
+target = "IntoPolicy"
+choices = [
+  { key = "smart", variant = "Smart" },
+  { key = "into", variant = "Into" },
+  { key = "exact", variant = "Exact" },
+]
+
+[[enums]]
+name = "bool"
+fn_name = "parse_bool_policy"
+target = "BoolPolicy"
+choices = [
+  { key = "flag", variant = "Flag" },
+  { key = "param", variant = "Param" },
+]
+
+[[enums]]
+name = "return"
+fn_name = "parse_getter_return"
+target = "GetterReturn"
+choices = [
+  { key = "smart", variant = "Smart" },
+  { key = "copy", variant = "Copy" },
+  { key = "ref", variant = "Ref" },
+  { key = "deref", variant = "Deref" },
+]
+
+[root]
+keys = ["config", "into", "bool", "const", "crate", "copy_types"]
+
+[[sections]]
+name = "with"
+cfg = "with"
+fields = [
+  { key = "prefix", no_key = "no_prefix", parser = "prefix_pair", field = "prefix" },
+  { key = "into", parser = "enum_str", enum_ref = "into", field = "into" },
+  { key = "bool", parser = "enum_str", enum_ref = "bool", field = "bool_policy" },
+  { key = "const", parser = "toggle", on = "ConstMode::Const", off = "ConstMode::Runtime", field = "const_mode" },
+  { key = "nested", parser = "toggle", on = "NestedDefault::Nested", off = "NestedDefault::Direct", field = "nested" },
+]
+
+[[sections]]
+name = "builder"
+cfg = "builder"
+reject_ambiguous_prefix = true
+fields = [
+  { key = "setter_prefix", no_key = "no_setter_prefix", parser = "prefix_pair", field = "setter_prefix" },
+  { key = "getter_prefix", no_key = "no_getter_prefix", parser = "prefix_pair", field = "getter_prefix" },
+  { key = "into", parser = "enum_str", enum_ref = "into", field = "into" },
+  { key = "bool", parser = "enum_str", enum_ref = "bool", field = "bool_policy" },
+  { key = "const", parser = "toggle", on = "ConstMode::Const", off = "ConstMode::Runtime", field = "const_mode" },
+  { key = "overwritable", parser = "toggle", on = "OverwritePolicy::Overwritable", off = "OverwritePolicy::Once", field = "overwrite" },
+  { key = "getter", parser = "toggle", on = "BuilderGetterDefault::Enabled", off = "BuilderGetterDefault::Disabled", field = "getter" },
+  { key = "to_builder", parser = "toggle", on = "ToBuilderMode::Emit", off = "ToBuilderMode::Omit", field = "to_builder" },
+  { key = "default", parser = "toggle", on = "DefaultImplMode::Emit", off = "DefaultImplMode::Omit", field = "default_impl" },
+]
+
+[[sections]]
+name = "getters"
+cfg = "getters"
+fields = [
+  { key = "prefix", no_key = "no_prefix", parser = "prefix_pair", field = "prefix" },
+  { key = "suffix", no_key = "no_suffix", parser = "suffix_pair", field = "suffix" },
+  { key = "return", parser = "enum_str", enum_ref = "return", field = "getter_return" },
+  { key = "mut", parser = "toggle", on = "MutPolicy::WithMut", off = "MutPolicy::ReadOnly", field = "mut_policy" },
+]
+
+[[sections]]
+name = "defaults"
+cfg = "defaults"
+fields = [
+  { key = "const", parser = "toggle", on = "ConstMode::Const", off = "ConstMode::Runtime", field = "const_mode" },
+  { key = "default", parser = "toggle", on = "DefaultImplMode::Emit", off = "DefaultImplMode::Omit", field = "default_impl" },
+  { key = "allow_unknown", parser = "toggle", on = "UnknownPolicy::Allow", off = "UnknownPolicy::Deny", field = "unknown_policy" },
+]
+
+[[sections]]
+name = "enum_str"
+cfg = "enum_str"
+fields = [
+  { key = "rename_all", parser = "case_style", field = "rename_all" },
+  { key = "case_insensitive", parser = "toggle", on = "MatchMode::Insensitive", off = "MatchMode::Sensitive", field = "match_mode" },
+  { key = "trim", parser = "toggle", on = "TrimMode::Trim", off = "TrimMode::Exact", field = "trim_mode" },
+  { key = "copy", parser = "toggle", on = "ReceiverMode::Copy", off = "ReceiverMode::Ref", field = "receiver_mode" },
+  { key = "display", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "display" },
+  { key = "from_str", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "from_str" },
+]

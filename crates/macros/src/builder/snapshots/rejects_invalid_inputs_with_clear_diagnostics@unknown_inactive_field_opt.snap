@@ -2,4 +2,4 @@
 source: crates/macros/src/builder/tests.rs
 expression: err
 ---
-unknown `#[bok(bogus)]` option on field
+unknown `#[bok(bogus)]` option on `#[bok(with(...))]` field

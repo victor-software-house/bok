@@ -1,10 +1,16 @@
 //! Syntactic Rust type classification backed by declarative `defaults.toml`.
 
+#[cfg(any(feature = "getters", feature = "builder"))]
+pub(crate) mod view;
+
+#[cfg(any(feature = "getters", feature = "builder"))]
+use std::collections::BTreeSet;
+
 use syn::{GenericArgument, Ident, PathArguments, PathSegment, Type, TypePath, TypeReference};
 
 #[cfg(any(feature = "with", feature = "builder"))]
-use crate::defaults::{AppendMethod, ContainerArity};
-use crate::defaults::{LeafClass, MacroDefaults};
+use crate::defaults::{AppendMethod, ContainerArity, append_method, container_arity};
+use crate::defaults::{LeafClass, leaf_class};
 
 /// Classified syntactic shape of a struct field type.
 #[derive(Clone, Copy)]
@@ -32,9 +38,32 @@ pub(crate) enum CollectionShape {
     Map { key: Box<Type>, val: Box<Type> },
 }
 
-/// Classifies `ty` into a single [`FieldShape`] using
-/// `src/assets/defaults.toml`.
+/// Classifies `ty` into a single [`FieldShape`] using built-in defaults.
+#[cfg(any(
+    feature = "with",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
+    classify_inner(ty, None)
+}
+
+/// Classifies `ty`, treating any type name in `extra_copy` as
+/// [`FieldShape::CopyPrim`].
+#[cfg(any(feature = "getters", feature = "builder"))]
+pub(crate) fn classify_with_copy<'a>(
+    ty: &'a Type,
+    extra_copy: &BTreeSet<String>,
+) -> FieldShape<'a> {
+    classify_inner(ty, Some(extra_copy))
+}
+
+fn classify_inner<'a>(
+    ty: &'a Type,
+    #[cfg(any(feature = "getters", feature = "builder"))] extra_copy: Option<&BTreeSet<String>>,
+    #[cfg(not(any(feature = "getters", feature = "builder")))] extra_copy: Option<&()>,
+) -> FieldShape<'a> {
     if matches!(
         ty,
         Type::Reference(TypeReference {
@@ -54,13 +83,23 @@ pub(crate) fn classify(ty: &Type) -> FieldShape<'_> {
     if let Some(elem) = single_type_arg(ty, "Vec") {
         return FieldShape::Vec(elem);
     }
-    match last_segment_name(ty).and_then(lookup_leaf) {
-        Some(LeafClass::Bool) => FieldShape::Bool,
-        Some(LeafClass::CopyPrim) => FieldShape::CopyPrim,
-        Some(LeafClass::OwnedString) => FieldShape::OwnedString,
-        Some(LeafClass::OwnedPath) => FieldShape::OwnedPath,
-        None => FieldShape::Other,
-    }
+    last_segment_name(ty).map_or(FieldShape::Other, |ident| {
+        let name = ident.to_string();
+        match leaf_class(&name) {
+            Some(LeafClass::Bool) => FieldShape::Bool,
+            Some(LeafClass::CopyPrim) => FieldShape::CopyPrim,
+            Some(LeafClass::OwnedString) => FieldShape::OwnedString,
+            Some(LeafClass::OwnedPath) => FieldShape::OwnedPath,
+            None => {
+                #[cfg(any(feature = "getters", feature = "builder"))]
+                if extra_copy.is_some_and(|set| set.contains(&name)) {
+                    return FieldShape::CopyPrim;
+                }
+                let _ = extra_copy;
+                FieldShape::Other
+            }
+        }
+    })
 }
 
 /// Unwraps `Option<T>` into its inner `T`.
@@ -121,7 +160,7 @@ pub(crate) fn is_known_heap_owned(ty: &Type) -> bool {
 pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();
-    let arity = MacroDefaults::get().container_arity(&name)?;
+    let arity = container_arity(&name)?;
     let mut types = type_args(segment);
     match arity {
         ContainerArity::Sequence => {
@@ -140,7 +179,7 @@ pub(crate) fn collection_shape(ty: &Type) -> Option<CollectionShape> {
 pub(crate) fn collection_append(ty: &Type) -> Option<(AppendMethod, CollectionShape)> {
     let segment = last_segment(ty)?;
     let name = segment.ident.to_string();
-    let method = MacroDefaults::get().append_method(&name)?;
+    let method = append_method(&name)?;
     let shape = collection_shape(ty)?;
     Some((method, shape))
 }
@@ -160,10 +199,6 @@ pub(crate) fn type_args(segment: &PathSegment) -> impl Iterator<Item = &Type> {
         | GenericArgument::Constraint(_)
         | _ => None,
     })
-}
-
-fn lookup_leaf(ident: &Ident) -> Option<LeafClass> {
-    MacroDefaults::get().leaf_class(&ident.to_string())
 }
 
 fn single_type_arg<'a>(ty: &'a Type, expected_ident: &str) -> Option<&'a Type> {

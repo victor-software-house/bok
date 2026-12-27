@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`#[bok(each(...))]` requires `name = "..."`
+help: write `#[bok(each = "add_item")]` or `#[bok(each(name = "add_item", into))]`

@@ -34,8 +34,10 @@ fn expands_smart_defaults_and_overrides() {
             pub user_agent: Option<String>,
             #[bok(exact)]
             pub host: String,
-            #[bok(iter_into)]
+            #[bok(iter)]
             pub headers: BTreeMap<String, String>,
+            #[bok(iter, exact)]
+            pub ports: Vec<u16>,
             #[bok(skip)]
             pub internal: usize,
         }
@@ -47,7 +49,7 @@ fn expands_smart_defaults_and_overrides() {
 fn expands_nested_custom_prefix_and_generics() {
     let output = render_expansion(indoc! {r#"
         #[derive(With)]
-        #[bok(prefix = "set_", vis = pub(crate))]
+        #[bok(with(prefix = "set_"), vis = pub(crate))]
         pub struct Config<'a, T: Clone>
         where
             T: Send,
@@ -56,10 +58,11 @@ fn expands_nested_custom_prefix_and_generics() {
             pub http: HttpConfig,
             #[bok(nested)]
             pub tls: Option<TlsConfig>,
-            #[bok(with = |secs: u64| Duration::from_secs(secs))]
+            #[bok(map = |secs: u64| Duration::from_secs(secs))]
             pub timeout: Duration,
             #[bok(rename = "tag")]
             pub r#type: &'a str,
+            #[bok(with(no_prefix))]
             pub payload: T,
         }
     "#});
@@ -67,18 +70,18 @@ fn expands_nested_custom_prefix_and_generics() {
 }
 
 #[test]
-fn expands_const_fn_struct_nested_accumulators_well_known_with_and_on_rules() {
+fn expands_const_struct_nested_accumulators_conversions_and_on_rules() {
     let const_out = render_expansion(indoc! {r#"
         #[deprecated(since = "0.0.1", note = "use NextConst")]
         #[derive(With)]
-        #[bok(const_fn)]
+        #[bok(const)]
         pub struct ConstWith {
             pub port: u16,
             pub tls: bool,
             pub tag: Option<&'static str>,
         }
     "#});
-    assert_snapshot!("with_const_fn_and_deprecated", const_out);
+    assert_snapshot!("with_const_and_deprecated", const_out);
 
     let accums_out = render_expansion(indoc! {r#"
         #[derive(With)]
@@ -88,40 +91,39 @@ fn expands_const_fn_struct_nested_accumulators_well_known_with_and_on_rules() {
             pub opt_child: Option<Child>,
             #[bok(no_nested)]
             pub label: String,
-            #[bok(no_nested, push = "add_port")]
+            #[bok(no_nested, each = "add_port")]
             pub ports: Vec<u16>,
-            #[bok(no_nested, push_into = "add_tag")]
+            #[bok(no_nested, each = "add_tag", into)]
             pub tags: BTreeSet<String>,
-            #[bok(no_nested, insert = "put_num")]
+            #[bok(no_nested, each = "put_num", exact)]
             pub nums: BTreeMap<u8, u16>,
-            #[bok(no_nested, insert_into = "header")]
+            #[bok(no_nested, each = "header")]
             pub headers: BTreeMap<String, String>,
-            #[bok(no_bool_setter)]
             pub quiet: bool,
         }
     "#});
     assert_snapshot!("with_parity_extras_and_accumulators", accums_out);
 
-    let paths_out = render_expansion(indoc! {r"
+    let convs_out = render_expansion(indoc! {r"
         #[derive(With)]
-        pub struct ExtraWithPaths {
-            #[bok(with = FromIterator::from_iter)]
+        pub struct ExtraConversions {
+            #[bok(iter)]
             pub list: Vec<u8>,
-            #[bok(with = From::from)]
+            #[bok(into)]
             pub from_val: String,
-            #[bok(with = TryFrom::try_from)]
+            #[bok(try_into)]
             pub small: u8,
-            #[bok(with = FromStr::from_str)]
+            #[bok(from_str)]
             pub parsed: u16,
-            #[bok(with = Clone::clone)]
+            #[bok(clone)]
             pub cloned: String,
-            #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+            #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
             pub opt_checked: Option<u16>,
-            #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+            #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
             pub stored_res: Result<u16, ParseIntError>,
         }
     "});
-    assert_snapshot!("with_well_known_paths_and_results", paths_out);
+    assert_snapshot!("with_conversions_and_results", convs_out);
 }
 
 #[rstest]
@@ -140,32 +142,31 @@ fn expands_const_fn_struct_nested_accumulators_well_known_with_and_on_rules() {
 #[case::unknown_struct_option("#[bok(bogus)] pub struct Bad { pub count: u32 }")]
 #[case::empty_rename(r#"pub struct Bad { #[bok(rename = "")] pub count: u32 }"#)]
 #[case::invalid_rename(r#"pub struct Bad { #[bok(rename = "1bad")] pub count: u32 }"#)]
-#[case::invalid_prefix(r#"#[bok(prefix = "1bad_")] pub struct Bad { pub count: u32 }"#)]
+#[case::invalid_prefix(r#"#[bok(with(prefix = "1bad_"))] pub struct Bad { pub count: u32 }"#)]
+#[case::empty_prefix(r#"#[bok(with(prefix = ""))] pub struct Bad { pub count: u32 }"#)]
+#[case::unscoped_prefix(r#"#[bok(prefix = "set_")] pub struct Bad { pub count: u32 }"#)]
+#[case::unscoped_field_prefix(r#"pub struct Bad { #[bok(prefix = "set_")] pub count: u32 }"#)]
 #[case::nested_with_into("pub struct Bad { #[bok(nested, into)] pub child: Child }")]
-#[case::iter_with_into("pub struct Bad { #[bok(iter, into)] pub items: Vec<String> }")]
-#[case::custom_with_exact("pub struct Bad { #[bok(exact, with = |n: u32| n)] pub count: u32 }")]
-#[case::custom_with_untyped_param("pub struct Bad { #[bok(with = |x| x)] pub count: u32 }")]
+#[case::custom_map_exact("pub struct Bad { #[bok(exact, map = |n: u32| n)] pub count: u32 }")]
+#[case::custom_map_untyped_param("pub struct Bad { #[bok(map = |x| x)] pub count: u32 }")]
+#[case::custom_map_rejects_path("pub struct Bad { #[bok(map = FromStr::from_str)] pub n: u16 }")]
 #[case::no_prefix_reserved_self(
-    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#
 )]
 #[case::no_prefix_reserved_crate(
-    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "crate")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "crate")] pub count: u32 }"#
 )]
 #[case::no_prefix_reserved_underscore(
-    r#"#[bok(no_prefix)] pub struct Bad { #[bok(rename = "_")] pub count: u32 }"#
+    r#"#[bok(with(no_prefix))] pub struct Bad { #[bok(rename = "_")] pub count: u32 }"#
 )]
-#[case::const_fn_rejects_heap_field("#[bok(const_fn)] pub struct Bad { pub host: String }")]
-#[case::const_fn_rejects_nested("#[bok(const_fn)] pub struct Bad { #[bok(nested)] pub c: C }")]
-#[case::const_fn_rejects_push(
-    r#"#[bok(const_fn)] pub struct Bad { #[bok(push = "add")] pub xs: Vec<u8> }"#
+#[case::const_rejects_heap_field("#[bok(const)] pub struct Bad { pub host: String }")]
+#[case::const_rejects_nested("#[bok(const)] pub struct Bad { #[bok(nested)] pub c: C }")]
+#[case::const_rejects_each(
+    r#"#[bok(const)] pub struct Bad { #[bok(each = "add")] pub xs: Vec<u8> }"#
 )]
-#[case::push_on_map_rejected(
-    r#"pub struct Bad { #[bok(push = "add")] pub map: BTreeMap<String, String> }"#
-)]
-#[case::insert_on_vec_rejected(r#"pub struct Bad { #[bok(insert = "put")] pub xs: Vec<u8> }"#)]
-#[case::push_on_non_collection_rejected(r#"pub struct Bad { #[bok(push = "add")] pub n: u8 }"#)]
-#[case::conflicting_top_and_scoped_prefix(
-    r#"#[bok(prefix = "a_", with(prefix = "b_"))] pub struct Bad { pub x: u8 }"#
+#[case::each_on_non_collection_rejected(r#"pub struct Bad { #[bok(each = "add")] pub n: u8 }"#)]
+#[case::duplicate_scoped_prefix(
+    r#"#[bok(with(prefix = "a_", prefix = "b_"))] pub struct Bad { pub x: u8 }"#
 )]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);

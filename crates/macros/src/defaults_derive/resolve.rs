@@ -6,15 +6,15 @@ use std::collections::BTreeMap;
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::spanned::Spanned;
-use syn::{Error, ExprClosure, Field, Ident, Pat, PatType, Path, Result};
+use syn::{Error, ExprClosure, Field, Ident, Pat, PatType, Path as RustPath, Result};
 
-use super::emit::{ConstMode, emit_typed_expr};
+use super::emit::emit_typed_expr;
 use super::emit_inline::emit_inline_field;
 use super::node::ConfigNode;
-use super::{DefaultsFieldOptions, DefaultsStructOptions, FallbackDefault, UnknownPolicy};
-use crate::attr::{combine_error, raw_stem};
+use super::{DefaultsFieldOptions, DefaultsStructOptions};
+use crate::attr::{ConstMode, DefaultFallback, UnknownPolicy, raw_stem};
 use crate::classify::option_inner;
-use crate::suggest;
+use crate::error::{MacroError, combine_error, suggest};
 
 /// Tracks which config keys were consumed so nested dot-paths like
 /// `#[bok(key = "a.b")]` still flag unknown sibling keys like `a.typo`.
@@ -54,10 +54,6 @@ impl ConsumedNode {
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal helper passing parsed struct context for defaults resolution"
-)]
 pub(super) fn resolve_struct_fields(
     fields: &[&Field],
     struct_opts: &DefaultsStructOptions,
@@ -65,8 +61,6 @@ pub(super) fn resolve_struct_fields(
     section_map: &BTreeMap<String, ConfigNode>,
     file_rel: &str,
     file_span: Span,
-    mode: ConstMode,
-    crate_path: &Path,
 ) -> Result<Vec<TokenStream>> {
     let mut consumed = ConsumedNode::new_partial();
     let mut field_inits = Vec::with_capacity(fields.len());
@@ -76,7 +70,12 @@ pub(super) fn resolve_struct_fields(
         let Some(ident) = field.ident.as_ref() else {
             combine_error(
                 &mut errors,
-                Error::new(field.span(), "expected a named struct field"),
+                MacroError::InvalidUsage {
+                    message: String::from("expected a named struct field"),
+                    help: None,
+                    span: field.span(),
+                }
+                .into(),
             );
             continue;
         };
@@ -90,10 +89,10 @@ pub(super) fn resolve_struct_fields(
         let field_stem = raw_stem(ident);
         let key_path = field_opts
             .key
-            .as_ref()
-            .map_or(field_stem.as_str(), |(key, _)| key.as_str());
+            .get()
+            .map_or(field_stem.as_str(), String::as_str);
         let segments: Vec<&str> = key_path.split('.').collect();
-        if field_opts.skip.is_none() {
+        if !field_opts.skip.is_set() {
             consumed.mark_path(&segments);
         }
 
@@ -103,8 +102,8 @@ pub(super) fn resolve_struct_fields(
             key_path,
             &field_opts,
             section,
-            mode,
-            crate_path,
+            struct_opts.const_mode,
+            &struct_opts.crate_path,
         ) {
             Ok(init) => field_inits.push(quote! { #ident: #init }),
             Err(err) => combine_error(&mut errors, err),
@@ -115,10 +114,7 @@ pub(super) fn resolve_struct_fields(
         return Err(err);
     }
 
-    let unknown_policy = struct_opts
-        .unknown_policy
-        .map_or(UnknownPolicy::Deny, |(policy, _)| policy);
-    if unknown_policy == UnknownPolicy::Deny {
+    if struct_opts.unknown_policy == UnknownPolicy::Deny {
         check_unknown_keys(
             section_map,
             &consumed,
@@ -154,16 +150,18 @@ fn check_unknown_keys(
         match children.get(key) {
             None => {
                 let hint = suggest::suffix(key, &expected);
-                let section_desc = struct_opts.section.as_ref().map_or_else(
+                let section_desc = struct_opts.section.get().map_or_else(
                     || format!("`{file_rel}`"),
-                    |(s, _)| format!("section `{s}` in `{file_rel}`"),
+                    |section| format!("section `{section}` in `{file_rel}`"),
                 );
                 combine_error(
                     errors,
-                    Error::new(
-                        file_span,
-                        format!("unknown key `{full_key}` in {section_desc}{hint}"),
-                    ),
+                    MacroError::InvalidUsage {
+                        message: format!("unknown key `{full_key}` in {section_desc}{hint}"),
+                        help: None,
+                        span: file_span,
+                    }
+                    .into(),
                 );
             }
             Some(ConsumedNode::Whole) => {}
@@ -191,12 +189,12 @@ fn resolve_field_init(
     field_opts: &DefaultsFieldOptions,
     section: &ConfigNode,
     mode: ConstMode,
-    crate_path: &Path,
+    crate_path: &RustPath,
 ) -> Result<TokenStream> {
-    if field_opts.skip.is_some() {
+    if field_opts.skip.is_set() {
         return emit_fallback(field_opts, mode, field.span());
     }
-    if field_opts.nested.is_some() {
+    if field_opts.nested.is_set() {
         let ty = &field.ty;
         return Ok(match mode {
             ConstMode::Const => quote! { <#ty>::DEFAULTS },
@@ -205,28 +203,30 @@ fn resolve_field_init(
     }
 
     let Some(node) = section.lookup_dot_path(key_path) else {
-        if field_opts.fallback.is_some() {
+        if field_opts.fallback.is_set() {
             return emit_fallback(field_opts, mode, field.span());
         }
         if option_inner(&field.ty).is_some() {
             return Ok(quote! { ::core::option::Option::None });
         }
-        return Err(Error::new(
-            ident.span(),
-            format!("missing required defaults key `{key_path}` for field `{ident}`"),
-        ));
+        return Err(MacroError::InvalidUsage {
+            message: format!("missing required defaults key `{key_path}` for field `{ident}`"),
+            help: None,
+            span: ident.span(),
+        }
+        .into());
     };
 
-    if let Some((closure, closure_span)) = &field_opts.custom_with {
-        return emit_custom_with_default(node, closure, key_path, mode, crate_path, *closure_span);
+    if let Some((closure, closure_span)) = field_opts.map_closure.pair() {
+        return emit_map_default(node, closure, key_path, mode, crate_path, closure_span);
     }
-    if let Some((inline_mode, inline_span)) = field_opts.inline {
+    if let Some((inline_mode, inline_span)) = field_opts.inline.pair() {
         return emit_inline_field(
             node,
             &field.ty,
             key_path,
             mode,
-            inline_mode,
+            *inline_mode,
             crate_path,
             inline_span,
         );
@@ -239,39 +239,49 @@ fn emit_fallback(
     mode: ConstMode,
     span: Span,
 ) -> Result<TokenStream> {
-    match &field_opts.fallback {
-        Some((FallbackDefault::Expr(expr), _)) => Ok(quote! { #expr }),
-        Some((FallbackDefault::TraitDefault, _)) | None => {
+    match field_opts.fallback.get() {
+        Some(DefaultFallback::Expr(expr)) => Ok(quote! { #expr }),
+        Some(DefaultFallback::TraitDefault) | None => {
             if mode == ConstMode::Const {
-                return Err(Error::new(
+                return Err(MacroError::InvalidUsage {
+                    message: String::from(
+                        "`#[bok(const)]` requires an explicit `#[bok(default = <const expr>)]` on skipped or omitted fields",
+                    ),
+                    help: None,
                     span,
-                    "`#[bok(const_defaults)]` requires an explicit `#[bok(default = <const expr>)]` on skipped or omitted fields",
-                ));
+                }
+                .into());
             }
             Ok(quote! { ::core::default::Default::default() })
         }
     }
 }
 
-fn emit_custom_with_default(
+fn emit_map_default(
     node: &ConfigNode,
     closure: &ExprClosure,
     key_path: &str,
     mode: ConstMode,
-    crate_path: &Path,
+    crate_path: &RustPath,
     span: Span,
 ) -> Result<TokenStream> {
     if mode == ConstMode::Const {
-        return Err(Error::new(
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[bok(map = |...| ...)]` cannot be used with `#[bok(const)]`"),
+            help: None,
             span,
-            "`#[bok(with = |...| ...)]` cannot be used with `#[bok(const_defaults)]`",
-        ));
+        }
+        .into());
     }
     if closure.inputs.len() != 1 {
-        return Err(Error::new(
+        return Err(MacroError::InvalidUsage {
+            message: String::from(
+                "`#[bok(map = |raw: Type| ...)]` on `#[derive(Defaults)]` expects exactly one typed parameter",
+            ),
+            help: None,
             span,
-            "`#[bok(with = |raw: Type| ...)]` on `#[derive(Defaults)]` expects exactly one typed parameter",
-        ));
+        }
+        .into());
     }
     let Some(Pat::Type(PatType {
         ty,
@@ -280,10 +290,14 @@ fn emit_custom_with_default(
         colon_token: _,
     })) = closure.inputs.first()
     else {
-        return Err(Error::new(
+        return Err(MacroError::InvalidUsage {
+            message: String::from(
+                "`#[bok(map = |raw: Type| ...)]` requires an explicit parameter type",
+            ),
+            help: None,
             span,
-            "`#[bok(with = |raw: Type| ...)]` requires an explicit parameter type",
-        ));
+        }
+        .into());
     };
     let raw_expr = emit_typed_expr(node, ty, key_path, mode, crate_path, span)?;
     Ok(quote! { ::core::convert::identity(#closure)(#raw_expr) })

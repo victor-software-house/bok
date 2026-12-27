@@ -7,7 +7,7 @@ use quote::quote;
 use syn::{GenericParam, Generics, Ident, WhereClause};
 
 use super::super::spec::BuilderSpec;
-use crate::defaults::MacroDefaults;
+use crate::defaults::naming;
 
 #[derive(Clone, Copy)]
 pub(super) enum PhantomScope {
@@ -163,7 +163,7 @@ impl SplitGenerics {
 }
 
 fn pick_state_ident(used: &BTreeSet<String>) -> Ident {
-    let base = MacroDefaults::get().naming.state_param.as_str();
+    let base = naming::STATE_PARAM;
     if !used.contains(base) {
         return Ident::new(base, Span::call_site());
     }

@@ -8,7 +8,7 @@ use insta::assert_snapshot;
 #[bok(
     derive(Clone, Debug, PartialEq, Eq),
     on(String, into),
-    on(Vec<_>, iter_into),
+    on(Vec<_>, iter, into),
     getter
 )]
 struct Request {
@@ -24,11 +24,10 @@ struct Request {
     timeout_ms: u32,
     #[bok(no_getter)]
     secret: String,
-    #[bok(push_into = "add_tag")]
+    #[bok(each = "add_tag")]
     tags: Vec<String>,
-    #[bok(insert_into = "header")]
+    #[bok(each(name = "header", into))]
     headers: BTreeMap<String, String>,
-    #[bok(no_bool_setter)]
     dry_run: bool,
     #[cfg(any())]
     disabled_field: String,
@@ -86,7 +85,7 @@ struct ConstEndpoint {
 const CONST_ENDPOINT: ConstEndpoint = {
     let builder = ConstEndpoint::builder("const.example.com")
         .port(8443)
-        .set_tls(true)
+        .tls()
         .label("edge");
     assert!(builder.get_port() == 8443, "const getter reads set port");
     builder.build()
@@ -108,7 +107,7 @@ fn evaluates_const_builder_and_to_builder_at_compile_time() {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
-#[bok(default_impl)]
+#[bok(default)]
 struct DefaultedConfig {
     #[bok(default = 8080_u16)]
     port: u16,
@@ -116,45 +115,58 @@ struct DefaultedConfig {
     tag: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Builder)]
+#[bok(on(_, default))]
+struct AllOptionalViaOn {
+    host: String,
+    port: u16,
+    retries: u8,
+}
+
 #[test]
-fn generates_default_impl_and_runtime_bool_setter() {
+fn generates_default_impl_and_on_wildcard_default_fields() {
     let def = DefaultedConfig::default();
     assert_eq!(def.port, 8080);
     assert!(!def.verbose);
     assert_eq!(def.tag, None);
 
-    let toggled = DefaultedConfig::builder().set_verbose(true).build();
+    let toggled = DefaultedConfig::builder().verbose().build();
     assert!(toggled.verbose);
-    let untoggled = DefaultedConfig::builder().set_verbose(false).build();
+    let untoggled = DefaultedConfig::builder().without_verbose().build();
     assert!(!untoggled.verbose);
+
+    let all_opt = AllOptionalViaOn::builder().port(9000).build();
+    assert_eq!(all_opt.host, "");
+    assert_eq!(all_opt.port, 9000);
+    assert_eq!(all_opt.retries, 0);
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
-struct CustomWithCases {
-    #[bok(with = FromIterator::from_iter)]
+struct ConversionCases {
+    #[bok(iter, exact)]
     ports: Vec<u16>,
-    #[bok(with = From::from)]
+    #[bok(into)]
     label: String,
-    #[bok(with = TryFrom::try_from)]
+    #[bok(try_into)]
     small: u8,
-    #[bok(with = FromStr::from_str)]
+    #[bok(from_str)]
     parsed_port: u16,
-    #[bok(with = Clone::clone)]
+    #[bok(clone)]
     cloned: String,
-    #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+    #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
     checked: Option<u16>,
-    #[bok(with = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+    #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
     stored_result: Result<u16, ParseIntError>,
-    #[bok(push = "push_q")]
-    queue: VecDeque<u8>,
-    #[bok(push_into = "add_set")]
+    #[bok(each(name = "push_q", into))]
+    queue: VecDeque<u16>,
+    #[bok(each(name = "add_set", exact))]
     seen: BTreeSet<String>,
 }
 
 #[test]
-fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
+fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
     let shared = String::from("shared");
-    let built = CustomWithCases::builder()
+    let built = ConversionCases::builder()
         .ports([10_u16, 20])
         .label("ok")
         .small(7_u16)
@@ -165,10 +177,10 @@ fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
         .checked("9090")
         .expect("valid checked port")
         .stored_result("1234")
-        .push_q(1)
-        .push_q(2)
-        .add_set("a")
-        .add_set("b")
+        .push_q(1_u8)
+        .push_q(2_u16)
+        .add_set(String::from("a"))
+        .add_set(String::from("b"))
         .build();
 
     assert_eq!(built.ports, vec![10, 20]);
@@ -184,18 +196,34 @@ fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
         BTreeSet::from([String::from("a"), String::from("b")])
     );
 
-    let overflow_err = CustomWithCases::builder()
+    // Primary setter stays exact when `each` uses `into`.
+    let exact_queue = ConversionCases::builder()
+        .ports([])
+        .label("ok")
+        .small(1_u8)
+        .expect("fits")
+        .parsed_port("80")
+        .expect("valid")
+        .cloned(&shared)
+        .stored_result("1")
+        .queue(VecDeque::new())
+        .seen(BTreeSet::new())
+        .build();
+    assert!(exact_queue.queue.is_empty());
+    assert!(exact_queue.seen.is_empty());
+
+    let overflow_err = ConversionCases::builder()
         .small(999_u16)
         .expect_err("999 overflows u8");
     assert_snapshot!(
         overflow_err.to_string(),
         @"number too large to fit in target type"
     );
-    let parse_err = CustomWithCases::builder()
+    let parse_err = ConversionCases::builder()
         .parsed_port("not-a-port")
         .expect_err("invalid port string");
     assert_snapshot!(parse_err.to_string(), @"invalid digit found in string");
-    let opt_err = CustomWithCases::builder()
+    let opt_err = ConversionCases::builder()
         .checked("bad")
         .expect_err("invalid checked port string");
     assert_snapshot!(opt_err.to_string(), @"invalid digit found in string");
@@ -203,22 +231,31 @@ fn supports_well_known_with_paths_fallible_with_and_collection_accumulators() {
 
 #[cfg(feature = "getters")]
 #[test]
-fn allows_top_level_prefix_alongside_scoped_builder_prefix() {
+fn supports_distinct_scoped_prefixes_across_getters_and_builder() {
     use bok::Getters;
 
     #[derive(Clone, Debug, PartialEq, Eq, Getters, Builder)]
-    #[bok(prefix = "get_", builder(prefix = "set_"))]
+    #[bok(
+        getters(prefix = "get_"),
+        builder(setter_prefix = "set_", getter_prefix = "read_", getter)
+    )]
     struct DualPrefixed {
         port: u16,
+        #[bok(builder(setter_prefix = "put_"), getter(no_prefix))]
+        bare_tag: u8,
     }
 
-    let built = DualPrefixed::builder().set_port(8080).build();
+    let pending = DualPrefixed::builder().set_port(8080).put_bare_tag(3);
+    assert_eq!(pending.read_port(), 8080);
+    assert_eq!(pending.bare_tag(), 3);
+    let built = pending.build();
     assert_eq!(built.get_port(), 8080);
+    assert_eq!(built.get_bare_tag(), 3);
 }
 
 #[deprecated(since = "0.0.1", note = "use Request instead")]
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
-#[bok(derive(Clone, Debug, PartialEq, Eq), default_impl)]
+#[bok(derive(Clone, Debug, PartialEq, Eq), default)]
 struct DeprecatedBuilderTarget {
     #[bok(default = 1_u8)]
     level: u8,

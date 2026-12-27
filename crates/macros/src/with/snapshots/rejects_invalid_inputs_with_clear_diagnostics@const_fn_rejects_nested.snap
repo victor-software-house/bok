@@ -1,5 +1,0 @@
----
-source: crates/macros/src/with/tests.rs
-expression: err
----
-`#[bok(const_fn)]` does not support nested closure setters on `c`

@@ -1,17 +1,17 @@
-//! Custom `with` and push methods for `With`.
+//! `With` methods for `try_into`, `from_str`, `clone`, `map`, and `each`.
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Result, Type};
 
 use super::{FieldContext, docs_for, reject_const};
-use crate::attr::{ConstMode, CustomWithTarget, PushSpec, field_docs, prefixed_ident};
-use crate::defaults::MacroDefaults;
-use crate::setter::{accum_params_and_stmt, custom_with_emission};
+use crate::attr::{ConstMode, EachSpec, FieldConv, IntoPolicy, field_docs, prefixed_ident};
+use crate::defaults::naming;
+use crate::setter::{accum_params_and_stmt, conv_emission};
 
-pub(super) fn emit_custom_with(
+pub(super) fn emit_conv(
     ctx: &FieldContext<'_>,
-    target: &CustomWithTarget,
+    conv: &FieldConv,
     ty: &Type,
 ) -> Result<TokenStream> {
     let field = ctx.ident;
@@ -20,7 +20,7 @@ pub(super) fn emit_custom_with(
     let deprecated = &ctx.deprecated;
     let method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
     let docs = docs_for(ctx, "Updates", "using its custom conversion");
-    let emission = custom_with_emission(target, ty)?;
+    let emission = conv_emission(conv, ty)?;
     let extra_generics = emission.extra_generics;
     let params = emission.params;
     let value_expr = emission.value_expr;
@@ -52,23 +52,22 @@ pub(super) fn emit_custom_with(
     ))
 }
 
-pub(super) fn emit_custom_with_option(
+pub(super) fn emit_conv_option(
     ctx: &FieldContext<'_>,
-    target: &CustomWithTarget,
+    conv: &FieldConv,
     inner: &Type,
 ) -> Result<TokenStream> {
     let field = ctx.ident;
     let vis = ctx.vis;
     let cfg = &ctx.cfg;
     let deprecated = &ctx.deprecated;
-    let naming = &MacroDefaults::get().naming;
     let set_method = prefixed_ident(ctx.prefix, &ctx.stem, field.span())?;
-    let clear_method = format_ident!("{}{}", naming.clear_prefix, ctx.stem, span = field.span());
-    let maybe_method = format_ident!("{}{}", naming.maybe_prefix, ctx.stem, span = field.span());
+    let clear_method = format_ident!("{}{}", naming::CLEAR_PREFIX, ctx.stem, span = field.span());
+    let maybe_method = format_ident!("{}{}", naming::MAYBE_PREFIX, ctx.stem, span = field.span());
     let set_docs = docs_for(ctx, "Sets", "to `Some(...)` using its custom conversion");
     let clear_docs = docs_for(ctx, "Clears", "to `None`");
     let maybe_docs = docs_for(ctx, "Sets", "from an `Option`");
-    let emission = custom_with_emission(target, inner)?;
+    let emission = conv_emission(conv, inner)?;
     let extra_generics = emission.extra_generics;
     let params = emission.params;
     let value_expr = emission.value_expr;
@@ -124,13 +123,14 @@ pub(super) fn emit_custom_with_option(
 
 pub(super) fn emit_accumulators(
     ctx: &FieldContext<'_>,
-    specs: &[PushSpec],
+    specs: &[EachSpec],
+    into_policy: IntoPolicy,
     const_mode: ConstMode,
 ) -> Result<TokenStream> {
     if specs.is_empty() {
         return Ok(TokenStream::new());
     }
-    reject_const(const_mode, ctx.ident, "collection accumulator")?;
+    reject_const(const_mode, ctx.ident, "`each` accumulator")?;
     let field = ctx.ident;
     let vis = ctx.vis;
     let cfg = &ctx.cfg;
@@ -141,7 +141,8 @@ pub(super) fn emit_accumulators(
     for spec in specs {
         let method = prefixed_ident("", &spec.method, spec.span)?;
         let docs = field_docs(&ctx.stem, &ctx.doc_lines, "Appends to", "");
-        let (params, stmt) = accum_params_and_stmt(ctx.ty, spec, &target)?;
+        let effective_into = spec.into_override.unwrap_or(into_policy);
+        let (params, stmt) = accum_params_and_stmt(ctx.ty, spec, effective_into, &target)?;
         out.extend(quote! {
             #(#[doc = #docs])*
             #(#cfg)*

@@ -2,4 +2,4 @@
 source: crates/macros/src/getters/tests.rs
 expression: err
 ---
-`suffix` must be empty or a valid Rust identifier suffix
+invalid `suffix`: must be a valid Rust identifier suffix

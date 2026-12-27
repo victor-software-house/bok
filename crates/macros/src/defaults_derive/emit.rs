@@ -9,14 +9,8 @@ use super::emit_scalar::{
     expect_str, type_mismatch, unsupported_field,
 };
 use super::node::ConfigNode;
+use crate::attr::ConstMode;
 use crate::classify::type_args;
-
-/// Whether the emitted initializer must be valid in a `const` context.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ConstMode {
-    Runtime,
-    Const,
-}
 
 /// Emits a typed Rust expression for `node` matching `ty`.
 pub(crate) fn emit_typed_expr(
@@ -425,7 +419,7 @@ pub(super) fn require_runtime(
         return Err(Error::new(
             span,
             format!(
-                "field `{field_name}` of type `{ty_name}` cannot be emitted in `#[bok(const_defaults)]`; use `&'static str`/`&'static [T]` or drop `const_defaults`"
+                "field `{field_name}` of type `{ty_name}` cannot be emitted in `#[bok(const)]`; use `&'static str`/`&'static [T]` or `#[bok(no_const)]`"
             ),
         ));
     }

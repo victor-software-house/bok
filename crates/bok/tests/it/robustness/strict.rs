@@ -40,7 +40,7 @@ pub(crate) struct StrictWithRecord {
     /// Enable transport security.
     pub(crate) tls: bool,
     /// Labels.
-    #[bok(push_into = "add_label")]
+    #[bok(each = "add_label", into)]
     pub(crate) labels: Vec<String>,
 }
 
@@ -95,7 +95,7 @@ impl StrictService {
     file = "tests/fixtures/defaults.toml",
     section = "service",
     allow_unknown,
-    const_defaults
+    const
 )]
 pub(crate) struct StrictDefaultsRecord {
     /// Service name.

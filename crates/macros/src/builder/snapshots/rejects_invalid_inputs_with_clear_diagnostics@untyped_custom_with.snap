@@ -1,5 +1,0 @@
----
-source: crates/macros/src/builder/tests.rs
-expression: err
----
-`#[bok(with = |...| ...)]` requires explicit parameter types (e.g. `|a: T, b: U| ...`)

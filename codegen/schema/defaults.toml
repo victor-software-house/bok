@@ -1,0 +1,149 @@
+# Schema for built-in types, names, case rules, file formats, and time units.
+# `bok-codegen` builds `crates/macros/src/syntax/defaults/generated.rs` from this file.
+
+[leaves]
+bool = ["bool"]
+copy = [
+  "char",
+  "u8",
+  "u16",
+  "u32",
+  "u64",
+  "u128",
+  "usize",
+  "i8",
+  "i16",
+  "i32",
+  "i64",
+  "i128",
+  "isize",
+  "f32",
+  "f64",
+  "NonZeroU8",
+  "NonZeroU16",
+  "NonZeroU32",
+  "NonZeroU64",
+  "NonZeroU128",
+  "NonZeroUsize",
+  "NonZeroI8",
+  "NonZeroI16",
+  "NonZeroI32",
+  "NonZeroI64",
+  "NonZeroI128",
+  "NonZeroIsize",
+  "Duration",
+  "IpAddr",
+  "Ipv4Addr",
+  "Ipv6Addr",
+  "SocketAddr",
+  "SocketAddrV4",
+  "SocketAddrV6",
+]
+owned_string = ["String"]
+owned_path = ["PathBuf"]
+
+[containers]
+sequence = [
+  "Vec",
+  "VecDeque",
+  "LinkedList",
+  "BinaryHeap",
+  "BTreeSet",
+  "HashSet",
+  "IndexSet",
+]
+push_seq = ["Vec", "BinaryHeap"]
+push_back_seq = ["VecDeque", "LinkedList"]
+insert_seq = ["BTreeSet", "HashSet", "IndexSet"]
+map = ["BTreeMap", "HashMap", "IndexMap"]
+
+[identifiers]
+reserved_bare = ["self", "Self", "super", "crate", "_"]
+reserved_builder_fields = ["__bok_state", "__bok_receiver"]
+
+[naming]
+crate_path = "::bok"
+with_prefix = "with_"
+clear_prefix = "without_"
+maybe_prefix = "maybe_"
+builder_getter_prefix = "get_"
+getters_prefix = ""
+mut_suffix = "_mut"
+builder_prefix = ""
+builder_suffix = "Builder"
+state_mod_suffix = "_builder"
+state_param = "__BokState"
+field_storage_prefix = "__bok_field_"
+call_fn_prefix = "__bok_call_"
+start_fn = "builder"
+finish_fn = "build"
+fn_finish_fn = "call"
+to_builder_fn = "to_builder"
+defaults_const = "DEFAULTS"
+defaults_fn = "defaults"
+
+[[case_styles]]
+variant = "Kebab"
+name = "kebab-case"
+
+[[case_styles]]
+variant = "Snake"
+name = "snake_case"
+
+[[case_styles]]
+variant = "ScreamingSnake"
+name = "SCREAMING_SNAKE_CASE"
+
+[[case_styles]]
+variant = "ScreamingKebab"
+name = "SCREAMING-KEBAB-CASE"
+
+[[case_styles]]
+variant = "Camel"
+name = "camelCase"
+
+[[case_styles]]
+variant = "Pascal"
+name = "PascalCase"
+
+[[case_styles]]
+variant = "Lower"
+name = "lowercase"
+
+[[case_styles]]
+variant = "Upper"
+name = "UPPERCASE"
+
+[formats]
+toml = ["toml"]
+yaml = ["yaml", "yml", "json"]
+
+[[durations]]
+suffix = "ns"
+ctor = "from_nanos"
+scale = 1
+
+[[durations]]
+suffix = "us"
+ctor = "from_micros"
+scale = 1
+
+[[durations]]
+suffix = "ms"
+ctor = "from_millis"
+scale = 1
+
+[[durations]]
+suffix = "s"
+ctor = "from_secs"
+scale = 1
+
+[[durations]]
+suffix = "m"
+ctor = "from_secs"
+scale = 60
+
+[[durations]]
+suffix = "h"
+ctor = "from_secs"
+scale = 3600

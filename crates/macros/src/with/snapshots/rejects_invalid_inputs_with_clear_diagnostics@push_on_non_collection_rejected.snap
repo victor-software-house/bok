@@ -1,5 +1,0 @@
----
-source: crates/macros/src/with/tests.rs
-expression: err
----
-`#[bok(push/insert)]` requires a known sequence or map collection type

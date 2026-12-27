@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+ambiguous `prefix` on `Builder`
+help: use explicit `setter_prefix`/`no_setter_prefix` or `getter_prefix`/`no_getter_prefix`

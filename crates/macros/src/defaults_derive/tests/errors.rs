@@ -108,20 +108,20 @@ use crate::snapshot_case_settings;
     r#"#[bok(file = "defaults.toml")] pub struct Bad { pub ports: [u16; 2] }"#,
     "ports = [80, 443, 8080]"
 )]
-#[case::const_defaults_rejects_string(
-    r#"#[bok(file = "defaults.toml", const_defaults)] pub struct Bad { pub host: String }"#,
+#[case::const_rejects_string(
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { pub host: String }"#,
     r#"host = "localhost""#
 )]
-#[case::const_defaults_rejects_skip_without_expr(
-    r#"#[bok(file = "defaults.toml", const_defaults)] pub struct Bad { #[bok(skip)] pub id: u8 }"#,
+#[case::const_rejects_skip_without_expr(
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(skip)] pub id: u8 }"#,
     ""
 )]
-#[case::const_defaults_rejects_with_closure(
-    r#"#[bok(file = "defaults.toml", const_defaults)] pub struct Bad { #[bok(with = |x: u8| x)] pub n: u8 }"#,
+#[case::const_rejects_map_closure(
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(map = |x: u8| x)] pub n: u8 }"#,
     "n = 1"
 )]
-#[case::const_defaults_rejects_inline_default(
-    r#"#[bok(file = "defaults.toml", const_defaults)] pub struct Bad { #[bok(inline(default))] pub row: Row }"#,
+#[case::const_rejects_inline_default(
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(inline(default))] pub row: Row }"#,
     "row = { a = 1 }"
 )]
 #[case::inline_rejects_non_table(
@@ -129,19 +129,19 @@ use crate::snapshot_case_settings;
     "row = 42"
 )]
 #[case::inline_slice_rejects_non_array(
-    r#"#[bok(file = "defaults.toml", const_defaults)] pub struct Bad { #[bok(inline)] pub rows: &'static [Row] }"#,
+    r#"#[bok(file = "defaults.toml", const)] pub struct Bad { #[bok(inline)] pub rows: &'static [Row] }"#,
     "rows = 42"
 )]
 #[case::inline_bad_field_ident(
     r#"#[bok(file = "defaults.toml")] pub struct Bad { #[bok(inline)] pub row: Row }"#,
     r#"row = { "bad-key" = 1 }"#
 )]
-#[case::with_closure_wrong_arity(
-    r#"#[bok(file = "defaults.toml")] pub struct Bad { #[bok(with = |a: u8, b: u8| a + b)] pub n: u8 }"#,
+#[case::map_closure_wrong_arity(
+    r#"#[bok(file = "defaults.toml")] pub struct Bad { #[bok(map = |a: u8, b: u8| a + b)] pub n: u8 }"#,
     "n = 1"
 )]
-#[case::with_closure_untyped(
-    r#"#[bok(file = "defaults.toml")] pub struct Bad { #[bok(with = |x| x)] pub n: u8 }"#,
+#[case::map_closure_untyped(
+    r#"#[bok(file = "defaults.toml")] pub struct Bad { #[bok(map = |x| x)] pub n: u8 }"#,
     "n = 1"
 )]
 #[case::invalid_char_empty(
@@ -177,8 +177,8 @@ use crate::snapshot_case_settings;
     r#"#[bok(file = "a.toml", file = "b.toml")] pub struct Bad { pub port: u16 }"#,
     ""
 )]
-#[case::duplicate_const_defaults(
-    r#"#[bok(file = "a.toml", const_defaults, const_defaults)] pub struct Bad { pub port: u16 }"#,
+#[case::duplicate_const(
+    r#"#[bok(file = "a.toml", const, no_const)] pub struct Bad { pub port: u16 }"#,
     ""
 )]
 #[case::unknown_struct_option_suggests(

@@ -76,12 +76,23 @@ MBX_SAVINGS = "off"
 # specs:budget reads the word budget of each file kind from here.
 OPENSPEC_BUDGETS = "proposal=600 design=2500 tasks=1500 note=60 spec=1200 research=2500"
 
+[tasks.codegen]
+description = "Regenerate bok-macros grammar, crate-config, and defaults from codegen/schema/*.toml"
+run = "cargo run --locked --manifest-path codegen/Cargo.toml"
+env = { CARGO_TARGET_DIR = "codegen/target" }
+
+[tasks."codegen:check"]
+description = "Fail when generated bok-macros files differ from codegen/schema/*.toml"
+run = "cargo run --locked --manifest-path codegen/Cargo.toml -- --check"
+env = { CARGO_TARGET_DIR = "codegen/target" }
+
 # The one gate, composed from the pieces this repository keeps. deny:advisories
 # and semver need the network, so they run as their own CI steps.
 [tasks.verify]
 description = "Every offline check this repository runs"
 depends = [
   "check:toolchain",
+  "codegen:check",
   "format",
   "lint",
   "check:features",

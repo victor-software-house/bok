@@ -7,14 +7,10 @@ use syn::{Attribute, Ident, ReturnType, Type};
 
 use super::super::spec::{BuilderSpec, BuilderTarget};
 use super::generics::SplitGenerics;
-use crate::attr::{DefaultImplMode, IntoFutureMode};
+use crate::attr::{DefaultImplMode, IntoFutureMode, expect_deprecated_attr};
 
-// Only unconditional `#[deprecated]` is collected and every generated impl
-// names the deprecated builder or target type, keeping `#[expect(deprecated)]`
-// fulfilled.
 fn expect_dep_attr(spec: &BuilderSpec) -> Option<TokenStream> {
-    (!spec.deprecated_attrs.is_empty())
-        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] })
+    expect_deprecated_attr(&spec.deprecated_attrs)
 }
 
 /// Emits `Debug` plus any opted-in `Clone`, `PartialEq`, and `Eq` impls.
@@ -40,10 +36,9 @@ pub(super) fn emit_builder_derives(spec: &BuilderSpec, split: &SplitGenerics) ->
     }
 }
 
-/// Emits `impl Default` on the target struct when `#[bok(default_impl)]` is
-/// set.
+/// Emits `impl Default` on the target struct when `#[bok(default)]` is set.
 pub(super) fn emit_default_impl(spec: &BuilderSpec) -> TokenStream {
-    if spec.default_impl != DefaultImplMode::DeriveFromBuilder {
+    if spec.default_impl != DefaultImplMode::Emit {
         return TokenStream::new();
     }
     let BuilderTarget::Struct(target) = &spec.target else {
@@ -243,34 +238,29 @@ fn debug_entries(spec: &BuilderSpec, st: &Ident) -> Vec<(Vec<Attribute>, TokenSt
         let storage = &field.storage_ident;
         let slot = &field.slot_ident;
         let ty = &field.ty;
-        let call = if spec.const_mode.is_const() {
-            if value_debug {
-                quote! {
-                    .field_with(::core::stringify!(#ident), |f| match &self.#storage {
-                        ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
-                        ::core::option::Option::None => f.write_str("<unset>"),
-                    })
-                }
-            } else {
-                quote! {
-                    .field_with(::core::stringify!(#ident), |f| match &self.#storage {
-                        ::core::option::Option::Some(_) => f.write_str("<set>"),
-                        ::core::option::Option::None => f.write_str("<unset>"),
-                    })
-                }
-            }
-        } else if value_debug {
-            quote! {
+        let call = match (spec.const_mode.is_const(), value_debug) {
+            (true, true) => quote! {
+                .field_with(::core::stringify!(#ident), |f| match &self.#storage {
+                    ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
+                    ::core::option::Option::None => f.write_str("<unset>"),
+                })
+            },
+            (true, false) => quote! {
+                .field_with(::core::stringify!(#ident), |f| match &self.#storage {
+                    ::core::option::Option::Some(_) => f.write_str("<set>"),
+                    ::core::option::Option::None => f.write_str("<unset>"),
+                })
+            },
+            (false, true) => quote! {
                 .field_with(::core::stringify!(#ident), |f| {
                     <#st::#slot as #crate_path::state::FieldSlot>::fmt_slot_debug::<#ty>(&self.#storage, f)
                 })
-            }
-        } else {
-            quote! {
+            },
+            (false, false) => quote! {
                 .field_with(::core::stringify!(#ident), |f| {
                     <#st::#slot as #crate_path::state::FieldSlot>::fmt_slot::<#ty>(&self.#storage, f)
                 })
-            }
+            },
         };
         entries.push((field.cfg_attrs.clone(), call));
     }
@@ -413,27 +403,29 @@ fn emit_partial_eq_impl(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStrea
             quote! { ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident) },
         ));
     }
-    let body = if entries.is_empty() {
-        quote! { let _ = other; true }
-    } else if any_field_has_cfg(spec) {
-        let stmts = entries.iter().map(|(cfg, check)| {
-            quote! {
-                #(#cfg)*
-                {
-                    if !#check {
-                        return false;
+    let body = match (entries.is_empty(), any_field_has_cfg(spec)) {
+        (true, _) => quote! { let _ = other; true },
+        (false, true) => {
+            let stmts = entries.iter().map(|(cfg, check)| {
+                quote! {
+                    #(#cfg)*
+                    {
+                        if !#check {
+                            return false;
+                        }
                     }
                 }
+            });
+            quote! {
+                let _ = other;
+                #(#stmts)*
+                true
             }
-        });
-        quote! {
-            let _ = other;
-            #(#stmts)*
-            true
         }
-    } else {
-        let checks = entries.iter().map(|(_, check)| check);
-        quote! { #(#checks)&&* }
+        (false, false) => {
+            let checks = entries.iter().map(|(_, check)| check);
+            quote! { #(#checks)&&* }
+        }
     };
 
     quote! {

@@ -40,7 +40,7 @@ None.
 - User crates drop `bon`, hand-written builders, `with_*` setters, enum codecs, and custom bake macros.
 
 [tasks]: ../../../tasks.yaml
-[defaults-toml]: ../../../crates/macros/src/assets/defaults.toml
+[defaults-toml]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/assets/defaults.toml
 [builder-emit]: ../../../crates/macros/src/builder/emit.rs
 [fn-attr]: ../../../crates/macros/src/builder/fn_attr.rs
 [getters]: ../../../crates/macros/src/getters.rs

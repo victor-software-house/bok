@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`setter_prefix` must be scoped to its owning derive
+help: use `#[bok(builder(setter_prefix = "..."))]` or `#[bok(builder(getter_prefix = "..."))]`

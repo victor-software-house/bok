@@ -14,6 +14,16 @@ impl Suffixed {
     pub const fn port_val_mut(&mut self) -> &mut u16 {
         &mut self.port
     }
+    /// Returns `raw_port`.
+    #[must_use]
+    pub const fn raw_port(&self) -> u16 {
+        self.raw_port
+    }
+    /// Returns a mutable reference to `raw_port`.
+    #[must_use]
+    pub const fn raw_port_mut(&mut self) -> &mut u16 {
+        &mut self.raw_port
+    }
     /// Returns `host`.
     #[cfg(feature = "extra")]
     #[must_use]

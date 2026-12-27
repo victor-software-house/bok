@@ -20,11 +20,11 @@ struct HttpConfig {
     user_agent: Option<String>,
     #[bok(exact)]
     host: String,
-    #[bok(iter)]
+    #[bok(iter, exact)]
     ports: Vec<u16>,
-    #[bok(iter_into)]
+    #[bok(iter)]
     tags: BTreeSet<String>,
-    #[bok(iter_into)]
+    #[bok(iter)]
     headers: BTreeMap<String, String>,
     #[bok(skip)]
     skipped: usize,
@@ -36,14 +36,14 @@ struct AppConfig {
     http: HttpConfig,
     #[bok(nested)]
     tls: Option<TlsConfig>,
-    #[bok(with = |secs: u64| -> Duration {
+    #[bok(map = |secs: u64| -> Duration {
         if secs == 0 {
             return Duration::from_secs(1);
         }
         Duration::from_secs(secs)
     })]
     shutdown_grace: Duration,
-    #[bok(with = |(host, port): (&str, u16)| format!("{host}:{port}"))]
+    #[bok(map = |(host, port): (&str, u16)| format!("{host}:{port}"))]
     endpoint: String,
     r#type: String,
     #[bok(rename = "env_name")]
@@ -51,7 +51,7 @@ struct AppConfig {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
-#[bok(no_prefix, into)]
+#[bok(with(no_prefix), into)]
 struct BareConfig<'a, T>
 where
     T: Clone + PartialEq,
@@ -63,11 +63,13 @@ where
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
-#[bok(prefix = "set_", exact)]
+#[bok(with(prefix = "set_"), exact)]
 struct ExactPrefixedConfig {
     name: String,
     #[bok(into)]
     alias: String,
+    #[bok(with(no_prefix))]
+    bare_tag: u8,
 }
 
 #[expect(
@@ -184,13 +186,15 @@ fn supports_no_prefix_struct_into_lifetimes_generics_and_raw_keywords() {
 }
 
 #[test]
-fn supports_custom_prefix_struct_exact_and_field_into_override() {
+fn supports_custom_prefix_struct_exact_and_field_overrides() {
     let cfg = ExactPrefixedConfig::default()
         .set_name(String::from("primary"))
-        .set_alias("secondary");
+        .set_alias("secondary")
+        .bare_tag(7);
 
     assert_eq!(cfg.name, "primary");
     assert_eq!(cfg.alias, "secondary");
+    assert_eq!(cfg.bare_tag, 7);
 }
 
 #[test]
@@ -204,7 +208,7 @@ fn supports_explicit_bool_param_opt_in() {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, With)]
-#[bok(const_fn)]
+#[bok(const)]
 struct ConstWithConfig {
     port: u16,
     tls: bool,
@@ -217,7 +221,7 @@ const CONST_WITH: ConstWithConfig = ConstWithConfig {
     tag: None,
 }
 .with_port(443)
-.set_tls(true)
+.with_tls()
 .with_tag("edge");
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
@@ -244,13 +248,18 @@ struct StructNestedParent {
 #[bok(on(String, exact))]
 struct ErgonomicWith {
     exact_name: String,
-    #[bok(push_into = "add_tag")]
+    #[bok(each = "add_tag")]
     tags: Vec<String>,
-    #[bok(insert_into = "header")]
+    #[bok(each(name = "header", into))]
     headers: BTreeMap<String, String>,
-    #[bok(with = FromStr::from_str)]
+    #[bok(each(name = "push_port", into))]
+    ports: Vec<u16>,
+    #[bok(from_str)]
     port: u16,
-    #[bok(no_bool_setter)]
+    #[bok(try_into)]
+    small: u8,
+    #[bok(clone)]
+    cloned: String,
     quiet: bool,
     #[cfg(any())]
     disabled: String,
@@ -263,7 +272,7 @@ struct DeprecatedWithTarget {
 }
 
 #[test]
-fn supports_const_fn_struct_nested_accumulators_runtime_bool_and_deprecated() {
+fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
     const {
         assert!(CONST_WITH.tls, "const With enables tls");
     }
@@ -284,32 +293,40 @@ fn supports_const_fn_struct_nested_accumulators_runtime_bool_and_deprecated() {
     assert_eq!(parent.non_default, Some(NonDefaultTag("canary")));
     assert_eq!(parent.label, "cluster");
 
+    let shared = String::from("shared");
     let cfg = ErgonomicWith::default()
         .with_exact_name(String::from("exact"))
         .add_tag("fast")
         .add_tag("typed")
         .header("accept", "json")
+        .push_port(80_u8)
+        .with_ports(Vec::new())
+        .push_port(443_u16)
         .with_port("8080")
         .expect("valid port")
+        .with_small(7_u16)
+        .expect("7 fits in u8")
+        .with_cloned(&shared)
         .with_quiet();
     assert_eq!(cfg.exact_name, "exact");
     assert_eq!(cfg.tags, vec!["fast", "typed"]);
     assert_eq!(cfg.headers.get("accept").map(String::as_str), Some("json"));
+    assert_eq!(cfg.ports, vec![443]);
     assert_eq!(cfg.port, 8080);
+    assert_eq!(cfg.small, 7);
+    assert_eq!(cfg.cloned, "shared");
     assert!(cfg.quiet);
+    assert!(!cfg.without_quiet().quiet);
+
     let bad_port_err = ErgonomicWith::default()
         .with_port("bad")
         .expect_err("invalid port");
     assert_snapshot!(bad_port_err.to_string(), @"invalid digit found in string");
-
-    let toggled = HttpConfig::default().set_allow_private_hosts(true);
-    assert!(toggled.allow_private_hosts);
-    assert!(!toggled.set_allow_private_hosts(false).allow_private_hosts);
 }
 
 #[test]
 #[expect(deprecated, reason = "exercises With on a deprecated struct")]
 fn compiles_cleanly_for_deprecated_with_struct() {
-    let val = DeprecatedWithTarget::default().set_active(true);
+    let val = DeprecatedWithTarget::default().with_active();
     assert!(val.active);
 }

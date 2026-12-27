@@ -2,4 +2,4 @@
 source: crates/macros/src/enum_str/tests.rs
 expression: err
 ---
-`alias` must not be empty
+invalid `alias`: must not be empty

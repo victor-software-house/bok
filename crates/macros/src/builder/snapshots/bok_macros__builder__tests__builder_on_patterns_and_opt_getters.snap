@@ -137,17 +137,9 @@ pub mod on_pattern_modes_builder {
         type Bytes = ::bok::state::Set<members::Bytes>;
     }
     /// State bound satisfied once every required field is set.
-    pub trait IsComplete: State<
-            Items: ::bok::state::AssignedSlot<members::Items>,
-            Bytes: ::bok::state::AssignedSlot<members::Bytes>,
-        > {}
+    pub trait IsComplete: State {}
     #[diagnostic::do_not_recommend]
-    impl<S> IsComplete for S
-    where
-        S: State,
-        S::Items: ::bok::state::AssignedSlot<members::Items>,
-        S::Bytes: ::bok::state::AssignedSlot<members::Bytes>,
-    {}
+    impl<S: State> IsComplete for S {}
     /// Field marker types for readable compiler errors.
     pub mod members {
         /// Field marker for `opt_vec`.
@@ -456,41 +448,24 @@ impl<__BokState: on_pattern_modes_builder::State> OnPatternModesBuilder<__BokSta
     }
     /// Returns `items`.
     #[must_use]
-    pub fn get_items(&self) -> &[String]
-    where
-        __BokState::Items: ::bok::state::AssignedSlot<
-            on_pattern_modes_builder::members::Items,
-        >,
-    {
-        ::core::ops::Deref::deref(
-            <__BokState::Items as ::bok::state::AssignedSlot<
-                on_pattern_modes_builder::members::Items,
-            >>::as_value(&self.__bok_field_items),
+    pub fn get_items(&self) -> ::core::option::Option<&[String]> {
+        ::core::option::Option::map(
+            <__BokState::Items as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_items,
+            ),
+            ::core::ops::Deref::deref,
         )
     }
     /// Returns `bytes`.
     #[must_use]
-    pub fn get_bytes(&self) -> &[u8; 2]
-    where
-        __BokState::Bytes: ::bok::state::AssignedSlot<
-            on_pattern_modes_builder::members::Bytes,
-        >,
-    {
-        <__BokState::Bytes as ::bok::state::AssignedSlot<
-            on_pattern_modes_builder::members::Bytes,
-        >>::as_value(&self.__bok_field_bytes)
+    pub fn get_bytes(&self) -> ::core::option::Option<&[u8; 2]> {
+        <__BokState::Bytes as ::bok::state::FieldSlot>::as_option(
+            &self.__bok_field_bytes,
+        )
     }
     /// Builds [`OnPatternModes`].
     #[must_use]
-    pub fn build(self) -> OnPatternModes
-    where
-        __BokState::Items: ::bok::state::AssignedSlot<
-            on_pattern_modes_builder::members::Items,
-        >,
-        __BokState::Bytes: ::bok::state::AssignedSlot<
-            on_pattern_modes_builder::members::Bytes,
-        >,
-    {
+    pub fn build(self) -> OnPatternModes {
         OnPatternModes {
             opt_vec: ::core::option::Option::flatten(
                 <__BokState::OptVec as ::bok::state::FieldSlot>::into_option(
@@ -507,12 +482,16 @@ impl<__BokState: on_pattern_modes_builder::State> OnPatternModesBuilder<__BokSta
                     self.__bok_field_opt_num,
                 ),
             ),
-            items: <__BokState::Items as ::bok::state::AssignedSlot<
-                on_pattern_modes_builder::members::Items,
-            >>::into_value(self.__bok_field_items),
-            bytes: <__BokState::Bytes as ::bok::state::AssignedSlot<
-                on_pattern_modes_builder::members::Bytes,
-            >>::into_value(self.__bok_field_bytes),
+            items: ::core::option::Option::unwrap_or_default(
+                <__BokState::Items as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_items,
+                ),
+            ),
+            bytes: ::core::option::Option::unwrap_or_default(
+                <__BokState::Bytes as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_bytes,
+                ),
+            ),
         }
     }
 }

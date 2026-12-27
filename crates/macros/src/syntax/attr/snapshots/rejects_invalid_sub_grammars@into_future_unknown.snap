@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err.to_string()
+---
+unknown `#[bok(bogus)]` option on `#[bok(into_future(...))]`

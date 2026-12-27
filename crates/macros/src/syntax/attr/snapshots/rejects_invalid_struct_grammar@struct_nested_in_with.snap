@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+nested `#[bok(getters(...))]` scope is not allowed inside another derive scope

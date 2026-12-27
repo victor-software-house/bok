@@ -1,0 +1,6 @@
+error: invalid `prefix`: empty string is not allowed
+       help: use `no_prefix` to omit the prefix
+ --> tests/ui/compile_fail/empty_affix_rejected.rs:4:21
+  |
+4 | #[bok(with(prefix = ""))]
+  |                     ^^

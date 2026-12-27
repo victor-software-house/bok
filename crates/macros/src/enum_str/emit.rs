@@ -6,7 +6,8 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Attribute, Ident, LitByteStr, Visibility};
 
-use super::{EnumOptions, MatchMode, ParsedVariant, ReceiverMode, TrimMode};
+use super::{EnumOptions, ParsedVariant};
+use crate::attr::{MatchMode, ReceiverMode, TrimMode, expect_deprecated_attr};
 
 pub(super) fn emit_inherent(
     name: &Ident,
@@ -57,8 +58,7 @@ pub(super) fn emit_inherent(
     let variants_doc = format!(" All variants of `{name}` in declaration order.");
     let names_doc = format!(" Canonical string names of every `{name}` variant.");
     let all_names_doc = format!(" Canonical names and aliases of every `{name}` variant.");
-    let expect_dep = (!deprecated.is_empty())
-        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
+    let expect_dep = expect_deprecated_attr(deprecated);
 
     quote! {
         #expect_dep
@@ -219,8 +219,7 @@ pub(super) fn emit_from_str(
         }
     };
 
-    let expect_dep = (!deprecated.is_empty())
-        .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
+    let expect_dep = expect_deprecated_attr(deprecated);
     quote! {
         #expect_dep
         impl ::core::str::FromStr for #name {

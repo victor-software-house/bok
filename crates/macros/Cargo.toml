@@ -20,19 +20,27 @@ proc-macro = true
 
 [features]
 default = ["builder", "with", "enum-str", "getters"]
-builder = ["dep:proc-macro2", "dep:quote", "dep:syn"]
-with = ["dep:proc-macro2", "dep:quote", "dep:syn"]
-getters = ["dep:proc-macro2", "dep:quote", "dep:syn"]
-enum-str = ["dep:proc-macro2", "dep:quote", "dep:syn"]
+builder = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
+with = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
+getters = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
+enum-str = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
 defaults = ["defaults-toml", "defaults-yaml"]
-defaults-toml = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:toml_edit"]
-defaults-yaml = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:saphyr"]
+defaults-toml = ["dep:proc-macro2", "dep:quote", "dep:syn", "dep:thiserror", "dep:toml_edit"]
+defaults-yaml = [
+  "dep:proc-macro2",
+  "dep:quote",
+  "dep:syn",
+  "dep:thiserror",
+  "dep:toml_edit",
+  "dep:saphyr"
+]
 
 [dependencies]
 proc-macro2 = { workspace = true, optional = true }
 quote = { workspace = true, optional = true }
 saphyr = { workspace = true, optional = true }
 syn = { workspace = true, optional = true }
+thiserror = { workspace = true, optional = true }
 toml_edit = { workspace = true, optional = true }
 
 [dev-dependencies]

@@ -1,5 +1,0 @@
----
-source: crates/macros/src/builder/tests.rs
-expression: err
----
-duplicate or conflicting `#[bok(prefix/no_prefix)]` option

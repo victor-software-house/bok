@@ -1,0 +1,6 @@
+error: ambiguous `prefix` on `Builder`
+       help: use explicit `setter_prefix`/`no_setter_prefix` or `getter_prefix`/`no_getter_prefix`
+ --> tests/ui/compile_fail/builder_duplicate_scoped_prefix.rs:4:15
+  |
+4 | #[bok(builder(prefix = "a_", prefix = "b_"))]
+  |               ^^^^^^

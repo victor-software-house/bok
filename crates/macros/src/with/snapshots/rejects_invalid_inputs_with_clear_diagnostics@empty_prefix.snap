@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+invalid `prefix`: empty string is not allowed
+help: use `no_prefix` to omit the prefix

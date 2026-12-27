@@ -1,0 +1,5 @@
+error: `#[derive(Defaults)]` requires a struct with named fields; tuple structs are not supported
+ --> tests/ui/compile_fail_defaults/defaults_tuple_struct.rs:5:8
+  |
+5 | struct TupleDefaults(u16);
+  |        ^^^^^^^^^^^^^

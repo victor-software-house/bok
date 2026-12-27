@@ -1,5 +1,0 @@
----
-source: crates/macros/src/with/tests.rs
-expression: err
----
-use `#[bok(push = "...")]` or `#[bok(push_into = "...")]` for sequence collections

@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok]`: invalid `into` value `always`; expected `smart`, `into`, or `exact`

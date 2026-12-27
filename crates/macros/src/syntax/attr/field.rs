@@ -1,37 +1,62 @@
-//! Field options for `#[bok(...)]`.
+//! Resolved field and function-parameter options built by exhaustive pattern
+//! matching over [`FieldAttr`] and [`BuilderFieldAttr`].
 
+#[cfg(any(
+    feature = "with",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 use proc_macro2::Span;
-use syn::meta::ParseNestedMeta;
-use syn::spanned::Spanned;
-use syn::{Attribute, Error, Expr, LitStr, Result, Token, Visibility};
+#[cfg(any(
+    feature = "with",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+use syn::ExprClosure;
+use syn::{Attribute, Result, Visibility};
 
-#[cfg(feature = "builder")]
-use super::validate::validate_builder_field_conflicts;
-use super::validate::validate_inactive_field_option;
+use super::DeriveTarget;
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::{
-    AccumConv, AccumOp, BoolPolicy, CustomWithTarget, IntoPolicy, PushSpec, parse_push_spec,
-    parse_with_target,
-};
+use super::complex::conv_from_map_closure;
+#[cfg(any(feature = "with", feature = "getters"))]
+use super::generated::atoms::AffixAtom;
+#[cfg(any(feature = "with", feature = "builder"))]
+use super::generated::atoms::{BoolAtom, FieldConvAtom, InputConvAtom};
 #[cfg(feature = "builder")]
-use super::{BuilderGetterToggle, parse_builder_getter};
-use super::{
-    DeriveTarget, matches_builder, matches_getters, matches_with, normalize_stem, set_once,
-    set_pair_once, skip_meta, unknown_option,
-};
+use super::generated::atoms::{FieldGetterAtom, OverwriteAtom, SetterAffixAtom};
 #[cfg(feature = "getters")]
-use super::{GetterReturn, MutPolicy};
-use crate::defaults::MacroDefaults;
-
-/// How `#[bok(iter)]` or `#[bok(iter_into)]` reads items.
+use super::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
+#[cfg(feature = "builder")]
+use super::generated::field_grammar::BuilderFieldAttr;
+use super::generated::field_grammar::FieldAttr;
+#[cfg(feature = "getters")]
+use super::generated::field_grammar::GettersFieldAttr;
+#[cfg(feature = "with")]
+use super::generated::field_grammar::WithFieldAttr;
+#[cfg(feature = "builder")]
+use super::matches_builder;
+#[cfg(feature = "getters")]
+use super::matches_getters;
+#[cfg(feature = "with")]
+use super::matches_with;
+use super::parse::{AttrSlot, parse_bok_attrs};
+#[cfg(any(
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+use super::policies::DefaultFallback;
+use super::policies::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IterMode {
-    /// Take `impl IntoIterator<Item = Elem>`.
-    Exact,
-    /// Take `impl IntoIterator<Item = impl Into<Elem>>`.
-    Into,
-}
+use super::policies::{BoolPolicy, EachSpec, FieldConv, IntoPolicy};
+#[cfg(feature = "builder")]
+use super::policies::{BuilderGetterToggle, OverwritePolicy};
+#[cfg(feature = "getters")]
+use super::policies::{GetterReturn, MutPolicy};
+#[cfg(any(feature = "with", feature = "builder"))]
+use crate::error::MacroError;
 
 /// Custom setter mode on a field.
 #[cfg(any(feature = "with", feature = "builder"))]
@@ -39,460 +64,412 @@ pub(crate) enum IterMode {
 pub(crate) enum FieldMode {
     /// Update a nested field with `FnOnce(T) -> T`.
     Nested,
-    /// Build a list or map from `IntoIterator`.
-    Iter(IterMode),
-    /// Turn typed args or a well-known path into the field value.
-    CustomWith(Box<CustomWithTarget>),
+    /// Build a list or map from `IntoIterator` (honoring `into`/`exact`/smart).
+    Iter,
+    /// Apply `try_into`, `from_str`, `clone`, or `map = |...| ...`.
+    Conv(Box<FieldConv>),
 }
 
-/// Fallback used when a builder field is not set.
-#[cfg(feature = "builder")]
-#[derive(Clone)]
-pub(crate) enum DefaultFallback {
-    /// Use `Default::default()`.
-    TraitDefault,
-    /// Run a Rust expr when unset.
-    Expr(Box<Expr>),
-}
-
-/// Parsed field options for one derive.
+/// Parsed field options for one derive using atomic [`AttrSlot`] slots.
 #[derive(Clone, Default)]
 pub(crate) struct FieldOptions {
-    pub(crate) skip: Option<Span>,
+    pub(crate) skip: AttrSlot<()>,
     #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) into: Option<(IntoPolicy, Span)>,
+    pub(crate) into: AttrSlot<IntoPolicy>,
     #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) bool_policy: Option<(BoolPolicy, Span)>,
+    pub(crate) bool_policy: AttrSlot<BoolPolicy>,
     #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) no_bool_setter: Option<Span>,
+    pub(crate) mode: AttrSlot<FieldMode>,
+    #[cfg(feature = "with")]
+    pub(crate) no_nested: AttrSlot<()>,
     #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) mode: Option<(FieldMode, Span)>,
-    #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) no_nested: Option<Span>,
-    #[cfg(any(feature = "with", feature = "builder"))]
-    pub(crate) accumulators: Vec<PushSpec>,
+    pub(crate) accumulators: Vec<EachSpec>,
     #[cfg(feature = "getters")]
-    pub(crate) getter_return: Option<(GetterReturn, Span)>,
+    pub(crate) getter_return: AttrSlot<GetterReturn>,
     #[cfg(feature = "getters")]
-    pub(crate) mut_policy: Option<(MutPolicy, Span)>,
+    pub(crate) mut_policy: AttrSlot<MutPolicy>,
+    #[cfg(feature = "getters")]
+    pub(crate) suffix: AttrSlot<PrefixPolicy>,
+    pub(crate) prefix: AttrSlot<PrefixPolicy>,
     #[cfg(feature = "builder")]
-    pub(crate) overwritable: Option<Span>,
+    pub(crate) overwritable: AttrSlot<OverwritePolicy>,
     #[cfg(feature = "builder")]
-    pub(crate) default: Option<(DefaultFallback, Span)>,
+    pub(crate) default: AttrSlot<DefaultFallback>,
     #[cfg(feature = "builder")]
-    pub(crate) builder_field: Option<(DefaultFallback, Span)>,
+    pub(crate) builder_field: AttrSlot<DefaultFallback>,
     #[cfg(feature = "builder")]
-    pub(crate) start_fn: Option<Span>,
+    pub(crate) start_fn: AttrSlot<()>,
     #[cfg(feature = "builder")]
-    pub(crate) required: Option<Span>,
+    pub(crate) required: AttrSlot<()>,
     #[cfg(feature = "builder")]
-    pub(crate) builder_getter: Option<(BuilderGetterToggle, Span)>,
-    pub(crate) rename: Option<(String, Span)>,
-    pub(crate) vis: Option<(Visibility, Span)>,
+    pub(crate) builder_getter: AttrSlot<BuilderGetterToggle>,
+    pub(crate) rename: AttrSlot<String>,
+    pub(crate) vis: AttrSlot<Visibility>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AttrScope {
-    TopLevel,
-    Scoped,
-}
-
-#[derive(Default)]
-struct FieldSpans {
-    into: Option<Span>,
-    bool_policy: Option<Span>,
-    no_bool_setter: Option<Span>,
-    mode: Option<Span>,
-    no_nested: Option<Span>,
-    getter_return: Option<Span>,
-    mut_policy: Option<Span>,
-    overwritable: Option<Span>,
-    default: Option<Span>,
-    builder_field: Option<Span>,
-    start_fn: Option<Span>,
-    required: Option<Span>,
-    builder_getter: Option<Span>,
-}
+#[cfg(any(feature = "with", feature = "builder"))]
+const MODE_GROUP: &str = "nested/iter/try_into/from_str/clone/map";
 
 impl FieldOptions {
+    /// Parses `#[bok(...)]` on a struct field.
     pub(crate) fn parse(attrs: &[Attribute], target: DeriveTarget) -> Result<Self> {
         let mut options = Self::default();
-        let mut spans = FieldSpans::default();
+        for clause in parse_bok_attrs::<FieldAttr>(attrs)? {
+            options.apply_field_attr(clause, target)?;
+        }
+        #[cfg(any(feature = "with", feature = "builder"))]
+        options.validate()?;
+        Ok(options)
+    }
 
-        for attr in attrs.iter().filter(|attr| attr.path().is_ident("bok")) {
-            attr.parse_nested_meta(|meta| {
-                options.apply_meta(&meta, &mut spans, target, AttrScope::TopLevel)
-            })?;
+    /// Parses `#[bok(...)]` on a `#[bok::builder]` function/method parameter.
+    #[cfg(feature = "builder")]
+    pub(crate) fn parse_fn_param(attrs: &[Attribute]) -> Result<Self> {
+        let mut options = Self::default();
+        for clause in parse_bok_attrs::<BuilderFieldAttr>(attrs)? {
+            options.apply_builder_attr(clause)?;
         }
         options.validate()?;
         Ok(options)
     }
 
-    fn apply_meta(
-        &mut self,
-        meta: &ParseNestedMeta<'_>,
-        spans: &mut FieldSpans,
-        target: DeriveTarget,
-        scope: AttrScope,
-    ) -> Result<()> {
-        let span = meta.path.span();
-        let Some(ident) = meta.path.get_ident() else {
-            return Err(unknown_option(
-                meta,
-                "field",
-                &MacroDefaults::get().options.field_opts,
-            ));
-        };
-        let key = ident.to_string();
-        match key.as_str() {
-            "skip" => set_once(&mut self.skip, span, "skip"),
-            "with" if meta.input.peek(Token![=]) => self.apply_custom_with(meta, span, spans),
-            "with" | "getters" | "builder" | "defaults" => {
-                if scope == AttrScope::Scoped {
-                    return Err(Error::new(
-                        span,
-                        format!(
-                            "nested `#[bok({key}(...))]` scope is not allowed inside another derive scope"
-                        ),
-                    ));
-                }
-                self.apply_scope(key.as_str(), meta, spans, target)
-            }
-            "into" | "exact" | "flag" | "bool_param" | "no_bool_setter" | "nested"
-            | "no_nested" | "iter" | "iter_into" => {
-                self.apply_setter_option(key.as_str(), span, spans, target)
-            }
-            "push" | "push_into" | "insert" | "insert_into" => {
-                self.apply_accum_option(key.as_str(), meta)
-            }
-            "copy" | "ref" | "deref" | "mut" | "no_mut" => {
-                self.apply_getter_option(key.as_str(), span, spans)
-            }
-            "overwritable" | "default" | "field" | "start_fn" | "required" | "getter"
-            | "no_getter" => self.apply_builder_field_opts(key.as_str(), meta, span, spans, target),
-            "rename" => {
-                let lit: LitStr = meta.value()?.parse()?;
-                let stem = normalize_stem(&lit.value(), lit.span())?;
-                set_pair_once(&mut self.rename, (stem, span), "rename")
-            }
-            "vis" => {
-                let vis: Visibility = meta.value()?.parse()?;
-                set_pair_once(&mut self.vis, (vis, span), "vis")
-            }
-            _ if MacroDefaults::get().is_known_field_opt(key.as_str()) => skip_meta(meta),
-            _ => Err(unknown_option(
-                meta,
-                "field",
-                &MacroDefaults::get().options.field_opts,
-            )),
-        }
+    #[cfg(any(feature = "with", feature = "builder"))]
+    fn set_conv(&mut self, conv: FieldConv, span: Span) -> Result<()> {
+        self.mode
+            .set(FieldMode::Conv(Box::new(conv)), span, MODE_GROUP)
     }
 
-    fn apply_custom_with(
-        &mut self,
-        meta: &ParseNestedMeta<'_>,
-        span: Span,
-        spans: &mut FieldSpans,
-    ) -> Result<()> {
-        set_mode_span(&mut spans.mode, span)?;
+    #[cfg(any(
+        feature = "with",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    fn apply_map(&mut self, closure: ExprClosure, span: Span) -> Result<()> {
         #[cfg(any(feature = "with", feature = "builder"))]
-        {
-            let target = parse_with_target(meta)?;
-            self.mode = Some((FieldMode::CustomWith(Box::new(target)), span));
-            Ok(())
-        }
-        #[cfg(not(any(feature = "with", feature = "builder")))]
-        skip_meta(meta)
-    }
-
-    fn apply_accum_option(&mut self, key: &str, meta: &ParseNestedMeta<'_>) -> Result<()> {
-        #[cfg(any(feature = "with", feature = "builder"))]
-        {
-            let (op, conv) = match key {
-                "push" => (AccumOp::Push, AccumConv::Exact),
-                "push_into" => (AccumOp::Push, AccumConv::Into),
-                "insert" => (AccumOp::Insert, AccumConv::Exact),
-                _ => (AccumOp::Insert, AccumConv::Into),
-            };
-            self.accumulators.push(parse_push_spec(meta, op, conv)?);
-            Ok(())
-        }
+        return self.set_conv(conv_from_map_closure(closure), span);
         #[cfg(not(any(feature = "with", feature = "builder")))]
         {
-            let _ = key;
-            skip_meta(meta)
+            let _ = (closure, span);
+            Ok(())
         }
     }
 
-    fn apply_builder_field_opts(
-        &mut self,
-        key: &str,
-        meta: &ParseNestedMeta<'_>,
-        span: Span,
-        spans: &mut FieldSpans,
-        target: DeriveTarget,
-    ) -> Result<()> {
-        match key {
-            "overwritable" => {
-                set_once(&mut spans.overwritable, span, "overwritable")?;
-                #[cfg(feature = "builder")]
-                {
-                    self.overwritable = Some(span);
-                }
-            }
-            "default" => {
-                set_once(&mut spans.default, span, "default")?;
-                let fallback = parse_optional_fallback(meta)?;
-                #[cfg(feature = "builder")]
-                {
-                    self.default = Some((fallback, span));
-                }
-                #[cfg(not(feature = "builder"))]
-                let _ = fallback;
-            }
-            "field" if matches_builder(target) => {
-                set_once(&mut spans.builder_field, span, "field")?;
-                let fallback = parse_optional_fallback(meta)?;
-                #[cfg(feature = "builder")]
-                {
-                    self.builder_field = Some((fallback, span));
-                }
-                #[cfg(not(feature = "builder"))]
-                let _ = fallback;
-            }
-            "field" => skip_meta(meta)?,
-            "start_fn" => {
-                set_once(&mut spans.start_fn, span, "start_fn")?;
-                #[cfg(feature = "builder")]
-                {
-                    self.start_fn = Some(span);
-                }
-            }
-            "required" => {
-                set_once(&mut spans.required, span, "required")?;
-                #[cfg(feature = "builder")]
-                {
-                    self.required = Some(span);
-                }
-            }
-            "getter" => {
-                set_once(&mut spans.builder_getter, span, "getter/no_getter")?;
-                #[cfg(feature = "builder")]
-                {
-                    let cfg = parse_builder_getter(meta)?;
-                    self.builder_getter = Some((BuilderGetterToggle::Enabled(cfg), span));
-                }
-                #[cfg(not(feature = "builder"))]
-                skip_meta(meta)?;
-            }
-            "no_getter" => {
-                set_once(&mut spans.builder_getter, span, "getter/no_getter")?;
-                #[cfg(feature = "builder")]
-                {
-                    self.builder_getter = Some((BuilderGetterToggle::Disabled, span));
-                }
-            }
-            _ => {}
+    #[cfg(any(
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
+    fn apply_default_fallback(&mut self, fallback: DefaultFallback, span: Span) -> Result<()> {
+        #[cfg(feature = "builder")]
+        return self.default.set(fallback, span, "default");
+        #[cfg(not(feature = "builder"))]
+        {
+            let _ = (fallback, span);
+            Ok(())
         }
-        Ok(())
     }
 
-    fn apply_scope(
-        &mut self,
-        scope: &str,
-        meta: &ParseNestedMeta<'_>,
-        spans: &mut FieldSpans,
-        target: DeriveTarget,
-    ) -> Result<()> {
-        let active = match scope {
-            "with" => matches_with(target),
-            "getters" => matches_getters(target),
-            "builder" => matches_builder(target),
-            _ => false,
-        };
-        meta.parse_nested_meta(|nested| {
-            if active {
-                self.apply_meta(&nested, spans, target, AttrScope::Scoped)
-            } else {
-                validate_inactive_field_option(&nested)
-            }
-        })
+    #[cfg(feature = "with")]
+    fn apply_with_scope(&mut self, clauses: Vec<WithFieldAttr>) -> Result<()> {
+        clauses
+            .into_iter()
+            .try_for_each(|c| self.apply_with_attr(c))
     }
 
-    fn apply_setter_option(
-        &mut self,
-        key: &str,
-        span: Span,
-        spans: &mut FieldSpans,
-        target: DeriveTarget,
-    ) -> Result<()> {
-        match key {
-            "into" => {
-                set_once(&mut spans.into, span, "into/exact")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.into = Some((IntoPolicy::Into, span));
-                }
-            }
-            "exact" => {
-                set_once(&mut spans.into, span, "into/exact")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.into = Some((IntoPolicy::Exact, span));
-                }
-                #[cfg(feature = "getters")]
-                if matches_getters(target) {
-                    set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
-                    self.getter_return = Some((GetterReturn::Ref, span));
-                }
-                #[cfg(not(feature = "getters"))]
-                let _ = target;
-            }
-            "flag" => {
-                set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.bool_policy = Some((BoolPolicy::Flag, span));
-                }
-            }
-            "bool_param" => {
-                set_once(&mut spans.bool_policy, span, "flag/bool_param")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.bool_policy = Some((BoolPolicy::Param, span));
-                }
-            }
-            "no_bool_setter" => {
-                set_once(&mut spans.no_bool_setter, span, "no_bool_setter")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.no_bool_setter = Some(span);
-                }
-            }
-            "nested" => {
-                set_mode_span(&mut spans.mode, span)?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.mode = Some((FieldMode::Nested, span));
-                }
-            }
-            "no_nested" => {
-                set_once(&mut spans.no_nested, span, "no_nested")?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.no_nested = Some(span);
-                }
-            }
-            "iter" => {
-                set_mode_span(&mut spans.mode, span)?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.mode = Some((FieldMode::Iter(IterMode::Exact), span));
-                }
-            }
-            "iter_into" => {
-                set_mode_span(&mut spans.mode, span)?;
-                #[cfg(any(feature = "with", feature = "builder"))]
-                {
-                    self.mode = Some((FieldMode::Iter(IterMode::Into), span));
-                }
-            }
-            _ => {}
-        }
-        Ok(())
+    #[cfg(feature = "getters")]
+    fn apply_getters_scope(&mut self, clauses: Vec<GettersFieldAttr>) -> Result<()> {
+        clauses
+            .into_iter()
+            .try_for_each(|c| self.apply_getters_attr(c))
     }
 
-    fn apply_getter_option(&mut self, key: &str, span: Span, spans: &mut FieldSpans) -> Result<()> {
-        match key {
-            "copy" | "ref" | "deref" => {
-                set_once(&mut spans.getter_return, span, "copy/ref/deref/exact")?;
-                #[cfg(feature = "getters")]
-                {
-                    self.getter_return = Some((
-                        match key {
-                            "copy" => GetterReturn::Copy,
-                            "ref" => GetterReturn::Ref,
-                            _ => GetterReturn::Deref,
-                        },
-                        span,
-                    ));
-                }
+    #[cfg(feature = "builder")]
+    fn apply_builder_scope(&mut self, clauses: Vec<BuilderFieldAttr>) -> Result<()> {
+        clauses
+            .into_iter()
+            .try_for_each(|c| self.apply_builder_attr(c))
+    }
+
+    fn apply_field_attr(&mut self, attr: FieldAttr, target: DeriveTarget) -> Result<()> {
+        match attr {
+            FieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
+            FieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
+            FieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Nested(span) => self.mode.set(FieldMode::Nested, span, MODE_GROUP),
+            #[cfg(all(
+                not(any(feature = "with", feature = "builder")),
+                any(feature = "defaults-toml", feature = "defaults-yaml")
+            ))]
+            FieldAttr::Nested(_) => Ok(()),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Input(InputConvAtom(p, s)) => self.into.set(p, s, "into/exact"),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Bool(BoolAtom(p, s)) => self.bool_policy.set(p, s, "flag/bool_param"),
+            #[cfg(feature = "with")]
+            FieldAttr::NoNested(span) => self.no_nested.set_flag(span, "no_nested"),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Iter(span) => self.mode.set(FieldMode::Iter, span, MODE_GROUP),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::TryInto(span) => self.set_conv(FieldConv::TryInto, span),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::FromStr(span) => self.set_conv(FieldConv::FromStr, span),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Clone(span) => self.set_conv(FieldConv::Clone, span),
+            #[cfg(any(
+                feature = "with",
+                feature = "builder",
+                feature = "defaults-toml",
+                feature = "defaults-yaml"
+            ))]
+            FieldAttr::Map(closure, span) => self.apply_map(*closure, span),
+            #[cfg(any(feature = "with", feature = "builder"))]
+            FieldAttr::Each(spec) => {
+                self.accumulators.push(spec);
+                Ok(())
             }
-            "mut" | "no_mut" => {
-                set_once(&mut spans.mut_policy, span, "mut/no_mut")?;
-                #[cfg(feature = "getters")]
-                {
-                    self.mut_policy = Some((
-                        if key == "mut" { MutPolicy::WithMut } else { MutPolicy::ReadOnly },
-                        span,
-                    ));
-                }
+            #[cfg(feature = "getters")]
+            FieldAttr::View(GetterViewAtom(m, s)) => self.getter_return.set(m, s, "copy/ref/deref"),
+            #[cfg(feature = "getters")]
+            FieldAttr::Mut(MutAtom(p, s)) => self.mut_policy.set(p, s, "mut/no_mut"),
+            #[cfg(feature = "builder")]
+            FieldAttr::Overwrite(OverwriteAtom(p, s)) => {
+                self.overwritable.set(p, s, "overwritable/no_overwritable")
             }
-            _ => {}
+            #[cfg(any(
+                feature = "builder",
+                feature = "defaults-toml",
+                feature = "defaults-yaml"
+            ))]
+            FieldAttr::Default(fb, span) => self.apply_default_fallback(fb, span),
+            #[cfg(feature = "builder")]
+            FieldAttr::DirectField(fb, span) if matches_builder(target) => {
+                self.builder_field.set(fb, span, "field")
+            }
+            #[cfg(feature = "builder")]
+            FieldAttr::StartFn(span) => self.start_fn.set_flag(span, "start_fn"),
+            #[cfg(feature = "builder")]
+            FieldAttr::Required(span) => self.required.set_flag(span, "required"),
+            #[cfg(feature = "builder")]
+            FieldAttr::Getter(FieldGetterAtom(t, s)) => {
+                self.builder_getter.set(t, s, "getter/no_getter")
+            }
+            #[cfg(feature = "with")]
+            FieldAttr::WithScope(xs) if matches_with(target) => self.apply_with_scope(xs),
+            #[cfg(feature = "getters")]
+            FieldAttr::GettersScope(xs) if matches_getters(target) => self.apply_getters_scope(xs),
+            #[cfg(feature = "builder")]
+            FieldAttr::BuilderScope(xs) if matches_builder(target) => self.apply_builder_scope(xs),
+            #[cfg(feature = "builder")]
+            FieldAttr::DirectField(_, _) | FieldAttr::BuilderScope(_) => Ok(()),
+            #[cfg(feature = "with")]
+            FieldAttr::WithScope(_) => Ok(()),
+            #[cfg(feature = "getters")]
+            FieldAttr::GettersScope(_) => Ok(()),
+            #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+            FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_) => Ok(()),
+            #[cfg(not(all(
+                feature = "with",
+                feature = "getters",
+                feature = "builder",
+                any(feature = "defaults-toml", feature = "defaults-yaml")
+            )))]
+            FieldAttr::Inactive => Ok(()),
         }
-        Ok(())
+    }
+
+    #[cfg(feature = "with")]
+    fn apply_with_attr(&mut self, clause: WithFieldAttr) -> Result<()> {
+        match clause {
+            WithFieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
+            WithFieldAttr::Input(InputConvAtom(policy, span)) => {
+                self.into.set(policy, span, "into/exact")
+            }
+            WithFieldAttr::Bool(BoolAtom(policy, span)) => {
+                self.bool_policy.set(policy, span, "flag/bool_param")
+            }
+            WithFieldAttr::Nested(span) => self.mode.set(FieldMode::Nested, span, MODE_GROUP),
+            WithFieldAttr::NoNested(span) => self.no_nested.set_flag(span, "no_nested"),
+            WithFieldAttr::Iter(span) => self.mode.set(FieldMode::Iter, span, MODE_GROUP),
+            WithFieldAttr::Conv(FieldConvAtom(conv, span)) => self.set_conv(conv, span),
+            WithFieldAttr::Each(spec) => {
+                self.accumulators.push(spec);
+                Ok(())
+            }
+            WithFieldAttr::Affix(AffixAtom(policy, span)) => {
+                self.prefix.set(policy, span, "prefix/no_prefix")
+            }
+            WithFieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
+            WithFieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
+        }
+    }
+
+    #[cfg(feature = "getters")]
+    fn apply_getters_attr(&mut self, clause: GettersFieldAttr) -> Result<()> {
+        match clause {
+            GettersFieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
+            GettersFieldAttr::View(GetterViewAtom(mode, span)) => {
+                self.getter_return.set(mode, span, "copy/ref/deref")
+            }
+            GettersFieldAttr::Mut(MutAtom(policy, span)) => {
+                self.mut_policy.set(policy, span, "mut/no_mut")
+            }
+            GettersFieldAttr::Affix(AffixAtom(policy, span)) => {
+                self.prefix.set(policy, span, "prefix/no_prefix")
+            }
+            GettersFieldAttr::Suffix(SuffixAtom(policy, span)) => {
+                self.suffix.set(policy, span, "suffix/no_suffix")
+            }
+            GettersFieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
+            GettersFieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
+        }
+    }
+
+    #[cfg(feature = "builder")]
+    fn apply_builder_attr(&mut self, clause: BuilderFieldAttr) -> Result<()> {
+        match clause {
+            BuilderFieldAttr::Skip(span) => self.skip.set_flag(span, "skip"),
+            BuilderFieldAttr::Input(InputConvAtom(policy, span)) => {
+                self.into.set(policy, span, "into/exact")
+            }
+            BuilderFieldAttr::Bool(BoolAtom(policy, span)) => {
+                self.bool_policy.set(policy, span, "flag/bool_param")
+            }
+            BuilderFieldAttr::Nested(span) => self.mode.set(FieldMode::Nested, span, MODE_GROUP),
+            BuilderFieldAttr::Iter(span) => self.mode.set(FieldMode::Iter, span, MODE_GROUP),
+            BuilderFieldAttr::Conv(FieldConvAtom(conv, span)) => self.set_conv(conv, span),
+            BuilderFieldAttr::Each(spec) => {
+                self.accumulators.push(spec);
+                Ok(())
+            }
+            BuilderFieldAttr::SetterAffix(SetterAffixAtom(policy, span)) => {
+                self.prefix
+                    .set(policy, span, "setter_prefix/no_setter_prefix")
+            }
+            BuilderFieldAttr::Overwrite(OverwriteAtom(policy, span)) => {
+                self.overwritable
+                    .set(policy, span, "overwritable/no_overwritable")
+            }
+            BuilderFieldAttr::Default(fallback, span) => {
+                self.default.set(fallback, span, "default")
+            }
+            BuilderFieldAttr::DirectField(fallback, span) => {
+                self.builder_field.set(fallback, span, "field")
+            }
+            BuilderFieldAttr::StartFn(span) => self.start_fn.set_flag(span, "start_fn"),
+            BuilderFieldAttr::Required(span) => self.required.set_flag(span, "required"),
+            BuilderFieldAttr::Getter(FieldGetterAtom(toggle, span)) => {
+                self.builder_getter.set(toggle, span, "getter/no_getter")
+            }
+            BuilderFieldAttr::Rename(stem, span) => self.rename.set(stem, span, "rename"),
+            BuilderFieldAttr::Vis(vis, span) => self.vis.set(vis, span, "vis"),
+        }
     }
 
     #[cfg(any(feature = "with", feature = "builder"))]
     fn validate(&self) -> Result<()> {
-        if let (Some((mode, span)), Some(_)) = (&self.mode, self.into) {
-            let message = match mode {
-                FieldMode::Nested => "`nested` cannot be combined with `into` or `exact`",
-                FieldMode::Iter(_) => {
-                    "use `iter_into` instead of combining `iter` with `into` or `exact`"
+        if let (Some((mode, span)), Some(_)) = (self.mode.pair(), self.into.span()) {
+            match mode {
+                FieldMode::Nested => {
+                    return Err(MacroError::Conflict {
+                        left: "nested",
+                        right: "into/exact",
+                        span,
+                    }
+                    .into());
                 }
-                FieldMode::CustomWith(_) => {
-                    "`with = ...` cannot be combined with `into` or `exact`"
+                FieldMode::Conv(_) => {
+                    return Err(MacroError::Conflict {
+                        left: "try_into/from_str/clone/map",
+                        right: "into/exact",
+                        span,
+                    }
+                    .into());
                 }
-            };
-            return Err(Error::new(*span, message));
+                FieldMode::Iter => {}
+            }
         }
-        if let (Some(_), Some((_, bool_span))) = (&self.mode, self.bool_policy) {
-            return Err(Error::new(
-                bool_span,
-                "`flag` and `bool_param` cannot be combined with `nested`, `iter`/`iter_into`, or `with = ...`",
-            ));
+        if let (Some(_), Some(bool_span)) = (self.mode.span(), self.bool_policy.span()) {
+            return Err(MacroError::Conflict {
+                left: "flag/bool_param",
+                right: MODE_GROUP,
+                span: bool_span,
+            }
+            .into());
         }
         #[cfg(feature = "builder")]
-        validate_builder_field_conflicts(self)?;
+        self.validate_builder_conflicts()?;
         Ok(())
     }
 
-    #[cfg(not(any(feature = "with", feature = "builder")))]
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "shares uniform fallible signature with the setter validator"
-    )]
-    fn validate(&self) -> Result<()> {
+    #[cfg(feature = "builder")]
+    fn validate_builder_conflicts(&self) -> Result<()> {
+        if let Some(span) = self.builder_field.span() {
+            let clash = [
+                (self.skip.is_set(), "skip"),
+                (self.default.is_set(), "default"),
+                (self.overwritable.is_set(), "overwritable/no_overwritable"),
+                (self.start_fn.is_set(), "start_fn"),
+                (self.required.is_set(), "required"),
+                (self.into.is_set(), "into/exact"),
+                (self.bool_policy.is_set(), "flag/bool_param"),
+                (self.mode.is_set(), MODE_GROUP),
+                (!self.accumulators.is_empty(), "each"),
+                (self.rename.is_set(), "rename"),
+                (self.prefix.is_set(), "setter_prefix/no_setter_prefix"),
+                (self.vis.is_set(), "vis"),
+            ]
+            .into_iter()
+            .find_map(|(hit, label)| hit.then_some(label));
+            if let Some(right) = clash {
+                return Err(MacroError::Conflict {
+                    left: "field",
+                    right,
+                    span,
+                }
+                .into());
+            }
+        }
+        if let Some(span) = self.start_fn.span() {
+            let clash = [
+                (self.skip.is_set(), "skip"),
+                (self.default.is_set(), "default"),
+                (self.overwritable.is_set(), "overwritable/no_overwritable"),
+                (self.bool_policy.is_set(), "flag/bool_param"),
+                (self.mode.is_set(), MODE_GROUP),
+                (!self.accumulators.is_empty(), "each"),
+                (self.prefix.is_set(), "setter_prefix/no_setter_prefix"),
+            ]
+            .into_iter()
+            .find_map(|(hit, label)| hit.then_some(label));
+            if let Some(right) = clash {
+                return Err(MacroError::Conflict {
+                    left: "start_fn",
+                    right,
+                    span,
+                }
+                .into());
+            }
+        }
+        if let Some(span) = self.required.span() {
+            if self.default.is_set() {
+                return Err(MacroError::Conflict {
+                    left: "required",
+                    right: "default",
+                    span,
+                }
+                .into());
+            }
+            if self.skip.is_set() {
+                return Err(MacroError::Conflict {
+                    left: "required",
+                    right: "skip",
+                    span,
+                }
+                .into());
+            }
+        }
         Ok(())
     }
-}
-
-fn set_mode_span(slot: &mut Option<Span>, span: Span) -> Result<()> {
-    if slot.is_some() {
-        return Err(Error::new(
-            span,
-            "cannot combine `nested`, `iter`/`iter_into`, and `with = ...` on the same field",
-        ));
-    }
-    *slot = Some(span);
-    Ok(())
-}
-
-#[cfg(feature = "builder")]
-fn parse_optional_fallback(meta: &ParseNestedMeta<'_>) -> Result<DefaultFallback> {
-    if meta.input.peek(Token![=]) {
-        let expr: Expr = meta.value()?.parse()?;
-        Ok(DefaultFallback::Expr(Box::new(expr)))
-    } else {
-        Ok(DefaultFallback::TraitDefault)
-    }
-}
-
-#[cfg(not(feature = "builder"))]
-fn parse_optional_fallback(meta: &ParseNestedMeta<'_>) -> Result<()> {
-    if meta.input.peek(Token![=]) {
-        let _expr: Expr = meta.value()?.parse()?;
-    }
-    Ok(())
 }

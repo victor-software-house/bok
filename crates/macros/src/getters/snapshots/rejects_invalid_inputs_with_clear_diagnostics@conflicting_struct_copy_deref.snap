@@ -2,4 +2,4 @@
 source: crates/macros/src/getters/tests.rs
 expression: err
 ---
-duplicate or conflicting `#[bok(copy/ref/deref/exact)]` option
+duplicate or conflicting `#[bok(copy/ref/deref)]` option
