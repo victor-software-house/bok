@@ -17,7 +17,7 @@
 
 ## 3. Integration, Hygiene, UI, and Docs
 
-- [x] Add [`partial.rs`][it-partial], update [`hygiene.rs`][hygiene-rs], [`strict.rs`][strict-rs], [`compile_fail.rs`][compile-fail-rs], [`api.md`][api-md], [`README.md`][readme-md], and [`.changeset/partial-derive.md`][changeset].
+- [x] Add [`partial.rs`][it-partial], update [`hygiene.rs`][hygiene-rs], [`strict.rs`][strict-rs], [`compile_fail.rs`][compile-fail-rs], [`api.md`][api-md], [`README.md`][readme-md], and [`CHANGELOG.md`][changelog].
   Verify: `INSTA_UPDATE=no mise run -c verify` passes with zero warnings or prose alerts.
   - 2026-12-27 UTC: `INSTA_UPDATE=no mise run -c verify` passed on Linux (x86_64) across 15 unit tests, 72 integration tests, 3 doctests, lints, and specs.
 
@@ -36,4 +36,4 @@
 [compile-fail-rs]: ../../../crates/bok/tests/it/robustness/compile_fail.rs
 [api-md]: ../../../docs/api.md
 [readme-md]: ../../../README.md
-[changeset]: ../../../.changeset/partial-derive.md
+[changelog]: ../../../CHANGELOG.md
