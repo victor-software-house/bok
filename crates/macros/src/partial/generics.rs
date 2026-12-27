@@ -2,14 +2,18 @@
 
 use std::collections::BTreeSet;
 
-use proc_macro2::{TokenStream, TokenTree};
-use syn::{
-    GenericArgument, GenericParam, Generics, PathArguments, Result, ReturnType, Type,
-    TypeParamBound,
-};
+use proc_macro2::{Spacing, TokenStream, TokenTree};
+use quote::ToTokens as _;
+use syn::{GenericParam, Generics, Result};
 
 use super::parse::{PartialFieldShape, PartialFieldSpec};
 use crate::error::MacroError;
+
+enum ColonState {
+    None,
+    Single,
+    Double,
+}
 
 /// Rejects type or lifetime args not used by any `Partial` field.
 pub(super) fn check_used_generics(generics: &Generics, specs: &[PartialFieldSpec]) -> Result<()> {
@@ -22,7 +26,7 @@ pub(super) fn check_used_generics(generics: &Generics, specs: &[PartialFieldSpec
             | PartialFieldShape::WrappedOption(ty)
             | PartialFieldShape::Nested(ty) => ty,
         };
-        collect_from_ty(ty, &mut used_idents, &mut used_lifetimes);
+        collect_from_tokens(ty.to_token_stream(), &mut used_idents, &mut used_lifetimes);
     }
 
     for param in &generics.params {
@@ -61,141 +65,47 @@ pub(super) fn check_used_generics(generics: &Generics, specs: &[PartialFieldSpec
     Ok(())
 }
 
-fn collect_from_ty(ty: &Type, idents: &mut BTreeSet<String>, lifetimes: &mut BTreeSet<String>) {
-    match ty {
-        Type::Path(tp) => {
-            if let Some(qself) = &tp.qself {
-                collect_from_ty(&qself.ty, idents, lifetimes);
-            } else if tp.path.leading_colon.is_none()
-                && let Some(first) = tp.path.segments.first()
-            {
-                idents.insert(first.ident.to_string());
-            }
-            for seg in &tp.path.segments {
-                collect_from_args(&seg.arguments, idents, lifetimes);
-            }
-        }
-        Type::Reference(r) => {
-            if let Some(lt) = &r.lifetime {
-                lifetimes.insert(lt.ident.to_string());
-            }
-            collect_from_ty(&r.elem, idents, lifetimes);
-        }
-        Type::Slice(s) => collect_from_ty(&s.elem, idents, lifetimes),
-        Type::Array(a) => collect_from_ty(&a.elem, idents, lifetimes),
-        Type::Ptr(p) => collect_from_ty(&p.elem, idents, lifetimes),
-        Type::Paren(p) => collect_from_ty(&p.elem, idents, lifetimes),
-        Type::Group(g) => collect_from_ty(&g.elem, idents, lifetimes),
-        Type::Tuple(t) => {
-            for elem in &t.elems {
-                collect_from_ty(elem, idents, lifetimes);
-            }
-        }
-        Type::FnPtr(f) => {
-            for input in &f.inputs {
-                collect_from_ty(&input.ty, idents, lifetimes);
-            }
-            if let ReturnType::Type(_, out) = &f.output {
-                collect_from_ty(out, idents, lifetimes);
-            }
-        }
-        Type::ImplTrait(it) => collect_from_bounds(&it.bounds, idents, lifetimes),
-        Type::TraitObject(to) => collect_from_bounds(&to.bounds, idents, lifetimes),
-        Type::Macro(m) => collect_from_tokens(m.mac.tokens.clone(), idents, lifetimes),
-        Type::Infer(_) | Type::Never(_) | Type::Verbatim(_) | _ => {}
-    }
-}
-
-fn collect_from_args(
-    args: &PathArguments,
-    idents: &mut BTreeSet<String>,
-    lifetimes: &mut BTreeSet<String>,
-) {
-    match args {
-        PathArguments::None => {}
-        PathArguments::AngleBracketed(angle) => {
-            for arg in &angle.args {
-                match arg {
-                    GenericArgument::Type(inner) => collect_from_ty(inner, idents, lifetimes),
-                    GenericArgument::Lifetime(lt) => {
-                        lifetimes.insert(lt.ident.to_string());
-                    }
-                    GenericArgument::AssocType(assoc) => {
-                        if let Some(g) = &assoc.generics {
-                            for inner in &g.args {
-                                match inner {
-                                    GenericArgument::Type(t) => {
-                                        collect_from_ty(t, idents, lifetimes);
-                                    }
-                                    GenericArgument::Lifetime(lt) => {
-                                        lifetimes.insert(lt.ident.to_string());
-                                    }
-                                    GenericArgument::Const(_)
-                                    | GenericArgument::AssocType(_)
-                                    | GenericArgument::AssocConst(_)
-                                    | GenericArgument::Constraint(_)
-                                    | _ => {}
-                                }
-                            }
-                        }
-                        collect_from_ty(&assoc.ty, idents, lifetimes);
-                    }
-                    GenericArgument::Constraint(c) => {
-                        collect_from_bounds(&c.bounds, idents, lifetimes);
-                    }
-                    GenericArgument::Const(_) | GenericArgument::AssocConst(_) | _ => {}
-                }
-            }
-        }
-        PathArguments::Parenthesized(paren) => {
-            for input in &paren.inputs {
-                collect_from_ty(&input.ty, idents, lifetimes);
-            }
-            if let ReturnType::Type(_, out) = &paren.output {
-                collect_from_ty(out, idents, lifetimes);
-            }
-        }
-    }
-}
-
-fn collect_from_bounds<'a>(
-    bounds: impl IntoIterator<Item = &'a TypeParamBound>,
-    idents: &mut BTreeSet<String>,
-    lifetimes: &mut BTreeSet<String>,
-) {
-    for bound in bounds {
-        match bound {
-            TypeParamBound::Lifetime(lt) => {
-                lifetimes.insert(lt.ident.to_string());
-            }
-            TypeParamBound::Trait(tr) => {
-                for seg in &tr.path.segments {
-                    collect_from_args(&seg.arguments, idents, lifetimes);
-                }
-            }
-            TypeParamBound::PreciseCapture(_) | TypeParamBound::Verbatim(_) | _ => {}
-        }
-    }
-}
-
 fn collect_from_tokens(
     stream: TokenStream,
     idents: &mut BTreeSet<String>,
     lifetimes: &mut BTreeSet<String>,
 ) {
-    let mut iter = stream.into_iter();
+    let mut iter = stream.into_iter().peekable();
+    let mut colons = ColonState::None;
     while let Some(tree) = iter.next() {
         match tree {
-            TokenTree::Ident(id) => {
-                idents.insert(id.to_string());
+            TokenTree::Punct(p) if p.as_char() == ':' => {
+                colons = match (&colons, p.spacing()) {
+                    (ColonState::None, Spacing::Joint) => ColonState::Single,
+                    (ColonState::Single, _) => ColonState::Double,
+                    _ => ColonState::None,
+                };
             }
-            TokenTree::Punct(p) if p.as_char() == '\'' => {
+            TokenTree::Punct(p) if p.as_char() == '\'' && p.spacing() == Spacing::Joint => {
+                colons = ColonState::None;
                 if let Some(TokenTree::Ident(lt)) = iter.next() {
                     lifetimes.insert(lt.to_string());
                 }
             }
-            TokenTree::Group(g) => collect_from_tokens(g.stream(), idents, lifetimes),
-            TokenTree::Punct(_) | TokenTree::Literal(_) => {}
+            TokenTree::Ident(id) => {
+                let after_path_sep = matches!(colons, ColonState::Double);
+                colons = ColonState::None;
+                let is_named_binding = matches!(
+                    iter.peek(),
+                    Some(TokenTree::Punct(p))
+                        if p.spacing() == Spacing::Alone && matches!(p.as_char(), '=' | ':')
+                );
+                if !after_path_sep && !is_named_binding {
+                    idents.insert(id.to_string());
+                }
+            }
+            TokenTree::Group(g) => {
+                colons = ColonState::None;
+                collect_from_tokens(g.stream(), idents, lifetimes);
+            }
+            TokenTree::Punct(_) | TokenTree::Literal(_) => {
+                colons = ColonState::None;
+            }
         }
     }
 }

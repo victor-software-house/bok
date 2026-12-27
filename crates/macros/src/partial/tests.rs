@@ -191,7 +191,25 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
 #[case::unused_type_param_after_custom_nested(
     "pub struct Bad<T> { #[bok(partial(nested = ConcretePatch))] pub child: Child<T> }"
 )]
+#[case::unused_type_param_shadowed_by_path_tail(
+    "pub struct Bad<T> { #[bok(skip)] pub skipped: T, pub other: module::T }"
+)]
+#[case::unused_type_param_shadowed_by_assoc_binding(
+    "pub struct Bad<Item> { #[bok(skip)] pub skipped: Item, pub iter: Box<dyn Iterator<Item = u8>> }"
+)]
 fn rejects_invalid_partial_inputs(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
+}
+
+#[test]
+fn accepts_generics_inside_groups_fn_ptrs_and_trait_objects() {
+    let output = render_expansion(indoc! {"
+        #[derive(Partial)]
+        pub struct Complex<'a, T, U> {
+            pub cb: fn(input: T) -> &'a [U; 4],
+            pub iter: Box<dyn Iterator<Item = T> + 'a>,
+        }
+    "});
+    assert_snapshot!("partial_complex_generics", output);
 }
