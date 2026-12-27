@@ -12,23 +12,22 @@ impl ExtraAccums {
         self.child = update(self.child);
         self
     }
-    /// Transforms `opt_child` via a closure, initializing from `Default` when absent.
+    /// Sets `opt_child` to `Some(...)`.
     #[must_use]
-    pub fn with_opt_child(
-        mut self,
-        update: impl ::core::ops::FnOnce(Child) -> Child,
-    ) -> Self
-    where
-        Child: ::core::default::Default,
-    {
-        let current = ::core::option::Option::unwrap_or_default(self.opt_child);
-        self.opt_child = ::core::option::Option::Some(update(current));
+    pub fn with_opt_child(mut self, value: Child) -> Self {
+        self.opt_child = ::core::option::Option::Some(value);
         self
     }
     /// Clears `opt_child` to `None`.
     #[must_use]
     pub fn without_opt_child(mut self) -> Self {
         self.opt_child = ::core::option::Option::None;
+        self
+    }
+    /// Sets `opt_child` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_child(mut self, value: ::core::option::Option<Child>) -> Self {
+        self.opt_child = value;
         self
     }
     /// Returns `self` with `label` updated.

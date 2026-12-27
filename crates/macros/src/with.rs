@@ -106,8 +106,12 @@ fn expand_field(
         deprecated: deprecated_attrs(&field.attrs),
     };
     let strategy = resolve_setter_strategy(&field.ty, struct_opts, field_opts)?;
+    let accums = if matches!(strategy, SetterStrategy::Skip) {
+        TokenStream::new()
+    } else {
+        emit_accumulators(&ctx, &field_opts.accumulators, struct_opts.const_mode)?
+    };
     let main = emit_strategy(&ctx, &strategy, struct_opts.const_mode)?;
-    let accums = emit_accumulators(&ctx, &field_opts.accumulators, struct_opts.const_mode)?;
     Ok(quote! {
         #main
         #accums

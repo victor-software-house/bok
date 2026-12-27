@@ -82,7 +82,7 @@ let cfg = AppConfig::default()
 | `bool_param` | Emit `with_<flag>(bool)` instead of zero-arg toggles |
 | `no_bool_setter` | Omit `set_<flag>(bool)` on flag fields |
 | `const_fn` | Emit `const fn` update methods for `Copy` / non-heap fields |
-| `nested` | Default every non-special field to nested `FnOnce(T) -> T` updates (opt out with `no_nested`) |
+| `nested` | Default every non-special composite field to nested `FnOnce(T) -> T` updates (opt out with `no_nested`; add field-level `#[bok(nested)]` on `Option<T>`) |
 | `on(TypePattern, ...)` | Apply policies (`into`, `exact`, `flag`, `bool_param`, `iter`, `iter_into`, `no_bool_setter`) to matching field types |
 | `prefix = "set_"` | Use a custom method prefix instead of `with_` |
 | `no_prefix` | Emit bare field names with no prefix |

@@ -226,11 +226,16 @@ struct NestedChild {
     port: u16,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct NonDefaultTag(&'static str);
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
 #[bok(nested)]
 struct StructNestedParent {
     primary: NestedChild,
+    #[bok(nested)]
     backup: Option<NestedChild>,
+    non_default: Option<NonDefaultTag>,
     #[bok(no_nested)]
     label: String,
 }
@@ -268,6 +273,7 @@ fn supports_const_fn_struct_nested_accumulators_runtime_bool_and_deprecated() {
     let parent = StructNestedParent::default()
         .with_primary(|child| child.with_host("a.example.com").with_port(443))
         .with_backup(|child| child.with_host("b.example.com"))
+        .with_non_default(NonDefaultTag("canary"))
         .with_label("cluster");
     assert_eq!(parent.primary.host, "a.example.com");
     assert_eq!(parent.primary.port, 443);
@@ -275,6 +281,7 @@ fn supports_const_fn_struct_nested_accumulators_runtime_bool_and_deprecated() {
         parent.backup.as_ref().map(|c| c.host.as_str()),
         Some("b.example.com")
     );
+    assert_eq!(parent.non_default, Some(NonDefaultTag("canary")));
     assert_eq!(parent.label, "cluster");
 
     let cfg = ErgonomicWith::default()
