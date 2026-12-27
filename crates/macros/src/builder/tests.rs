@@ -2,11 +2,12 @@ use indoc::indoc;
 use insta::assert_snapshot;
 use proc_macro2::TokenStream;
 use quote::ToTokens;
-use rstest::rstest;
+use rstest::{Context, rstest};
 use syn::{File, Visibility, parse_str, parse2};
 
 use super::expand_derive;
 use super::state_mod::child_vis;
+use crate::snapshot_case_settings;
 
 fn render_expansion(source: &str) -> String {
     let tokens: TokenStream = source.parse().expect("valid test Rust input");
@@ -117,6 +118,58 @@ fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
     assert_snapshot!("builder_parity_features", output);
 }
 
+#[test]
+fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
+    let const_out = render_expansion(indoc! {r#"
+        #[deprecated(since = "0.0.1", note = "use NextConst")]
+        #[derive(Builder)]
+        #[bok(const, getter, default_impl, derive(Clone, Debug, PartialEq, Eq))]
+        pub struct ConstCfg {
+            #[bok(default = 80_u16)]
+            pub port: u16,
+            pub tls: bool,
+            pub tag: Option<&'static str>,
+            #[cfg(feature = "extra")]
+            #[bok(default = 1_u8)]
+            pub extra: u8,
+        }
+    "#});
+    assert_snapshot!("builder_const_getters_cfg_and_default_impl", const_out);
+
+    let getters_out = render_expansion(indoc! {r#"
+        #[derive(Builder)]
+        #[bok(getter, on(&str, exact), on([u8], exact), on((u8, u16), exact))]
+        pub struct GetterModes<'a> {
+            #[bok(field)]
+            pub local_buf: Vec<String>,
+            #[bok(getter(name = "read_label", ref))]
+            pub label: &'a str,
+            #[bok(getter(copy))]
+            pub mode: CustomCopy,
+            #[bok(getter(deref))]
+            pub boxed: Box<str>,
+            #[bok(getter(ref))]
+            pub raw_opt: Option<String>,
+            #[bok(no_getter)]
+            pub hidden: u8,
+        }
+    "#});
+    assert_snapshot!("builder_getter_modes_and_on_patterns", getters_out);
+
+    let on_out = render_expansion(indoc! {r"
+        #[derive(Builder)]
+        #[bok(getter, on([u8; 2], exact), on(Option<_>, overwritable), on(Vec<_>, iter_into))]
+        pub struct OnPatternModes {
+            pub opt_vec: Option<Vec<u8>>,
+            pub opt_path: Option<PathBuf>,
+            pub opt_num: Option<u16>,
+            pub items: Vec<String>,
+            pub bytes: [u8; 2],
+        }
+    "});
+    assert_snapshot!("builder_on_patterns_and_opt_getters", on_out);
+}
+
 #[rstest]
 #[case::public("pub", 1, "pub")]
 #[case::public_nested("pub", 2, "pub")]
@@ -138,80 +191,53 @@ fn computes_exact_child_visibility(
 }
 
 #[rstest]
-#[case::enum_rejected(
-    "pub enum Mode { Fast }",
-    "`#[derive(Builder)]` only supports structs with named fields, not enums"
-)]
-#[case::tuple_struct_rejected(
-    "pub struct Wrapper(pub u32);",
-    "`#[derive(Builder)]` requires a struct with named fields; tuple structs are not supported"
-)]
-#[case::unit_struct_rejected(
-    "pub struct Marker;",
-    "`#[derive(Builder)]` requires a struct with named fields; unit structs have no fields"
-)]
-#[case::union_rejected(
-    "pub union Raw { a: u32 }",
-    "`#[derive(Builder)]` only supports structs with named fields, not unions"
-)]
+#[case::enum_rejected("pub enum Mode { Fast }")]
+#[case::tuple_struct_rejected("pub struct Wrapper(pub u32);")]
+#[case::unit_struct_rejected("pub struct Marker;")]
+#[case::union_rejected("pub union Raw { a: u32 }")]
 #[case::conflicting_to_builder_opts(
-    r#"#[bok(to_builder_fn = "a", no_to_builder)] pub struct Bad { pub x: u8 }"#,
-    "duplicate or conflicting `#[bok(to_builder_fn/no_to_builder)]` option"
+    r#"#[bok(to_builder_fn = "a", no_to_builder)] pub struct Bad { pub x: u8 }"#
 )]
-#[case::invalid_builder_name(
-    r#"#[bok(builder_name = "123")] pub struct Bad { pub x: u8 }"#,
-    "`builder_name` must be a valid Rust identifier: expected identifier"
+#[case::invalid_builder_name(r#"#[bok(builder_name = "123")] pub struct Bad { pub x: u8 }"#)]
+#[case::flag_on_non_bool("pub struct Bad { #[bok(flag)] pub count: u32 }")]
+#[case::iter_on_non_collection("pub struct Bad { #[bok(iter)] pub count: u32 }")]
+#[case::untyped_custom_with("pub struct Bad { #[bok(with = |x| x)] pub count: u32 }")]
+#[case::reserved_bare_self_rename(r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#)]
+#[case::slot_collision("pub struct Bad { pub foo_bar: u8, pub fooBar: u8 }")]
+#[case::typo_struct_option("#[bok(overwritabel)] pub struct Bad { pub count: u32 }")]
+#[case::typo_field_option("pub struct Bad { #[bok(defaltx)] pub count: u32 }")]
+#[case::reserved_bok_state_field("pub struct Bad { pub __bok_state: u8 }")]
+#[case::reserved_direct_field("pub struct Bad { #[bok(field)] pub __bok_state: u8 }")]
+#[case::direct_field_with_default("pub struct Bad { #[bok(field, default)] pub items: Vec<u8> }")]
+#[case::direct_field_with_skip("pub struct Bad { #[bok(field, skip)] pub items: Vec<u8> }")]
+#[case::direct_field_with_into("pub struct Bad { #[bok(field, into)] pub items: Vec<u8> }")]
+#[case::start_fn_with_default("pub struct Bad { #[bok(start_fn, default)] pub x: u8 }")]
+#[case::required_with_default("pub struct Bad { #[bok(required, default)] pub x: Option<u8> }")]
+#[case::required_with_skip("pub struct Bad { #[bok(required, skip)] pub x: Option<u8> }")]
+#[case::default_impl_missing_default("#[bok(default_impl)] pub struct Bad { pub x: u8 }")]
+#[case::const_with_into("#[bok(const)] pub struct Bad { #[bok(into)] pub s: &'static str }")]
+#[case::const_with_heap_field("#[bok(const)] pub struct Bad { pub s: String }")]
+#[case::const_with_bare_default("#[bok(const)] pub struct Bad { #[bok(default)] pub x: u8 }")]
+#[case::const_with_push(r#"#[bok(const)] pub struct Bad { #[bok(push = "add")] pub xs: Vec<u8> }"#)]
+#[case::const_with_nested("#[bok(const)] pub struct Bad { #[bok(nested)] pub c: C }")]
+#[case::on_missing_opts("#[bok(on(String))] pub struct Bad { pub s: String }")]
+#[case::on_invalid_opt("#[bok(on(String, bogus))] pub struct Bad { pub s: String }")]
+#[case::nested_inactive_scope("#[bok(with(getters(mut)))] pub struct Bad { pub x: u8 }")]
+#[case::unknown_inactive_struct_opt("#[bok(with(bogus))] pub struct Bad { pub x: u8 }")]
+#[case::nested_inactive_field_scope("pub struct Bad { #[bok(with(getters(skip)))] pub x: u8 }")]
+#[case::unknown_inactive_field_opt("pub struct Bad { #[bok(with(bogus))] pub x: u8 }")]
+#[case::method_collision_with_finish(
+    r#"#[bok(finish_fn = "port")] pub struct Bad { pub port: u16 }"#
 )]
-#[case::flag_on_non_bool(
-    "pub struct Bad { #[bok(flag)] pub count: u32 }",
-    "`#[bok(flag)]` and `#[bok(bool_param)]` are only valid on `bool` fields"
+#[case::entrypoint_collision_with_to_builder(
+    r#"#[bok(start_fn = "dup", to_builder_fn = "dup")] pub struct Bad { pub port: u16 }"#
 )]
-#[case::iter_on_non_collection(
-    "pub struct Bad { #[bok(iter)] pub count: u32 }",
-    "`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)"
+#[case::duplicate_scoped_builder_prefix(
+    r#"#[bok(builder(prefix = "a_", prefix = "b_"))] pub struct Bad { pub port: u16 }"#
 )]
-#[case::untyped_custom_with(
-    "pub struct Bad { #[bok(with = |x| x)] pub count: u32 }",
-    "`#[bok(with = |...| ...)]` requires explicit parameter types (e.g. `|a: T, b: U| ...`)"
-)]
-#[case::reserved_bare_self_rename(
-    r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#,
-    r#"cannot generate method `self` without a prefix; add a prefix or `#[bok(rename = "...")]`"#
-)]
-#[case::slot_collision(
-    "pub struct Bad { pub foo_bar: u8, pub fooBar: u8 }",
-    "builder state slot `FooBar` collides with another field"
-)]
-#[case::typo_struct_option(
-    "#[bok(overwritabel)] pub struct Bad { pub count: u32 }",
-    "unknown `#[bok(overwritabel)]` option on struct; did you mean `overwritable`?"
-)]
-#[case::typo_field_option(
-    "pub struct Bad { #[bok(defaltx)] pub count: u32 }",
-    "unknown `#[bok(defaltx)]` option on field; did you mean `default`?"
-)]
-#[case::reserved_bok_state_field(
-    "pub struct Bad { pub __bok_state: u8 }",
-    "field name `__bok_state` is reserved by `bok` builders"
-)]
-#[case::reserved_direct_field(
-    "pub struct Bad { #[bok(field)] pub __bok_state: u8 }",
-    "field name `__bok_state` is reserved by `bok` builders"
-)]
-#[case::direct_field_with_default(
-    "pub struct Bad { #[bok(field, default)] pub items: Vec<u8> }",
-    "`#[bok(field)]` cannot be combined with `default`"
-)]
-#[case::direct_field_with_skip(
-    "pub struct Bad { #[bok(field, skip)] pub items: Vec<u8> }",
-    "`#[bok(field)]` cannot be combined with `skip`"
-)]
-#[case::direct_field_with_into(
-    "pub struct Bad { #[bok(field, into)] pub items: Vec<u8> }",
-    "`#[bok(field)]` cannot be combined with `into`/`exact`"
-)]
-fn rejects_invalid_inputs_with_clear_diagnostics(#[case] source: &str, #[case] expected: &str) {
-    assert_eq!(expand_error(source), expected);
+fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
+    let err = expand_error(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
 }
 
 #[rstest]

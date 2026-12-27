@@ -1,0 +1,5 @@
+error: `#[bok(default_impl)]` requires every field to have a default or be optional; `host` is required
+ --> tests/fixtures/compile_fail/builder_default_impl_missing_default.rs:6:5
+  |
+6 |     host: String,
+  |     ^^^^

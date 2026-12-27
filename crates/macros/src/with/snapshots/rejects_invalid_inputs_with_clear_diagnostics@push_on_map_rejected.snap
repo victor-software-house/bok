@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+use `#[bok(insert = "...")]` or `#[bok(insert_into = "...")]` for map collections

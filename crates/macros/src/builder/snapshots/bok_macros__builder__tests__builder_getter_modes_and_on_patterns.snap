@@ -1,0 +1,503 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: getters_out
+---
+/// Typestate markers for [`GetterModesBuilder`].
+pub mod getter_modes_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `label`.
+        type Label: ::bok::state::FieldSlot;
+        /// Typestate slot for `mode`.
+        type Mode: ::bok::state::FieldSlot;
+        /// Typestate slot for `boxed`.
+        type Boxed: ::bok::state::FieldSlot;
+        /// Typestate slot for `raw_opt`.
+        type RawOpt: ::bok::state::FieldSlot;
+        /// Typestate slot for `hidden`.
+        type Hidden: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Label = ::bok::state::Unset;
+        type Mode = ::bok::state::Unset;
+        type Boxed = ::bok::state::Unset;
+        type RawOpt = ::bok::state::Unset;
+        type Hidden = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type Label = ::bok::state::PreSet<members::Label>;
+        type Mode = ::bok::state::PreSet<members::Mode>;
+        type Boxed = ::bok::state::PreSet<members::Boxed>;
+        type RawOpt = ::bok::state::PreSet<members::RawOpt>;
+        type Hidden = ::bok::state::PreSet<members::Hidden>;
+    }
+    /// Transition marking `label` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetLabel<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetLabel<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetLabel<S> {
+        type Label = ::bok::state::Set<members::Label>;
+        type Mode = S::Mode;
+        type Boxed = S::Boxed;
+        type RawOpt = S::RawOpt;
+        type Hidden = S::Hidden;
+    }
+    /// Transition marking `mode` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetMode<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetMode<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetMode<S> {
+        type Label = S::Label;
+        type Mode = ::bok::state::Set<members::Mode>;
+        type Boxed = S::Boxed;
+        type RawOpt = S::RawOpt;
+        type Hidden = S::Hidden;
+    }
+    /// Transition marking `boxed` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetBoxed<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetBoxed<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetBoxed<S> {
+        type Label = S::Label;
+        type Mode = S::Mode;
+        type Boxed = ::bok::state::Set<members::Boxed>;
+        type RawOpt = S::RawOpt;
+        type Hidden = S::Hidden;
+    }
+    /// Transition marking `raw_opt` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetRawOpt<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetRawOpt<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetRawOpt<S> {
+        type Label = S::Label;
+        type Mode = S::Mode;
+        type Boxed = S::Boxed;
+        type RawOpt = ::bok::state::Set<members::RawOpt>;
+        type Hidden = S::Hidden;
+    }
+    /// Transition marking `hidden` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetHidden<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetHidden<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetHidden<S> {
+        type Label = S::Label;
+        type Mode = S::Mode;
+        type Boxed = S::Boxed;
+        type RawOpt = S::RawOpt;
+        type Hidden = ::bok::state::Set<members::Hidden>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Label: ::bok::state::AssignedSlot<members::Label>,
+            Mode: ::bok::state::AssignedSlot<members::Mode>,
+            Boxed: ::bok::state::AssignedSlot<members::Boxed>,
+            Hidden: ::bok::state::AssignedSlot<members::Hidden>,
+        > {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Label: ::bok::state::AssignedSlot<members::Label>,
+        S::Mode: ::bok::state::AssignedSlot<members::Mode>,
+        S::Boxed: ::bok::state::AssignedSlot<members::Boxed>,
+        S::Hidden: ::bok::state::AssignedSlot<members::Hidden>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `label`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Label;
+        /// Field marker for `mode`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Mode;
+        /// Field marker for `boxed`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Boxed;
+        /// Field marker for `raw_opt`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct RawOpt;
+        /// Field marker for `hidden`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Hidden;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`GetterModes`].
+#[must_use]
+pub struct GetterModesBuilder<
+    'a,
+    __BokState: getter_modes_builder::State = getter_modes_builder::Empty,
+> {
+    local_buf: Vec<String>,
+    __bok_field_label: <__BokState::Label as ::bok::state::FieldSlot>::Storage<&'a str>,
+    __bok_field_mode: <__BokState::Mode as ::bok::state::FieldSlot>::Storage<CustomCopy>,
+    __bok_field_boxed: <__BokState::Boxed as ::bok::state::FieldSlot>::Storage<Box<str>>,
+    __bok_field_raw_opt: <__BokState::RawOpt as ::bok::state::FieldSlot>::Storage<
+        Option<String>,
+    >,
+    __bok_field_hidden: <__BokState::Hidden as ::bok::state::FieldSlot>::Storage<u8>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<'a, __BokState: getter_modes_builder::State> ::core::fmt::Debug
+for GetterModesBuilder<'a, __BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(GetterModesBuilder))
+            .field_with(::core::stringify!(local_buf), |f| f.write_str("<field>"))
+            .field_with(
+                ::core::stringify!(label),
+                |f| {
+                    <__BokState::Label as ::bok::state::FieldSlot>::fmt_slot::<
+                        &'a str,
+                    >(&self.__bok_field_label, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(mode),
+                |f| {
+                    <__BokState::Mode as ::bok::state::FieldSlot>::fmt_slot::<
+                        CustomCopy,
+                    >(&self.__bok_field_mode, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(boxed),
+                |f| {
+                    <__BokState::Boxed as ::bok::state::FieldSlot>::fmt_slot::<
+                        Box<str>,
+                    >(&self.__bok_field_boxed, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(raw_opt),
+                |f| {
+                    <__BokState::RawOpt as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<String>,
+                    >(&self.__bok_field_raw_opt, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(hidden),
+                |f| {
+                    <__BokState::Hidden as ::bok::state::FieldSlot>::fmt_slot::<
+                        u8,
+                    >(&self.__bok_field_hidden, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<'a, __BokState: getter_modes_builder::State> GetterModesBuilder<'a, __BokState> {
+    /// Sets `label`.
+    #[must_use]
+    pub fn label(
+        self,
+        value: &'a str,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetLabel<__BokState>>
+    where
+        __BokState::Label: ::bok::state::CanAssign<getter_modes_builder::members::Label>,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: value,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: self.__bok_field_raw_opt,
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `mode`.
+    #[must_use]
+    pub fn mode(
+        self,
+        value: CustomCopy,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetMode<__BokState>>
+    where
+        __BokState::Mode: ::bok::state::CanAssign<getter_modes_builder::members::Mode>,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: value,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: self.__bok_field_raw_opt,
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `boxed`.
+    #[must_use]
+    pub fn boxed(
+        self,
+        value: Box<str>,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetBoxed<__BokState>>
+    where
+        __BokState::Boxed: ::bok::state::CanAssign<getter_modes_builder::members::Boxed>,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: value,
+            __bok_field_raw_opt: self.__bok_field_raw_opt,
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `raw_opt` to `Some(...)`.
+    #[must_use]
+    pub fn raw_opt(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetRawOpt<__BokState>>
+    where
+        __BokState::RawOpt: ::bok::state::CanAssign<
+            getter_modes_builder::members::RawOpt,
+        >,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `raw_opt` to `None`.
+    #[must_use]
+    pub fn without_raw_opt(
+        self,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetRawOpt<__BokState>>
+    where
+        __BokState::RawOpt: ::bok::state::CanAssign<
+            getter_modes_builder::members::RawOpt,
+        >,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: ::core::option::Option::None,
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `raw_opt` from an `Option`.
+    #[must_use]
+    pub fn maybe_raw_opt(
+        self,
+        value: ::core::option::Option<impl ::core::convert::Into<String>>,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetRawOpt<__BokState>>
+    where
+        __BokState::RawOpt: ::bok::state::CanAssign<
+            getter_modes_builder::members::RawOpt,
+        >,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
+            __bok_field_hidden: self.__bok_field_hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `hidden`.
+    #[must_use]
+    pub fn hidden(
+        self,
+        value: u8,
+    ) -> GetterModesBuilder<'a, getter_modes_builder::SetHidden<__BokState>>
+    where
+        __BokState::Hidden: ::bok::state::CanAssign<
+            getter_modes_builder::members::Hidden,
+        >,
+    {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.__bok_field_label,
+            __bok_field_mode: self.__bok_field_mode,
+            __bok_field_boxed: self.__bok_field_boxed,
+            __bok_field_raw_opt: self.__bok_field_raw_opt,
+            __bok_field_hidden: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `local_buf`.
+    #[must_use]
+    pub fn get_local_buf(&self) -> &[String] {
+        ::core::ops::Deref::deref(&self.local_buf)
+    }
+    /// Returns `label`.
+    #[must_use]
+    pub fn read_label(&self) -> &&'a str
+    where
+        __BokState::Label: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Label,
+        >,
+    {
+        <__BokState::Label as ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Label,
+        >>::as_value(&self.__bok_field_label)
+    }
+    /// Returns `mode`.
+    #[must_use]
+    pub fn get_mode(&self) -> CustomCopy
+    where
+        __BokState::Mode: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Mode,
+        >,
+    {
+        *(<__BokState::Mode as ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Mode,
+        >>::as_value(&self.__bok_field_mode))
+    }
+    /// Returns `boxed`.
+    #[must_use]
+    pub fn get_boxed(&self) -> &<Box<str> as ::core::ops::Deref>::Target
+    where
+        __BokState::Boxed: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Boxed,
+        >,
+    {
+        ::core::ops::Deref::deref(
+            <__BokState::Boxed as ::bok::state::AssignedSlot<
+                getter_modes_builder::members::Boxed,
+            >>::as_value(&self.__bok_field_boxed),
+        )
+    }
+    /// Returns `raw_opt`.
+    #[must_use]
+    pub fn get_raw_opt(&self) -> ::core::option::Option<&Option<String>> {
+        <__BokState::RawOpt as ::bok::state::FieldSlot>::as_option(
+            &self.__bok_field_raw_opt,
+        )
+    }
+    /// Builds [`GetterModes`].
+    #[must_use]
+    pub fn build(self) -> GetterModes<'a>
+    where
+        __BokState::Label: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Label,
+        >,
+        __BokState::Mode: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Mode,
+        >,
+        __BokState::Boxed: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Boxed,
+        >,
+        __BokState::Hidden: ::bok::state::AssignedSlot<
+            getter_modes_builder::members::Hidden,
+        >,
+    {
+        GetterModes {
+            local_buf: self.local_buf,
+            label: <__BokState::Label as ::bok::state::AssignedSlot<
+                getter_modes_builder::members::Label,
+            >>::into_value(self.__bok_field_label),
+            mode: <__BokState::Mode as ::bok::state::AssignedSlot<
+                getter_modes_builder::members::Mode,
+            >>::into_value(self.__bok_field_mode),
+            boxed: <__BokState::Boxed as ::bok::state::AssignedSlot<
+                getter_modes_builder::members::Boxed,
+            >>::into_value(self.__bok_field_boxed),
+            raw_opt: ::core::option::Option::flatten(
+                <__BokState::RawOpt as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_raw_opt,
+                ),
+            ),
+            hidden: <__BokState::Hidden as ::bok::state::AssignedSlot<
+                getter_modes_builder::members::Hidden,
+            >>::into_value(self.__bok_field_hidden),
+        }
+    }
+}
+impl<'a> GetterModes<'a> {
+    /// Starts a new [`GetterModesBuilder`] for [`GetterModes`].
+    #[must_use]
+    pub fn builder() -> GetterModesBuilder<'a, getter_modes_builder::Empty> {
+        GetterModesBuilder {
+            local_buf: ::core::default::Default::default(),
+            __bok_field_label: (),
+            __bok_field_mode: (),
+            __bok_field_boxed: (),
+            __bok_field_raw_opt: (),
+            __bok_field_hidden: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`GetterModesBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> GetterModesBuilder<'a, getter_modes_builder::AllSet> {
+        GetterModesBuilder {
+            local_buf: self.local_buf,
+            __bok_field_label: self.label,
+            __bok_field_mode: self.mode,
+            __bok_field_boxed: self.boxed,
+            __bok_field_raw_opt: self.raw_opt,
+            __bok_field_hidden: self.hidden,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}

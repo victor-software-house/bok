@@ -93,6 +93,28 @@ pub(crate) fn is_default_into(ty: &Type) -> bool {
     )
 }
 
+/// Returns `true` when `ty` is syntactically a `Result<...>` path.
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) fn is_result_path(ty: &Type) -> bool {
+    last_segment(ty).is_some_and(|seg| seg.ident == "Result")
+}
+
+/// Returns `true` when `ty` owns heap memory and cannot be dropped in `const
+/// fn`.
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) fn is_known_heap_owned(ty: &Type) -> bool {
+    match classify(ty) {
+        FieldShape::OwnedString | FieldShape::OwnedPath => true,
+        #[cfg(any(feature = "getters", feature = "builder"))]
+        FieldShape::Vec(_) => true,
+        FieldShape::Option(inner) => is_known_heap_owned(inner),
+        FieldShape::Bool | FieldShape::CopyPrim | FieldShape::Reference | FieldShape::Other => {
+            collection_shape(ty).is_some()
+                || last_segment(ty).is_some_and(|seg| seg.ident == "Box" || seg.ident == "Cow")
+        }
+    }
+}
+
 /// Extracts the element or key-value types for collections listed in
 /// `defaults.toml`.
 #[cfg(any(feature = "with", feature = "builder"))]

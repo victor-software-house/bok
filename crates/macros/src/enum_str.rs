@@ -284,6 +284,7 @@ pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
         ReceiverMode::Ref => quote! { Self::as_str(self) },
         ReceiverMode::Copy => quote! { Self::as_str(*self) },
     };
+    // Only bare `#[deprecated]` is copied, and each impl names `#name`.
     let expect_dep = (!deprecated.is_empty())
         .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] });
     let as_ref = quote! {

@@ -18,7 +18,7 @@ pub(super) fn block_on_local<F: Future>(future: F) -> F::Output {
     }
 }
 
-pub(super) fn block_on<F: Future + Send>(future: F) -> F::Output {
+pub(crate) fn block_on<F: Future + Send>(future: F) -> F::Output {
     block_on_local(future)
 }
 

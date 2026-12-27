@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/getters/tests.rs
+expression: err
+---
+`#[derive(Getters)]` only supports structs with named fields, not unions

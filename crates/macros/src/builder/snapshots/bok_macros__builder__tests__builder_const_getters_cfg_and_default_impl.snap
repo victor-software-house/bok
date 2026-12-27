@@ -1,0 +1,535 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: const_out
+---
+/// Typestate markers for [`ConstCfgBuilder`].
+pub mod const_cfg_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `port`.
+        type Port: ::bok::state::FieldSlot;
+        /// Typestate slot for `tls`.
+        type Tls: ::bok::state::FieldSlot;
+        /// Typestate slot for `tag`.
+        type Tag: ::bok::state::FieldSlot;
+        /// Typestate slot for `extra`.
+        type Extra: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Port = ::bok::state::Unset;
+        type Tls = ::bok::state::Unset;
+        type Tag = ::bok::state::Unset;
+        #[cfg(feature = "extra")]
+        type Extra = ::bok::state::Unset;
+        #[cfg(not(feature = "extra"))]
+        type Extra = ::bok::state::Set<members::Extra>;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type Port = ::bok::state::PreSet<members::Port>;
+        type Tls = ::bok::state::PreSet<members::Tls>;
+        type Tag = ::bok::state::PreSet<members::Tag>;
+        #[cfg(feature = "extra")]
+        type Extra = ::bok::state::PreSet<members::Extra>;
+        #[cfg(not(feature = "extra"))]
+        type Extra = ::bok::state::Set<members::Extra>;
+    }
+    /// Transition marking `port` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPort<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetPort<S> {
+        type Port = ::bok::state::Set<members::Port>;
+        type Tls = S::Tls;
+        type Tag = S::Tag;
+        type Extra = S::Extra;
+    }
+    /// Transition marking `tls` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTls<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTls<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTls<S> {
+        type Port = S::Port;
+        type Tls = ::bok::state::Set<members::Tls>;
+        type Tag = S::Tag;
+        type Extra = S::Extra;
+    }
+    /// Transition marking `tag` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetTag<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetTag<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetTag<S> {
+        type Port = S::Port;
+        type Tls = S::Tls;
+        type Tag = ::bok::state::Set<members::Tag>;
+        type Extra = S::Extra;
+    }
+    #[cfg(feature = "extra")]
+    /// Transition marking `extra` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetExtra<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    #[cfg(feature = "extra")]
+    impl<S: State> private::Sealed for SetExtra<S> {}
+    #[cfg(feature = "extra")]
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetExtra<S> {
+        type Port = S::Port;
+        type Tls = S::Tls;
+        type Tag = S::Tag;
+        type Extra = ::bok::state::Set<members::Extra>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> IsComplete for S {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `port`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Port;
+        /// Field marker for `tls`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Tls;
+        /// Field marker for `tag`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Tag;
+        /// Field marker for `extra`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Extra;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+#[deprecated(since = "0.0.1", note = "use NextConst")]
+/// Typestate builder for [`ConstCfg`].
+#[must_use]
+pub struct ConstCfgBuilder<
+    __BokState: const_cfg_builder::State = const_cfg_builder::Empty,
+> {
+    __bok_field_port: ::core::option::Option<u16>,
+    __bok_field_tls: ::core::option::Option<bool>,
+    __bok_field_tag: ::core::option::Option<Option<&'static str>>,
+    #[cfg(feature = "extra")]
+    __bok_field_extra: ::core::option::Option<u8>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<__BokState: const_cfg_builder::State> ::core::fmt::Debug
+for ConstCfgBuilder<__BokState>
+where
+    ::core::option::Option<u16>: ::core::fmt::Debug,
+    ::core::option::Option<bool>: ::core::fmt::Debug,
+    ::core::option::Option<Option<&'static str>>: ::core::fmt::Debug,
+    ::core::option::Option<u8>: ::core::fmt::Debug,
+{
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        let mut __bok_dbg = f.debug_struct(::core::stringify!(ConstCfgBuilder));
+        {
+            __bok_dbg
+                .field_with(
+                    ::core::stringify!(port),
+                    |f| match &self.__bok_field_port {
+                        ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
+                        ::core::option::Option::None => f.write_str("<unset>"),
+                    },
+                );
+        }
+        {
+            __bok_dbg
+                .field_with(
+                    ::core::stringify!(tls),
+                    |f| match &self.__bok_field_tls {
+                        ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
+                        ::core::option::Option::None => f.write_str("<unset>"),
+                    },
+                );
+        }
+        {
+            __bok_dbg
+                .field_with(
+                    ::core::stringify!(tag),
+                    |f| match &self.__bok_field_tag {
+                        ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
+                        ::core::option::Option::None => f.write_str("<unset>"),
+                    },
+                );
+        }
+        #[cfg(feature = "extra")]
+        {
+            __bok_dbg
+                .field_with(
+                    ::core::stringify!(extra),
+                    |f| match &self.__bok_field_extra {
+                        ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
+                        ::core::option::Option::None => f.write_str("<unset>"),
+                    },
+                );
+        }
+        __bok_dbg.finish()
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<__BokState: const_cfg_builder::State> ::core::clone::Clone
+for ConstCfgBuilder<__BokState>
+where
+    ::core::option::Option<u16>: ::core::clone::Clone,
+    ::core::option::Option<bool>: ::core::clone::Clone,
+    ::core::option::Option<Option<&'static str>>: ::core::clone::Clone,
+    ::core::option::Option<u8>: ::core::clone::Clone,
+{
+    fn clone(&self) -> Self {
+        Self {
+            __bok_field_port: ::core::clone::Clone::clone(&self.__bok_field_port),
+            __bok_field_tls: ::core::clone::Clone::clone(&self.__bok_field_tls),
+            __bok_field_tag: ::core::clone::Clone::clone(&self.__bok_field_tag),
+            #[cfg(feature = "extra")]
+            __bok_field_extra: ::core::clone::Clone::clone(&self.__bok_field_extra),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<__BokState: const_cfg_builder::State> ::core::cmp::PartialEq
+for ConstCfgBuilder<__BokState>
+where
+    ::core::option::Option<u16>: ::core::cmp::PartialEq,
+    ::core::option::Option<bool>: ::core::cmp::PartialEq,
+    ::core::option::Option<Option<&'static str>>: ::core::cmp::PartialEq,
+    ::core::option::Option<u8>: ::core::cmp::PartialEq,
+{
+    fn eq(&self, other: &Self) -> bool {
+        let _ = other;
+        {
+            if !::core::cmp::PartialEq::eq(
+                &self.__bok_field_port,
+                &other.__bok_field_port,
+            ) {
+                return false;
+            }
+        }
+        {
+            if !::core::cmp::PartialEq::eq(
+                &self.__bok_field_tls,
+                &other.__bok_field_tls,
+            ) {
+                return false;
+            }
+        }
+        {
+            if !::core::cmp::PartialEq::eq(
+                &self.__bok_field_tag,
+                &other.__bok_field_tag,
+            ) {
+                return false;
+            }
+        }
+        #[cfg(feature = "extra")]
+        {
+            if !::core::cmp::PartialEq::eq(
+                &self.__bok_field_extra,
+                &other.__bok_field_extra,
+            ) {
+                return false;
+            }
+        }
+        true
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<__BokState: const_cfg_builder::State> ::core::cmp::Eq
+for ConstCfgBuilder<__BokState>
+where
+    ::core::option::Option<u16>: ::core::cmp::Eq,
+    ::core::option::Option<bool>: ::core::cmp::Eq,
+    ::core::option::Option<Option<&'static str>>: ::core::cmp::Eq,
+    ::core::option::Option<u8>: ::core::cmp::Eq,
+{}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<__BokState: const_cfg_builder::State> ConstCfgBuilder<__BokState> {
+    /// Sets `port`.
+    #[must_use]
+    pub const fn port(
+        self,
+        value: u16,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetPort<__BokState>>
+    where
+        __BokState::Port: ::bok::state::CanAssign<const_cfg_builder::members::Port>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: ::core::option::Option::Some(value),
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_tag: self.__bok_field_tag,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tls` to `true`.
+    #[must_use]
+    pub const fn tls(self) -> ConstCfgBuilder<const_cfg_builder::SetTls<__BokState>>
+    where
+        __BokState::Tls: ::bok::state::CanAssign<const_cfg_builder::members::Tls>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: ::core::option::Option::Some(true),
+            __bok_field_tag: self.__bok_field_tag,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tls` to `false`.
+    #[must_use]
+    pub const fn without_tls(
+        self,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetTls<__BokState>>
+    where
+        __BokState::Tls: ::bok::state::CanAssign<const_cfg_builder::members::Tls>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: ::core::option::Option::Some(false),
+            __bok_field_tag: self.__bok_field_tag,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tls` to `value`.
+    #[must_use]
+    pub const fn set_tls(
+        self,
+        value: bool,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetTls<__BokState>>
+    where
+        __BokState::Tls: ::bok::state::CanAssign<const_cfg_builder::members::Tls>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: ::core::option::Option::Some(value),
+            __bok_field_tag: self.__bok_field_tag,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tag` to `Some(...)`.
+    #[must_use]
+    pub const fn tag(
+        self,
+        value: &'static str,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<const_cfg_builder::members::Tag>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_tag: ::core::option::Option::Some(
+                ::core::option::Option::Some(value),
+            ),
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `tag` to `None`.
+    #[must_use]
+    pub const fn without_tag(
+        self,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<const_cfg_builder::members::Tag>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_tag: ::core::option::Option::Some(::core::option::Option::None),
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `tag` from an `Option`.
+    #[must_use]
+    pub const fn maybe_tag(
+        self,
+        value: ::core::option::Option<&'static str>,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetTag<__BokState>>
+    where
+        __BokState::Tag: ::bok::state::CanAssign<const_cfg_builder::members::Tag>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_tag: ::core::option::Option::Some(value),
+            #[cfg(feature = "extra")]
+            __bok_field_extra: self.__bok_field_extra,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `extra`.
+    #[cfg(feature = "extra")]
+    #[must_use]
+    pub const fn extra(
+        self,
+        value: u8,
+    ) -> ConstCfgBuilder<const_cfg_builder::SetExtra<__BokState>>
+    where
+        __BokState::Extra: ::bok::state::CanAssign<const_cfg_builder::members::Extra>,
+    {
+        ConstCfgBuilder {
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_tls: self.__bok_field_tls,
+            __bok_field_tag: self.__bok_field_tag,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: ::core::option::Option::Some(value),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `port`.
+    #[must_use]
+    pub fn get_port(&self) -> ::core::option::Option<u16> {
+        match ::core::option::Option::as_ref(&self.__bok_field_port) {
+            ::core::option::Option::Some(__bok_v) => {
+                ::core::option::Option::Some(*__bok_v)
+            }
+            ::core::option::Option::None => ::core::option::Option::None,
+        }
+    }
+    /// Returns `tls`.
+    #[must_use]
+    pub fn get_tls(&self) -> ::core::option::Option<bool> {
+        match ::core::option::Option::as_ref(&self.__bok_field_tls) {
+            ::core::option::Option::Some(__bok_v) => {
+                ::core::option::Option::Some(*__bok_v)
+            }
+            ::core::option::Option::None => ::core::option::Option::None,
+        }
+    }
+    /// Returns `tag`.
+    #[must_use]
+    pub fn get_tag(&self) -> ::core::option::Option<&'static str> {
+        ::core::option::Option::flatten(
+            match ::core::option::Option::as_ref(&self.__bok_field_tag) {
+                ::core::option::Option::Some(__bok_v) => {
+                    ::core::option::Option::Some(*__bok_v)
+                }
+                ::core::option::Option::None => ::core::option::Option::None,
+            },
+        )
+    }
+    /// Returns `extra`.
+    #[cfg(feature = "extra")]
+    #[must_use]
+    pub fn get_extra(&self) -> ::core::option::Option<u8> {
+        match ::core::option::Option::as_ref(&self.__bok_field_extra) {
+            ::core::option::Option::Some(__bok_v) => {
+                ::core::option::Option::Some(*__bok_v)
+            }
+            ::core::option::Option::None => ::core::option::Option::None,
+        }
+    }
+    /// Builds [`ConstCfg`].
+    #[must_use]
+    pub const fn build(self) -> ConstCfg {
+        ConstCfg {
+            port: match self.__bok_field_port {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => 80_u16,
+            },
+            tls: match self.__bok_field_tls {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => false,
+            },
+            tag: match self.__bok_field_tag {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => ::core::option::Option::None,
+            },
+            #[cfg(feature = "extra")]
+            extra: match self.__bok_field_extra {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => 1_u8,
+            },
+        }
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ConstCfg {
+    /// Starts a new [`ConstCfgBuilder`] for [`ConstCfg`].
+    #[deprecated(since = "0.0.1", note = "use NextConst")]
+    #[must_use]
+    pub const fn builder() -> ConstCfgBuilder<const_cfg_builder::Empty> {
+        ConstCfgBuilder {
+            __bok_field_port: ::core::option::Option::None,
+            __bok_field_tls: ::core::option::Option::None,
+            __bok_field_tag: ::core::option::Option::None,
+            #[cfg(feature = "extra")]
+            __bok_field_extra: ::core::option::Option::None,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`ConstCfgBuilder`].
+    #[deprecated(since = "0.0.1", note = "use NextConst")]
+    #[must_use]
+    pub const fn to_builder(self) -> ConstCfgBuilder<const_cfg_builder::AllSet> {
+        ConstCfgBuilder {
+            __bok_field_port: ::core::option::Option::Some(self.port),
+            __bok_field_tls: ::core::option::Option::Some(self.tls),
+            __bok_field_tag: ::core::option::Option::Some(self.tag),
+            #[cfg(feature = "extra")]
+            __bok_field_extra: ::core::option::Option::Some(self.extra),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::core::default::Default for ConstCfg {
+    fn default() -> Self {
+        Self::builder().build()
+    }
+}

@@ -8,6 +8,7 @@ use syn::{Error, Result};
 
 use super::{BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement};
 use crate::attr::{BoolSetterPolicy, combine_error, prefixed_ident, raw_stem};
+use crate::classify::is_known_heap_owned;
 use crate::defaults::{MacroDefaults, NamingDefaults};
 use crate::setter::{Conversion, SetterStrategy};
 
@@ -24,8 +25,26 @@ pub(super) fn validate_const_builder(spec: &BuilderSpec) -> Result<()> {
                 ),
             );
         }
+        if is_known_heap_owned(&field.ty) {
+            combine_error(
+                &mut errors,
+                Error::new(
+                    field.ident.span(),
+                    "`#[bok(const)]` does not support heap-owning fields with destructors",
+                ),
+            );
+        }
     }
     for field in &spec.fields {
+        if is_known_heap_owned(&field.ty) {
+            combine_error(
+                &mut errors,
+                Error::new(
+                    field.ident.span(),
+                    "`#[bok(const)]` does not support heap-owning fields with destructors",
+                ),
+            );
+        }
         if matches!(field.requirement, FieldRequirement::TraitDefault) {
             combine_error(
                 &mut errors,
@@ -161,8 +180,12 @@ fn register_field_methods(
     builder_methods: &mut BTreeMap<String, String>,
     errors: &mut Option<Error>,
 ) {
-    let Ok(primary) = prefixed_ident(&spec.prefix, &field.stem, field.ident.span()) else {
-        return;
+    let primary = match prefixed_ident(&spec.prefix, &field.stem, field.ident.span()) {
+        Ok(id) => id,
+        Err(err) => {
+            combine_error(errors, err);
+            return;
+        }
     };
     let primary_name = raw_stem(&primary);
     let span = field.ident.span();

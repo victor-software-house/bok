@@ -106,8 +106,8 @@ mod toml_defaults {
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    struct ConstUpstream {
-        host: &'static str,
+    struct ConstUpstream<'a> {
+        host: &'a str,
         port: u16,
     }
 
@@ -121,7 +121,7 @@ mod toml_defaults {
     struct ConstInlineDnsDefaults {
         ttl_secs: u16,
         #[bok(inline)]
-        upstream: ConstUpstream,
+        upstream: ConstUpstream<'static>,
         #[bok(inline)]
         overrides: &'static [StaticOverride],
     }

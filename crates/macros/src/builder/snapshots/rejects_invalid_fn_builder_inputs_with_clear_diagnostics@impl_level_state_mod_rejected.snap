@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+`state_mod` must be set on individual `#[builder(...)]` methods, not on the `impl` block

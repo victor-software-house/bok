@@ -1,0 +1,5 @@
+error: duplicate or conflicting `#[bok(prefix/no_prefix)]` option
+ --> tests/fixtures/compile_fail/builder_duplicate_scoped_prefix.rs:4:30
+  |
+4 | #[bok(builder(prefix = "a_", prefix = "b_"))]
+  |                              ^^^^^^

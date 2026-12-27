@@ -1,0 +1,5 @@
+error: unsupported `#[bok(on(...))]` option `bogus`; expected one of: into, exact, flag, bool_param, required, overwritable, iter, iter_into, no_bool_setter
+ --> tests/fixtures/compile_fail/builder_on_invalid_option.rs:4:18
+  |
+4 | #[bok(on(String, bogus))]
+  |                  ^^^^^

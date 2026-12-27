@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+field `list` expects Vec<T>, found table/mapping

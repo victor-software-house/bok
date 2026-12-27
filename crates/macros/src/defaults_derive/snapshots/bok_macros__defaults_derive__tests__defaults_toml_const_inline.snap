@@ -1,0 +1,39 @@
+---
+source: crates/macros/src/defaults_derive/tests.rs
+expression: const_rendered
+---
+const _: () = {
+    const _: &[u8] = ::core::include_bytes!(
+        ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", "dns.toml")
+    );
+};
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ConstDns {
+    /// Compile-time defaults loaded from `dns.toml`.
+    #[deprecated(since = "0.0.1", note = "use NextDns")]
+    pub const DEFAULTS: Self = Self {
+        ttl: 300u16,
+        upstream: Upstream::<'static> {
+            host: "dns.example.com",
+            port: 853,
+        },
+        overrides: &[
+            Override {
+                ip: "192.0.2.53",
+                mask: "*.internal",
+            },
+        ],
+    };
+    /// Returns compile-time defaults loaded from `dns.toml`.
+    #[deprecated(since = "0.0.1", note = "use NextDns")]
+    #[must_use]
+    pub const fn defaults() -> Self {
+        Self::DEFAULTS
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::core::default::Default for ConstDns {
+    fn default() -> Self {
+        Self::DEFAULTS
+    }
+}

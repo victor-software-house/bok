@@ -163,6 +163,7 @@ pub(crate) fn resolve_setter_strategy(
         && field_opts.into.is_none()
         && field_opts.bool_policy.is_none()
         && field_opts.accumulators.is_empty()
+        && is_nestable_composite(ty)
     {
         return Ok(option_inner(ty).map_or_else(
             || SetterStrategy::Nested(Box::new(ty.clone())),
@@ -219,6 +220,23 @@ pub(crate) fn resolve_setter_strategy(
         ty: Box::new(ty.clone()),
         conversion: resolve_conversion(ty, policy.into),
     })
+}
+
+#[cfg(feature = "with")]
+fn is_nestable_composite(ty: &Type) -> bool {
+    match classify(ty) {
+        FieldShape::Other => collection_shape(ty).is_none(),
+        FieldShape::Option(inner) => {
+            matches!(classify(inner), FieldShape::Other) && collection_shape(inner).is_none()
+        }
+        #[cfg(any(feature = "getters", feature = "builder"))]
+        FieldShape::Vec(_) => false,
+        FieldShape::Bool
+        | FieldShape::CopyPrim
+        | FieldShape::OwnedString
+        | FieldShape::OwnedPath
+        | FieldShape::Reference => false,
+    }
 }
 
 fn resolve_explicit_mode(

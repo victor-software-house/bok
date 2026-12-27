@@ -1,0 +1,11 @@
+error: `#[bok(const)]` does not support `into` setters
+ --> tests/fixtures/compile_fail/builder_const_invalid_into.rs:7:5
+  |
+7 |     host: &'static str,
+  |     ^^^^
+
+error: `#[bok(const)]` requires an explicit `#[bok(default = <const expr>)]` instead of bare `#[bok(default)]`
+ --> tests/fixtures/compile_fail/builder_const_invalid_into.rs:9:5
+  |
+9 |     retries: u8,
+  |     ^^^^^^^

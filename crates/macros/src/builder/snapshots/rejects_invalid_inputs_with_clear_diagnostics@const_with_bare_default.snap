@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`#[bok(const)]` requires an explicit `#[bok(default = <const expr>)]` instead of bare `#[bok(default)]`

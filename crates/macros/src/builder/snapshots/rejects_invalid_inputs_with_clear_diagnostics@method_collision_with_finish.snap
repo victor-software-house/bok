@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+generated builder method `port` (setter for `port`) collides with finish method

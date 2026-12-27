@@ -158,3 +158,25 @@ pub fn derive_defaults(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }
+
+#[cfg(all(
+    test,
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "enum-str",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    )
+))]
+pub(crate) fn snapshot_case_settings(ctx: &rstest::Context) -> insta::Settings {
+    use insta::Settings;
+
+    let mut settings = Settings::clone_current();
+    if let Some(desc) = ctx.description {
+        settings.set_snapshot_suffix(desc);
+    }
+    settings.set_prepend_module_to_snapshot(false);
+    settings
+}

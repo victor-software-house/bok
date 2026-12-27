@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+unknown `#[bok(overwritabel)]` option on struct; did you mean `overwritable`?

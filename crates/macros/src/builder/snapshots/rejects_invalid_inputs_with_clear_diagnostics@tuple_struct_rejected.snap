@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`#[derive(Builder)]` requires a struct with named fields; tuple structs are not supported

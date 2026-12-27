@@ -33,6 +33,17 @@ pub(super) fn collect_struct_fields(
     vis: &Visibility,
 ) -> Result<CollectedFields> {
     let mut names = BuilderNameTracker::default();
+    let storage_prefix = &MacroDefaults::get().naming.field_storage_prefix;
+    for field in raw_fields {
+        if let Some(ident) = field.ident.as_ref()
+            && field.attrs.iter().any(|attr| attr.path().is_ident("bok"))
+            && let Ok(opts) = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)
+            && opts.builder_field.is_some()
+            && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix.as_str())
+        {
+            names.storage.insert(stripped.to_owned());
+        }
+    }
     let mut start_fn_fields = Vec::new();
     let mut direct_fields = Vec::new();
     let mut fields = Vec::with_capacity(raw_fields.len());

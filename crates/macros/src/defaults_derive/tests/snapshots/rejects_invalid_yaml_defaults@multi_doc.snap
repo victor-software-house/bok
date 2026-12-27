@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+YAML defaults `defaults.yaml` must contain a single document

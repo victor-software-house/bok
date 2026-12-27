@@ -232,3 +232,62 @@ fn expands_const_nested_and_explicit_const_fallback() {
     );
     assert_snapshot!("defaults_toml_const_nested", rendered);
 }
+
+#[cfg(feature = "defaults-toml")]
+#[test]
+fn expands_inline_structs_slices_maps_box_and_vec_deque() {
+    let toml = indoc! {r#"
+        ttl = 300
+        fallback = "1.1.1.1"
+        queue = ["primary", "secondary"]
+        [upstream]
+        host = "dns.example.com"
+        port = 853
+        [[overrides]]
+        mask = "*.internal"
+        ip = "192.0.2.53"
+        [routes.api]
+        host = "api.internal"
+        port = 8443
+    "#};
+    let const_rendered = render_inline(
+        indoc! {r#"
+            #[deprecated(since = "0.0.1", note = "use NextDns")]
+            #[bok(file = "dns.toml", const_defaults, allow_unknown)]
+            pub struct ConstDns {
+                pub ttl: u16,
+                #[bok(inline)]
+                pub upstream: Upstream<'static>,
+                #[bok(inline)]
+                pub overrides: &'static [Override],
+            }
+        "#},
+        "dns.toml",
+        toml,
+        SourceFormat::Toml,
+    );
+    assert_snapshot!("defaults_toml_const_inline", const_rendered);
+
+    let runtime_rendered = render_inline(
+        indoc! {r#"
+            #[bok(file = "dns.toml")]
+            pub struct RuntimeDns {
+                pub ttl: u16,
+                pub fallback: Box<str>,
+                pub queue: VecDeque<String>,
+                #[bok(inline(default))]
+                pub upstream: Upstream<'static>,
+                #[bok(inline)]
+                pub overrides: Vec<Override>,
+                #[bok(inline)]
+                pub routes: BTreeMap<String, Route>,
+                #[bok(inline(default))]
+                pub optional_route: Option<Route>,
+            }
+        "#},
+        "dns.toml",
+        toml,
+        SourceFormat::Toml,
+    );
+    assert_snapshot!("defaults_toml_runtime_inline", runtime_rendered);
+}

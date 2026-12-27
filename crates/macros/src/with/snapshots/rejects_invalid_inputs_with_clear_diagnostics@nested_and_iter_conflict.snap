@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+cannot combine `nested`, `iter`/`iter_into`, and `with = ...` on the same field

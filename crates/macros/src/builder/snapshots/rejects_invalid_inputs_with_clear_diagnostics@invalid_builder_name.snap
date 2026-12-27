@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+`builder_name` must be a valid Rust identifier: expected identifier

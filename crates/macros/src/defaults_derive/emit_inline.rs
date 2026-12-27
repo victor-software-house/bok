@@ -3,7 +3,8 @@
 use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
 use syn::{
-    Error, Ident, Path, PathSegment, Result, Type, TypeArray, TypePath, TypeReference, parse_str,
+    Error, Ident, Path, PathArguments, PathSegment, Result, Token, Type, TypeArray, TypePath,
+    TypeReference, parse_str,
 };
 
 use super::InlineMode;
@@ -225,8 +226,16 @@ fn emit_struct_literal(
         InlineMode::Strict => TokenStream::new(),
         InlineMode::WithDefault => quote! { ..::core::default::Default::default() },
     };
+    let mut expr_ty = struct_ty.clone();
+    if let Type::Path(tp) = &mut expr_ty {
+        for seg in &mut tp.path.segments {
+            if let PathArguments::AngleBracketed(args) = &mut seg.arguments {
+                args.colon2_token = Some(Token![::](span));
+            }
+        }
+    }
     Ok(quote! {
-        #struct_ty {
+        #expr_ty {
             #(#fields,)*
             #tail
         }

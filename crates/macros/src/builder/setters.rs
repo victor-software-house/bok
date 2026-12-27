@@ -106,7 +106,6 @@ pub(super) fn build_struct_transition(
     assigned_expr: &TokenStream,
 ) -> TokenStream {
     let builder_name = &spec.builder_name;
-    let crate_path = &spec.crate_path;
     let target_storage = &target_field.storage_ident;
     let receiver_init = spec
         .receiver()
@@ -121,11 +120,6 @@ pub(super) fn build_struct_transition(
         let cfg = &field.cfg_attrs;
         quote! { #(#cfg)* #ident: self.#ident }
     });
-    let forget_unset =
-        (spec.const_mode.is_const() && !spec.emits_all_set() && !target_field.is_overwritable())
-            .then(|| {
-                quote! { #crate_path::state::const_forget_unset(self.#target_storage); }
-            });
     let inits = spec.fields.iter().map(|other| {
         let storage = &other.storage_ident;
         let cfg = &other.cfg_attrs;
@@ -140,7 +134,6 @@ pub(super) fn build_struct_transition(
         }
     });
     quote! {
-        #forget_unset
         #builder_name {
             #receiver_init
             #(#start_inits,)*

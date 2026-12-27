@@ -66,9 +66,9 @@ let cfg = AppConfig::default()
 ### Smart defaults
 
 - `String` and `PathBuf` (including inside `Option<T>`) accept `impl Into<T>`.
-- `bool` fields emit zero-arg toggles (`with_<flag>()` and `without_<flag>()`).
+- `bool` fields emit zero-arg toggles (`with_<flag>()`, `without_<flag>()`) plus a `set_<flag>(bool)` setter (opt out with `no_bool_setter`).
 - `Option<T>` fields emit `with_<field>(T)`, `without_<field>()`, and `maybe_<field>(Option<T>)`.
-- All other fields take their exact type.
+- Field `#[cfg(...)]` attributes forward onto generated methods.
 - Every generated method carries `#[must_use]` and synthesized `///` rustdocs.
 - Combine multiple derives on one struct with scoped blocks: `#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, and `#[bok(defaults(...))]`.
 
@@ -80,6 +80,10 @@ let cfg = AppConfig::default()
 | `exact` | Require exact types on all fields (disables `String`/`PathBuf` `Into` default) |
 | `flag` | Emit zero-arg toggles for `bool` fields (default) |
 | `bool_param` | Emit `with_<flag>(bool)` instead of zero-arg toggles |
+| `no_bool_setter` | Omit `set_<flag>(bool)` on flag fields |
+| `const_fn` | Emit `const fn` update methods for `Copy` / non-heap fields |
+| `nested` | Default every non-special field to nested `FnOnce(T) -> T` updates (opt out with `no_nested`) |
+| `on(TypePattern, ...)` | Apply policies (`into`, `exact`, `flag`, `bool_param`, `iter`, `iter_into`, `no_bool_setter`) to matching field types |
 | `prefix = "set_"` | Use a custom method prefix instead of `with_` |
 | `no_prefix` | Emit bare field names with no prefix |
 | `vis = pub(crate)` | Override generated method visibility (defaults to struct visibility) |
@@ -91,10 +95,14 @@ let cfg = AppConfig::default()
 | `skip` | Omit all update methods for this field |
 | `into` / `exact` | Override `impl Into<T>` vs exact type for this field |
 | `flag` / `bool_param` | Choose zero-arg toggles or a `bool` parameter for this field |
-| `nested` | Emit `FnOnce(T) -> T` update (for `Option<T>`, initializes via `Default` and adds `without_<field>()`) |
+| `no_bool_setter` | Omit `set_<flag>(bool)` for this flag field |
+| `nested` / `no_nested` | Enable or opt out of `FnOnce(T) -> T` update (for `Option<T>`, initializes via `Default` and adds `without_<field>()`) |
 | `iter` | Accept `impl IntoIterator<Item = Elem>` (or `(K, V)` for maps) |
 | `iter_into` | Accept `IntoIterator` with `impl Into<Elem>` items (or `(Into<K>, Into<V>)`) |
-| `with = \|a: T\| ...` | Run a custom typed closure while preserving closure semantics |
+| `push = "name"` / `push_into = "name"` | Add a single-element sequence or set accumulator method |
+| `insert = "name"` / `insert_into = "name"` | Add a single-entry map accumulator method |
+| `with = \|a: T\| ...` | Run a custom typed closure; returns `Result<Self, E>` when the closure returns `Result` and the field type is not `Result` |
+| `with = path` | Use `FromIterator::from_iter`, `From::from`, `TryFrom::try_from`, `FromStr::from_str`, or `Clone::clone` |
 | `rename = "stem"` | Change the generated method stem |
 | `vis = pub(crate)` | Override visibility for this field's methods |
 
@@ -127,8 +135,10 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 
 - `pub const VARIANTS: &'static [Self]` in declaration order.
 - `pub const NAMES: &'static [&'static str]` of canonical names.
+- `pub const ALL_NAMES: &'static [&'static str]` of canonical names and aliases.
 - `pub const fn as_str(&self) -> &'static str` (or `as_str(self)` with `#[bok(copy)]`).
-- `AsRef<str>`, `Display` (unless `no_display`), and `FromStr<Err = bok::ParseEnumError>` (unless `no_from_str`).
+- `pub const fn parse_str(input: &str) -> Option<Self>` for compile-time and runtime matching.
+- `AsRef<str>`, `Display` (unless `no_display`), and `FromStr<Err = bok::ParseEnumError>` (unless `no_from_str`, or custom `err = Type`).
 - Compile-time rejection of duplicate canonical names and conflicting aliases.
 
 ### Enum options (`#[bok(...)]`)
@@ -136,11 +146,13 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 | Option | Effect |
 |:--|:--|
 | `rename_all = "..."` | Case style: `kebab-case` (default), `snake_case`, `SCREAMING_SNAKE_CASE`, `SCREAMING-KEBAB-CASE`, `camelCase`, `PascalCase`, `lowercase`, `UPPERCASE` |
-| `case_insensitive` | Match ASCII case-insensitively in `FromStr` |
+| `case_insensitive` | Match ASCII case-insensitively in `parse_str` and `FromStr` |
+| `trim` | Trim leading and trailing ASCII whitespace in `parse_str` and `FromStr` |
 | `copy` | Emit `pub const fn as_str(self)` by value for `Copy` enums |
+| `err = MyError` | Convert `ParseEnumError` via `From` in `FromStr` |
 | `no_display` | Skip generating `Display` |
 | `no_from_str` | Skip generating `FromStr` |
-| `vis = pub(crate)` | Override visibility of `VARIANTS`, `NAMES`, and `as_str` |
+| `vis = pub(crate)` | Override visibility of `VARIANTS`, `NAMES`, `ALL_NAMES`, `as_str`, and `parse_str` |
 | `crate = path` | Override the `::bok` path used for `ParseEnumError` |
 
 ### Variant options (`#[bok(...)]`)
@@ -267,9 +279,13 @@ pub struct HttpDefaults {
 |:--|:--|
 | `key = "a.b"` | Read a nested dot-path key instead of the field name |
 | `nested` | Delegate to `<FieldType>::default()` (or `::DEFAULTS` in `const_defaults` mode; nested types must implement `Default` or `const_defaults`) |
+| `inline` | Emit a struct literal from a nested table, `[[array_of_tables]]` (`&'static [T]`, `Vec<T>`, `[T; N]`), `BTreeMap`/`HashMap` of structs, or `Option<T>` |
+| `inline(default)` | Same as `inline`, adding `..Default::default()` on each runtime struct literal |
 | `with = \|raw: T\| ...` | Validate the raw value as `T` at compile time and transform it |
 | `default` / `default = expr` | Fallback when the key is omitted from the file |
 | `skip` | Ignore the file and use `Default::default()` (or explicit `default = expr`) |
+
+Also supports `Box<str>` and `VecDeque<T>` in runtime mode.
 
 ## `#[derive(Getters)]`
 
@@ -334,9 +350,12 @@ cfg.headers_mut().insert(String::from("accept"), String::from("application/json"
 | `deref` | Return `&<T as Deref>::Target` |
 | `mut` / `no_mut` | Emit or suppress `const fn <field>_mut(&mut self) -> &mut T` |
 | `prefix = "get_"` | Add a custom prefix (default is no prefix) |
+| `suffix = "_val"` | Add a custom suffix before `_mut` |
 | `rename = "stem"` | Change the getter and `<stem>_mut` method name |
 | `vis = pub(crate)` | Override generated method visibility |
 | `skip` | Omit getters for this field (use `getters(skip)` to skip only getters) |
+
+Field `#[cfg(...)]` attributes forward onto generated getter methods.
 
 ## `#[derive(Builder)]`
 
@@ -403,9 +422,10 @@ assert_eq!(staged.generation, 1);
 - `#[must_use]`, synthesized `///` rustdocs, and `fmt::Debug` (with zero `T: Debug` bounds) are generated automatically.
 - Required fields must be set before calling `.build()`; setting the same field twice is rejected at compile time unless `overwritable` is set.
 - `String` and `PathBuf` fields default to `impl Into<T>`, overridable via `exact` or `into`.
-- `bool` fields default to optional zero-arg toggles (`<field>()` / `without_<field>()`, defaulting to `false`), overridable via `bool_param`.
-- `Option<T>` fields default to optional `None` with `<field>(T)`, `maybe_<field>(Option<T>)`, and `without_<field>()`.
+- `bool` fields default to optional zero-arg toggles (`<field>()`, `without_<field>()`, and `set_<flag>(bool)`, defaulting to `false`), overridable via `bool_param`, `required`, or `no_bool_setter`.
+- `Option<T>` fields default to optional `None` with `<field>(T)`, `maybe_<field>(Option<T>)`, and `without_<field>()`, overridable via `required`.
 - `.to_builder(self)` returns a builder in `AllSet` (`PreSet<M>` slots): calling `.build()` immediately works, and any field may be overridden cleanly.
+- Field `#[cfg(...)]` attributes forward across builder fields, setters, getters, `Debug`, `Clone`, `PartialEq`, and `build()`.
 
 ### Struct options (`#[bok(...)]`)
 
@@ -417,7 +437,13 @@ assert_eq!(staged.generation, 1);
 | `finish_fn = "name"` | Override the `build()` finalizer name |
 | `to_builder_fn = "name"` | Override the `to_builder()` method name |
 | `no_to_builder` | Omit `.to_builder()` and `AllSet` |
+| `const` / `const_fn` | Emit `const fn` builder methods for `Copy` / non-`Drop` field types |
+| `default_impl` | Generate `impl Default` delegating to `Self::builder().build()` when all fields have defaults |
+| `derive(...)` | Opt in to builder `Clone`, value `Debug`, `PartialEq`, and `Eq` impls |
+| `getter` / `no_getter` | Enable or suppress typestate-checked `get_<field>()` readers on the builder |
+| `on(TypePattern, ...)` | Apply policies (`into`, `exact`, `flag`, `bool_param`, `required`, `overwritable`, `iter`, `iter_into`, `no_bool_setter`) to matching types |
 | `overwritable` | Allow calling setters more than once on the same builder |
+| `no_bool_setter` | Omit `set_<flag>(bool)` on flag fields |
 | `prefix = "set_"` / `no_prefix` | Add a custom setter prefix inside `#[bok(builder(...))]` (unscoped `prefix` leaves builder setters bare) |
 | `into` / `exact` | Override default `impl Into<T>` behavior across fields |
 | `flag` / `bool_param` | Override `bool` setter mode across fields |
@@ -428,12 +454,19 @@ assert_eq!(staged.generation, 1);
 
 | Option | Effect |
 |:--|:--|
+| `start_fn` | Pass this field positionally to `builder(...)` instead of a setter |
+| `required` | Require `Option<T>` or `bool` fields to be set explicitly before `.build()` |
 | `into` / `exact` | Accept `impl Into<T>` or require exact `T` |
 | `flag` / `bool_param` | Emit zero-arg toggles or a required `bool` parameter |
+| `no_bool_setter` | Omit `set_<flag>(bool)` for this flag field |
 | `default` / `default = expr` | Make field optional with `Default::default()` or custom fallback |
 | `nested` | Accept `impl FnOnce(T) -> T` (transforms existing value on `to_builder()`) |
 | `iter` / `iter_into` | Accept `impl IntoIterator<...>` for collection fields |
-| `with = \|a: A, b: B\| ...` | Transform custom typed arguments into the field |
+| `push = "name"` / `push_into = "name"` | Add a single-element sequence or set accumulator setter |
+| `insert = "name"` / `insert_into = "name"` | Add a single-entry map accumulator setter |
+| `with = \|a: A, b: B\| ...` | Transform typed arguments; returns `Result<NextBuilder, E>` when the closure returns `Result` and the field type is not `Result` |
+| `with = path` | Use `FromIterator::from_iter`, `From::from`, `TryFrom::try_from`, `FromStr::from_str`, or `Clone::clone` |
+| `getter` / `getter = "name"` / `getter(...)` / `no_getter` | Emit or configure a typestate-checked reader on the builder (`copy`, `ref`, `deref`, `name = "..."`, `vis = ...`) |
 | `overwritable` | Allow setting this field multiple times |
 | `rename = "stem"` | Override setter method name |
 | `vis = pub(crate)` | Override visibility of this field's setters |
@@ -505,12 +538,14 @@ let url = client.url().path("/v1/health").verbose().call();
 
 ### Behavior and defaults
 
-- Elided lifetimes on `&self`, `&mut self`, and reference parameters are lifted automatically and bound on return types following Rust's elision rules.
+- Elided lifetimes on `&self`, `&mut self`, `impl Foo<'_>`, and reference parameters lift automatically and bind on return types following Rust's elision rules.
 - `async fn` builders unpack fields before returning `impl Future`, so the future stays `Send` when its inputs are `Send`.
+- `const fn`, `unsafe fn`, `#[track_caller]`, `impl Trait` parameters, return-position `impl Trait` outputs, custom `self` receivers (`Box<Self>`, `Pin<&mut Self>`, `Arc<Self>`), destructured patterns (with `rename`), `_` wildcards, and trait `impl` blocks are supported.
+- `#[bok(default = expr)]` expressions evaluate inside the function or `async` block body, so `.await`, `?`, and `self` work directly.
 - `#[must_use]` on the original function is preserved on `.call()`, so unit-returning (`-> ()`) builders avoid spurious `unused_must_use` warnings.
 - Plain `#[cfg(...)]` attributes propagate to every generated item. `#[deprecated]` lands on the entrypoint, while `#[inline]` and `#[cfg_attr(...)]` stay on the function implementation.
 - Builder structs for `impl` methods default to `<TypeName><MethodName>Builder` and `<type_name>_<method_name>_builder` to avoid collisions across types in the same module.
-- Parameter attributes use `#[bok(...)]` (`into`, `exact`, `flag`, `bool_param`, `default`, `default = expr`, `nested`, `iter`, `iter_into`, `with = |...|`, `overwritable`, `rename`, `vis`, `skip`).
+- Parameter attributes use `#[bok(...)]` (`start_fn`, `required`, `into`, `exact`, `flag`, `bool_param`, `no_bool_setter`, `default`, `default = expr`, `nested`, `iter`, `iter_into`, `push`, `push_into`, `insert`, `insert_into`, `with = ...`, `getter`, `no_getter`, `overwritable`, `rename`, `vis`, `skip`).
 
 ### Attribute options (`#[bok::builder(...)]` / `#[builder(...)]`)
 
@@ -520,7 +555,13 @@ let url = client.url().path("/v1/health").verbose().call();
 | `state_mod = "mod_name"` | Override the name of the typestate module |
 | `start_fn = "name"` | Override the builder entrypoint function or method name |
 | `finish_fn = "name"` | Override the default `call` finalizer name |
+| `const` / `const_fn` | Emit a `const fn` builder (inferred automatically on `const fn` items) |
+| `into_future` / `into_future(local)` | Implement `IntoFuture` on `async fn` builders (`Send` by default, or `!Send` with `local`) |
+| `derive(...)` | Opt in to builder `Clone`, value `Debug`, `PartialEq`, and `Eq` impls |
+| `getter` / `no_getter` | Enable or suppress typestate-checked `get_<param>()` readers on the builder |
+| `on(TypePattern, ...)` | Apply policies to matching parameter types |
 | `overwritable` | Allow calling setters more than once on the same builder |
+| `no_bool_setter` | Omit `set_<flag>(bool)` on flag parameters |
 | `prefix = "set_"` / `no_prefix` | Add a custom setter prefix or keep bare parameter names (default) |
 | `into` / `exact` | Override default `impl Into<T>` behavior across parameters |
 | `flag` / `bool_param` | Override `bool` setter mode across parameters |

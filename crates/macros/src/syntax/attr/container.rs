@@ -165,12 +165,7 @@ impl StructOptions {
             }
             "prefix" => self.apply_prefix(meta, span, spans, target, scope),
             "no_prefix" => {
-                let slot = if scope == AttrScope::Scoped {
-                    &mut spans.scoped_prefix
-                } else {
-                    &mut spans.top_level_prefix
-                };
-                set_once(slot, span, "prefix/no_prefix")?;
+                set_once(prefix_slot(spans, scope, target), span, "prefix/no_prefix")?;
                 if matches_builder(target) && scope == AttrScope::TopLevel {
                     return Ok(());
                 }
@@ -202,12 +197,7 @@ impl StructOptions {
         let lit: LitStr = meta.value()?.parse()?;
         let text = lit.value();
         validate_prefix(&text, lit.span())?;
-        let slot = if scope == AttrScope::Scoped {
-            &mut spans.scoped_prefix
-        } else {
-            &mut spans.top_level_prefix
-        };
-        set_once(slot, span, "prefix/no_prefix")?;
+        set_once(prefix_slot(spans, scope, target), span, "prefix/no_prefix")?;
         if matches_builder(target) && scope == AttrScope::TopLevel {
             return Ok(());
         }
@@ -478,5 +468,16 @@ impl StructOptions {
         #[cfg(not(feature = "builder"))]
         let _ = parsed;
         Ok(())
+    }
+}
+
+fn prefix_slot(
+    spans: &mut StructSpans,
+    scope: AttrScope,
+    target: DeriveTarget,
+) -> &mut Option<Span> {
+    match (scope, matches_builder(target)) {
+        (AttrScope::Scoped, true) => &mut spans.scoped_prefix,
+        (AttrScope::TopLevel, _) | (AttrScope::Scoped, false) => &mut spans.top_level_prefix,
     }
 }

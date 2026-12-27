@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+`#[bok(with = |raw: Type| ...)]` on `#[derive(Defaults)]` expects exactly one typed parameter

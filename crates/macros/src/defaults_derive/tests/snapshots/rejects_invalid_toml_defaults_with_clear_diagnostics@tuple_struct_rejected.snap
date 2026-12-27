@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/defaults_derive/tests/errors.rs
+expression: err
+---
+`#[derive(Defaults)]` requires a struct with named fields; tuple structs are not supported

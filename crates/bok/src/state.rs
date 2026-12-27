@@ -8,7 +8,6 @@
 use core::fmt::{self, Debug};
 use core::hash::{Hash, Hasher};
 use core::marker::PhantomData;
-use core::mem;
 
 /// Marker type for a builder field that has not been assigned yet.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -171,10 +170,9 @@ pub trait FieldSlot: IsSlot {
     /// # Errors
     ///
     /// Propagates formatting errors from `f`.
-    fn fmt_slot_debug<T: Debug>(
-        storage: &Self::Storage<T>,
-        f: &mut fmt::Formatter<'_>,
-    ) -> fmt::Result;
+    fn fmt_slot_debug<T>(storage: &Self::Storage<T>, f: &mut fmt::Formatter<'_>) -> fmt::Result
+    where
+        Self::Storage<T>: Debug;
 }
 
 impl FieldSlot for Unset {
@@ -194,7 +192,10 @@ impl FieldSlot for Unset {
         f.write_str("<unset>")
     }
 
-    fn fmt_slot_debug<T: Debug>((): &(), f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_slot_debug<T>((): &(), f: &mut fmt::Formatter<'_>) -> fmt::Result
+    where
+        (): Debug,
+    {
         f.write_str("<unset>")
     }
 }
@@ -216,7 +217,10 @@ impl<M: ?Sized> FieldSlot for Set<M> {
         f.write_str("<set>")
     }
 
-    fn fmt_slot_debug<T: Debug>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_slot_debug<T>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result
+    where
+        T: Debug,
+    {
         Debug::fmt(storage, f)
     }
 }
@@ -238,7 +242,10 @@ impl<M: ?Sized> FieldSlot for PreSet<M> {
         f.write_str("<preset>")
     }
 
-    fn fmt_slot_debug<T: Debug>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+    fn fmt_slot_debug<T>(storage: &T, f: &mut fmt::Formatter<'_>) -> fmt::Result
+    where
+        T: Debug,
+    {
         Debug::fmt(storage, f)
     }
 }
@@ -305,19 +312,6 @@ impl<M: ?Sized, Field: ?Sized> AssignedSlot<Field> for PreSet<M> {
 )]
 pub const fn const_unwrap<T>(value: Option<T>) -> T {
     Option::unwrap(value)
-}
-
-/// Discards an unset `Option<T>` slot in `const fn` without needing `T: Copy`.
-#[doc(hidden)]
-#[inline]
-#[expect(
-    clippy::mem_forget,
-    reason = "const typestate CanAssign proves an unset slot is None; forgetting None leaks nothing"
-)]
-pub const fn const_forget_unset<T>(slot: Option<T>) {
-    let is_some = slot.is_some();
-    mem::forget(slot);
-    assert!(!is_some, "bok: typestate CanAssign invariant violated");
 }
 
 mod private {

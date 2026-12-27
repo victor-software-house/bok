@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+`#[bok::builder]` does not support `extern` functions

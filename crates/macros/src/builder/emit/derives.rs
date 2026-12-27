@@ -9,6 +9,9 @@ use super::super::spec::{BuilderSpec, BuilderTarget};
 use super::generics::SplitGenerics;
 use crate::attr::{DefaultImplMode, IntoFutureMode};
 
+// Only unconditional `#[deprecated]` is collected and every generated impl
+// names the deprecated builder or target type, keeping `#[expect(deprecated)]`
+// fulfilled.
 fn expect_dep_attr(spec: &BuilderSpec) -> Option<TokenStream> {
     (!spec.deprecated_attrs.is_empty())
         .then(|| quote! { #[expect(deprecated, reason = "generated impl for deprecated target")] })
@@ -382,24 +385,54 @@ fn emit_partial_eq_impl(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStrea
     let expect_dep = expect_dep_attr(spec);
     let where_clause = trait_where_clause(spec, split, &quote! { ::core::cmp::PartialEq });
 
-    let mut checks = Vec::new();
+    let mut entries: Vec<(Vec<Attribute>, TokenStream)> = Vec::new();
     if spec.receiver().is_some() {
-        checks.push(
+        entries.push((
+            Vec::new(),
             quote! { ::core::cmp::PartialEq::eq(&self.__bok_receiver, &other.__bok_receiver) },
-        );
+        ));
     }
     for field in &spec.start_fn_fields {
-        checks.push(eq_field_check(&field.storage_ident, &field.cfg_attrs));
+        let ident = &field.storage_ident;
+        entries.push((
+            field.cfg_attrs.clone(),
+            quote! { ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident) },
+        ));
     }
     for field in &spec.direct_fields {
-        checks.push(eq_field_check(&field.ident, &field.cfg_attrs));
+        let ident = &field.ident;
+        entries.push((
+            field.cfg_attrs.clone(),
+            quote! { ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident) },
+        ));
     }
     for field in &spec.fields {
-        checks.push(eq_field_check(&field.storage_ident, &field.cfg_attrs));
+        let ident = &field.storage_ident;
+        entries.push((
+            field.cfg_attrs.clone(),
+            quote! { ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident) },
+        ));
     }
-    let body = if checks.is_empty() {
+    let body = if entries.is_empty() {
         quote! { let _ = other; true }
+    } else if any_field_has_cfg(spec) {
+        let stmts = entries.iter().map(|(cfg, check)| {
+            quote! {
+                #(#cfg)*
+                {
+                    if !#check {
+                        return false;
+                    }
+                }
+            }
+        });
+        quote! {
+            let _ = other;
+            #(#stmts)*
+            true
+        }
     } else {
+        let checks = entries.iter().map(|(_, check)| check);
         quote! { #(#checks)&&* }
     };
 
@@ -409,21 +442,6 @@ fn emit_partial_eq_impl(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStrea
         impl #impl_header ::core::cmp::PartialEq for #builder_name #builder_args #where_clause {
             fn eq(&self, other: &Self) -> bool {
                 #body
-            }
-        }
-    }
-}
-
-fn eq_field_check(ident: &Ident, cfg: &[Attribute]) -> TokenStream {
-    if cfg.is_empty() {
-        quote! { ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident) }
-    } else {
-        quote! {
-            {
-                let mut __bok_eq = true;
-                #(#cfg)*
-                { __bok_eq = ::core::cmp::PartialEq::eq(&self.#ident, &other.#ident); }
-                __bok_eq
             }
         }
     }

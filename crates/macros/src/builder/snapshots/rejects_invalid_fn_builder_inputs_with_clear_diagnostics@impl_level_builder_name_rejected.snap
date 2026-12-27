@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/builder/fn_tests.rs
+expression: err
+---
+`builder_name` must be set on individual `#[builder(...)]` methods, not on the `impl` block

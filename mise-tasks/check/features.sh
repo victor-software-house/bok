@@ -23,4 +23,6 @@ done < <(
   '
 )
 
+cargo check --locked --package bok --no-default-features --features builder,with,getters,enum-str
+cargo check --locked --package bok --no-default-features --features builder,with,getters,enum-str,alloc
 cargo check --locked --workspace --all-targets --all-features
