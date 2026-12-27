@@ -1,5 +1,6 @@
 //! Typed reader over `toml_edit::Table` for `[package.metadata.bok]`.
 
+use std::path::{Component, Path as FsPath};
 use std::result::Result as StdResult;
 
 use proc_macro2::Span;
@@ -70,6 +71,24 @@ impl<'a> TableReader<'a> {
             Some("") => Err(self.error(format!("key `{key}` must not be empty"), None)),
             other => Ok(other),
         }
+    }
+
+    /// Reads a crate-relative config file path (`config = "bok.toml"`),
+    /// rejecting absolute paths, backslashes, and `..` segments so runtime
+    /// reads and `include_bytes!` rebuild hooks resolve the same file.
+    pub(crate) fn relative_config_path(&self, key: &str) -> Result<Option<&'a str>> {
+        let Some(raw) = self.non_empty_str(key)? else {
+            return Ok(None);
+        };
+        validate_relative_path(raw).map_err(|detail| {
+            self.error(
+                detail,
+                Some(String::from(
+                    r#"use a relative path inside the crate root such as `config = "bok.toml"`"#,
+                )),
+            )
+        })?;
+        Ok(Some(raw))
     }
 
     pub(crate) fn bool(&self, key: &str) -> Result<Option<bool>> {
@@ -174,6 +193,35 @@ impl<'a> TableReader<'a> {
             (None, None) => Ok(None),
         }
     }
+}
+
+fn validate_relative_path(raw: &str) -> StdResult<(), String> {
+    if raw.contains('\\') {
+        return Err(format!(
+            "config path `{raw}` must use forward slashes relative to the crate root"
+        ));
+    }
+    let mut has_normal = false;
+    for component in FsPath::new(raw).components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => {
+                return Err(format!(
+                    "config path `{raw}` must be relative to the crate root"
+                ));
+            }
+            Component::ParentDir => {
+                return Err(format!(
+                    "config path `{raw}` must not contain `..` parent directory segments"
+                ));
+            }
+            Component::CurDir => {}
+            Component::Normal(_) => has_normal = true,
+        }
+    }
+    if !has_normal {
+        return Err(format!("config path `{raw}` must name a file"));
+    }
+    Ok(())
 }
 
 /// Checks a non-empty Rust name prefix.

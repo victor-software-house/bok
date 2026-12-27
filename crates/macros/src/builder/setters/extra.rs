@@ -181,7 +181,8 @@ pub(super) fn emit_builder_accumulators(
     for accum in &field.accumulators {
         let method = prefixed_ident("", &accum.method, accum.span)?;
         let docs = field_docs(&field.stem, &field.doc_lines, "Appends to", "");
-        let (params, stmt) = accum_params_and_stmt(ty, accum, field.into_policy, &target)?;
+        let into_policy = accum.into_override.unwrap_or(field.into_policy);
+        let (params, stmt) = accum_params_and_stmt(ty, accum, into_policy, &target)?;
         out.extend(quote! {
             #(#[doc = #docs])*
             #(#cfg)*

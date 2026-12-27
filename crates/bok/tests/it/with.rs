@@ -248,10 +248,12 @@ struct StructNestedParent {
 #[bok(on(String, exact))]
 struct ErgonomicWith {
     exact_name: String,
-    #[bok(each = "add_tag", into)]
+    #[bok(each = "add_tag")]
     tags: Vec<String>,
-    #[bok(each = "header", into)]
+    #[bok(each(name = "header", into))]
     headers: BTreeMap<String, String>,
+    #[bok(each(name = "push_port", into))]
+    ports: Vec<u16>,
     #[bok(from_str)]
     port: u16,
     #[bok(try_into)]
@@ -297,6 +299,9 @@ fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
         .add_tag("fast")
         .add_tag("typed")
         .header("accept", "json")
+        .push_port(80_u8)
+        .with_ports(Vec::new())
+        .push_port(443_u16)
         .with_port("8080")
         .expect("valid port")
         .with_small(7_u16)
@@ -306,6 +311,7 @@ fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
     assert_eq!(cfg.exact_name, "exact");
     assert_eq!(cfg.tags, vec!["fast", "typed"]);
     assert_eq!(cfg.headers.get("accept").map(String::as_str), Some("json"));
+    assert_eq!(cfg.ports, vec![443]);
     assert_eq!(cfg.port, 8080);
     assert_eq!(cfg.small, 7);
     assert_eq!(cfg.cloned, "shared");

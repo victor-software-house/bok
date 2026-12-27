@@ -94,7 +94,7 @@ fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
             pub method: String,
             #[bok(required)]
             pub trace_id: Option<String>,
-            #[bok(each = "add_tag", into)]
+            #[bok(each(name = "add_tag", into))]
             pub tags: Vec<String>,
             pub dry_run: bool,
         }

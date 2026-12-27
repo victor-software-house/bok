@@ -256,7 +256,7 @@ impl<__BokState: request_builder::State> RequestBuilder<__BokState> {
     #[must_use]
     pub fn tags(
         self,
-        value: impl ::core::convert::Into<Vec<String>>,
+        value: Vec<String>,
     ) -> RequestBuilder<request_builder::SetTags<__BokState>>
     where
         __BokState::Tags: ::bok::state::CanAssign<request_builder::members::Tags>,
@@ -264,7 +264,7 @@ impl<__BokState: request_builder::State> RequestBuilder<__BokState> {
         RequestBuilder {
             __bok_field_method: self.__bok_field_method,
             __bok_field_trace_id: self.__bok_field_trace_id,
-            __bok_field_tags: ::core::convert::Into::into(value),
+            __bok_field_tags: value,
             __bok_field_dry_run: self.__bok_field_dry_run,
             __bok_state: ::core::marker::PhantomData,
         }

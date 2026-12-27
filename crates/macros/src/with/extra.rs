@@ -141,7 +141,8 @@ pub(super) fn emit_accumulators(
     for spec in specs {
         let method = prefixed_ident("", &spec.method, spec.span)?;
         let docs = field_docs(&ctx.stem, &ctx.doc_lines, "Appends to", "");
-        let (params, stmt) = accum_params_and_stmt(ctx.ty, spec, into_policy, &target)?;
+        let effective_into = spec.into_override.unwrap_or(into_policy);
+        let (params, stmt) = accum_params_and_stmt(ctx.ty, spec, effective_into, &target)?;
         out.extend(quote! {
             #(#[doc = #docs])*
             #(#cfg)*

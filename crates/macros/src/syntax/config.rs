@@ -184,10 +184,7 @@ impl CrateConfig {
             }
         }
 
-        let (loaded, extra_rel) = load_from_manifest_dir(manifest_dir, &cargo_path);
-        let extra_stamp = extra_rel
-            .as_ref()
-            .and_then(|rel| file_stamp(&manifest_dir.join(rel)));
+        let (loaded, extra_rel, extra_stamp) = load_from_manifest_dir(manifest_dir, &cargo_path);
         let outcome = loaded.map(Arc::new);
 
         if let Ok(mut guard) = CACHE.lock() {
@@ -257,30 +254,38 @@ fn file_stamp(path: &FsPath) -> Option<FileStamp> {
 fn load_from_manifest_dir(
     manifest_dir: &FsPath,
     cargo_path: &FsPath,
-) -> (StdResult<CrateConfig, String>, Option<String>) {
+) -> (
+    StdResult<CrateConfig, String>,
+    Option<String>,
+    Option<FileStamp>,
+) {
     let Ok(raw_cargo) = fs::read_to_string(cargo_path) else {
-        return (Ok(CrateConfig::default()), None);
+        return (Ok(CrateConfig::default()), None, None);
     };
     let config_rel = match extract_external_config_path(&raw_cargo) {
         Ok(rel) => rel,
-        Err(err) => return (Err(err.to_string()), None),
+        Err(err) => return (Err(err.to_string()), None, None),
     };
-    let external_raw = match &config_rel {
+    let (external_raw, extra_stamp) = match &config_rel {
         Some(rel) => {
             let ext_path = manifest_dir.join(rel);
+            // Stamp before reading so a concurrent edit never caches old
+            // contents under the newer stamp.
+            let stamp = file_stamp(&ext_path);
             match fs::read_to_string(&ext_path) {
-                Ok(text) => Some((rel.as_str(), text)),
+                Ok(text) => (Some((rel.as_str(), text)), stamp),
                 Err(err) => {
                     return (
                         Err(format!(
                             "cannot read `[package.metadata.bok]` config file `{rel}`: {err}"
                         )),
                         config_rel,
+                        stamp,
                     );
                 }
             }
         }
-        None => None,
+        None => (None, None),
     };
     let parsed = parse_crate_config_toml(
         &raw_cargo,
@@ -291,5 +296,5 @@ fn load_from_manifest_dir(
         Span::call_site(),
     )
     .map_err(|err| err.to_string());
-    (parsed, config_rel)
+    (parsed, config_rel, extra_stamp)
 }

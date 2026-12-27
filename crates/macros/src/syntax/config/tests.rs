@@ -130,6 +130,59 @@ fn inline_metadata_overrides_external_bok_toml() {
     assert!(!cfg.dep_track().is_empty());
 }
 
+#[test]
+fn external_section_overrides_manifest_root_shared_keys() {
+    let external = indoc! {r#"
+        into = "into"
+
+        [with]
+        into = "exact"
+
+        [defaults]
+        const = false
+    "#};
+    let manifest = indoc! {r#"
+        [package]
+        name = "demo"
+        version = "0.1.0"
+
+        [package.metadata.bok]
+        config = "bok.toml"
+        const = true
+    "#};
+
+    let cfg = CrateConfig::parse_with_external_str(manifest, "bok.toml", external).unwrap();
+    #[cfg(feature = "with")]
+    {
+        assert_eq!(cfg.with.into, Some(IntoPolicy::Exact));
+        assert_eq!(cfg.with.const_mode, Some(ConstMode::Const));
+    }
+    #[cfg(feature = "builder")]
+    {
+        assert_eq!(cfg.builder.into, Some(IntoPolicy::Into));
+        assert_eq!(cfg.builder.const_mode, Some(ConstMode::Const));
+    }
+    #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+    assert_eq!(cfg.defaults.const_mode, Some(ConstMode::Runtime));
+
+    let manifest_with_section = indoc! {r#"
+        [package]
+        name = "demo"
+        version = "0.1.0"
+
+        [package.metadata.bok]
+        config = "bok.toml"
+        const = true
+
+        [package.metadata.bok.defaults]
+        const = true
+    "#};
+    let overridden =
+        CrateConfig::parse_with_external_str(manifest_with_section, "bok.toml", external).unwrap();
+    #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+    assert_eq!(overridden.defaults.const_mode, Some(ConstMode::Const));
+}
+
 #[rstest]
 #[case::unknown_root_key(indoc! {r#"
     [package.metadata.bok]
@@ -191,6 +244,22 @@ fn inline_metadata_overrides_external_bok_toml() {
 "#})]
 #[case::nested_external_config_rejected(indoc! {r#"
     config = "other.toml"
+"#})]
+#[case::absolute_config_path_rejected(indoc! {r#"
+    [package.metadata.bok]
+    config = "/etc/bok.toml"
+"#})]
+#[case::parent_dir_config_path_rejected(indoc! {r#"
+    [package.metadata.bok]
+    config = "../bok.toml"
+"#})]
+#[case::backslash_config_path_rejected(indoc! {r#"
+    [package.metadata.bok]
+    config = "cfg\\bok.toml"
+"#})]
+#[case::curdir_only_config_path_rejected(indoc! {r#"
+    [package.metadata.bok]
+    config = "."
 "#})]
 fn rejects_invalid_crate_config(#[context] ctx: Context, #[case] raw: &str) {
     let err = if ctx.description == Some("nested_external_config_rejected") {

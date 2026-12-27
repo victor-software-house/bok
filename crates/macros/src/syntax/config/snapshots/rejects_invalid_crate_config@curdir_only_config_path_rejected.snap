@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok]`: config path `.` must name a file
+help: use a relative path inside the crate root such as `config = "bok.toml"`

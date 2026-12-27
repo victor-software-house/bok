@@ -144,7 +144,7 @@ impl WithFieldAttr {
             "no_nested" => Ok(Some(Self::NoNested(span))),
             "iter" => Ok(Some(Self::Iter(span))),
             "each" => {
-                let parsed = parse_each_atom(input)?;
+                let parsed = parse_each_atom(span, input)?;
                 Ok(Some(Self::Each(parsed)))
             }
             _ => Ok(None),
@@ -278,11 +278,11 @@ impl WithFieldAttr {
             _ => Ok(false),
         }
     }
-    fn skip_extra_0(kw: &str, _span: Span, input: ParseStream<'_>) -> Result<bool> {
+    fn skip_extra_0(kw: &str, span: Span, input: ParseStream<'_>) -> Result<bool> {
         match kw {
             "skip" | "nested" | "no_nested" | "iter" => Ok(true),
             "each" => {
-                parse_each_atom(input)?;
+                parse_each_atom(span, input)?;
                 Ok(true)
             }
             _ => Ok(false),
@@ -742,7 +742,7 @@ impl BuilderFieldAttr {
             "nested" => Ok(Some(Self::Nested(span))),
             "iter" => Ok(Some(Self::Iter(span))),
             "each" => {
-                let parsed = parse_each_atom(input)?;
+                let parsed = parse_each_atom(span, input)?;
                 Ok(Some(Self::Each(parsed)))
             }
             "default" => {
@@ -917,11 +917,11 @@ impl BuilderFieldAttr {
             _ => Ok(false),
         }
     }
-    fn skip_extra_0(kw: &str, _span: Span, input: ParseStream<'_>) -> Result<bool> {
+    fn skip_extra_0(kw: &str, span: Span, input: ParseStream<'_>) -> Result<bool> {
         match kw {
             "skip" | "nested" | "iter" => Ok(true),
             "each" => {
-                parse_each_atom(input)?;
+                parse_each_atom(span, input)?;
                 Ok(true)
             }
             "default" => {
@@ -1627,12 +1627,12 @@ impl FieldAttr {
             "each" => {
                 #[cfg(any(feature = "with", feature = "builder"))]
                 {
-                    let parsed = parse_each_atom(input)?;
+                    let parsed = parse_each_atom(span, input)?;
                     Ok(Some(Self::Each(parsed)))
                 }
                 #[cfg(not(any(feature = "with", feature = "builder")))]
                 {
-                    parse_each_atom(input)?;
+                    parse_each_atom(span, input)?;
                     Ok(Some(Self::Inactive))
                 }
             }

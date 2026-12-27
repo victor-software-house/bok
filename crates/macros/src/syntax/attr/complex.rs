@@ -13,10 +13,13 @@ use syn::{Expr, ExprClosure, Result, Token, parenthesized};
 #[cfg(any(feature = "with", feature = "builder"))]
 use syn::{GenericArgument, PathArguments, ReturnType, Type, TypePath};
 
+#[cfg(any(feature = "with", feature = "builder"))]
+use super::generated::atoms::InputConvAtom;
 #[cfg(feature = "builder")]
 use super::generated::sub_grammars::IntoFutureClause;
-use super::generated::sub_grammars::{DeriveTrait, GetterFieldClause, InlineClause};
+use super::generated::sub_grammars::{DeriveTrait, EachClause, GetterFieldClause, InlineClause};
 #[cfg(any(
+    feature = "with",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml"
@@ -37,7 +40,7 @@ use super::policies::{
     PrefixPolicy,
 };
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::policies::{EachSpec, FieldConv};
+use super::policies::{EachSpec, FieldConv, IntoPolicy};
 use crate::error::MacroError;
 #[cfg(not(any(feature = "with", feature = "builder")))]
 use crate::type_pattern::validate_on_rule;
@@ -85,18 +88,79 @@ pub(crate) fn parse_map_conv(input: ParseStream<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Parses `each = "method"` into [`EachSpec`].
+/// Parses `each = "method"` or `each(name = "method", into | exact)` into
+/// [`EachSpec`].
 #[cfg(any(feature = "with", feature = "builder"))]
-pub(crate) fn parse_each_atom(input: ParseStream<'_>) -> Result<EachSpec> {
-    let (method, span) = parse_ident_stem(input, "each")?;
-    Ok(EachSpec { method, span })
+pub(crate) fn parse_each_atom(span: Span, input: ParseStream<'_>) -> Result<EachSpec> {
+    if input.peek(Paren) {
+        let content;
+        parenthesized!(content in input);
+        let mut name: AttrSlot<String> = AttrSlot::default();
+        let mut into_override: AttrSlot<IntoPolicy> = AttrSlot::default();
+        let clauses = Punctuated::<EachClause, Token![,]>::parse_terminated(&content)?;
+        for clause in clauses {
+            match clause {
+                EachClause::Name(stem, s) => name.set(stem, s, "each(name)")?,
+                EachClause::Input(InputConvAtom(policy, s)) => {
+                    into_override.set(policy, s, "each(into/exact)")?;
+                }
+            }
+        }
+        let Some((method, method_span)) = name.pair() else {
+            return Err(MacroError::InvalidUsage {
+                message: String::from(r#"`#[bok(each(...))]` requires `name = "..."`"#),
+                help: Some(
+                    r#"write `#[bok(each = "add_item")]` or `#[bok(each(name = "add_item", into))]`"#,
+                ),
+                span,
+            }
+            .into());
+        };
+        return Ok(EachSpec {
+            method: method.clone(),
+            into_override: into_override.copied(),
+            span: method_span,
+        });
+    }
+    if input.peek(Token![=]) {
+        let (method, method_span) = parse_ident_stem(input, "each")?;
+        return Ok(EachSpec {
+            method,
+            into_override: None,
+            span: method_span,
+        });
+    }
+    Err(MacroError::InvalidUsage {
+        message: String::from(
+            r#"expected `#[bok(each = "method")]` or `#[bok(each(name = "method", into))]`"#,
+        ),
+        help: None,
+        span,
+    }
+    .into())
 }
 
-/// Validates `each = "method"` when setter derives are disabled.
+/// Validates `each = "method"` or `each(...)` when setter derives are disabled.
 #[cfg(not(any(feature = "with", feature = "builder")))]
-pub(crate) fn parse_each_atom(input: ParseStream<'_>) -> Result<()> {
-    let _ = parse_ident_stem(input, "each")?;
-    Ok(())
+pub(crate) fn parse_each_atom(span: Span, input: ParseStream<'_>) -> Result<()> {
+    if input.peek(Paren) {
+        let content;
+        parenthesized!(content in input);
+        let _ = Punctuated::<EachClause, Token![,]>::parse_terminated(&content)?;
+        return Ok(());
+    }
+    if input.peek(Token![=]) {
+        let _ = parse_ident_stem(input, "each")?;
+        return Ok(());
+    }
+    Err(MacroError::InvalidUsage {
+        message: String::from(
+            r#"expected `#[bok(each = "method")]` or `#[bok(each(name = "method", into))]`"#,
+        ),
+        help: None,
+        span,
+    }
+    .into())
 }
 
 /// Parses `default` or `default = <expr>`.

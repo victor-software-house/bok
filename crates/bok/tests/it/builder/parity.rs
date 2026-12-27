@@ -24,9 +24,9 @@ struct Request {
     timeout_ms: u32,
     #[bok(no_getter)]
     secret: String,
-    #[bok(each = "add_tag", into)]
+    #[bok(each = "add_tag")]
     tags: Vec<String>,
-    #[bok(each = "header", into)]
+    #[bok(each(name = "header", into))]
     headers: BTreeMap<String, String>,
     dry_run: bool,
     #[cfg(any())]
@@ -157,9 +157,9 @@ struct ConversionCases {
     checked: Option<u16>,
     #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
     stored_result: Result<u16, ParseIntError>,
-    #[bok(each = "push_q", exact)]
-    queue: VecDeque<u8>,
-    #[bok(each = "add_set", into)]
+    #[bok(each(name = "push_q", into))]
+    queue: VecDeque<u16>,
+    #[bok(each(name = "add_set", exact))]
     seen: BTreeSet<String>,
 }
 
@@ -177,10 +177,10 @@ fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
         .checked("9090")
         .expect("valid checked port")
         .stored_result("1234")
-        .push_q(1)
-        .push_q(2)
-        .add_set("a")
-        .add_set("b")
+        .push_q(1_u8)
+        .push_q(2_u16)
+        .add_set(String::from("a"))
+        .add_set(String::from("b"))
         .build();
 
     assert_eq!(built.ports, vec![10, 20]);
@@ -195,6 +195,22 @@ fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
         built.seen,
         BTreeSet::from([String::from("a"), String::from("b")])
     );
+
+    // Primary setter stays exact when `each` uses `into`.
+    let exact_queue = ConversionCases::builder()
+        .ports([])
+        .label("ok")
+        .small(1_u8)
+        .expect("fits")
+        .parsed_port("80")
+        .expect("valid")
+        .cloned(&shared)
+        .stored_result("1")
+        .queue(VecDeque::new())
+        .seen(BTreeSet::new())
+        .build();
+    assert!(exact_queue.queue.is_empty());
+    assert!(exact_queue.seen.is_empty());
 
     let overflow_err = ConversionCases::builder()
         .small(999_u16)

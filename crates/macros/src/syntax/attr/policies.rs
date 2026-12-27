@@ -316,11 +316,13 @@ pub(crate) enum IntoFutureMode {
     Local,
 }
 
-/// Parsed spec for one `#[bok(each = "method")]` accumulator.
+/// Parsed spec for one `#[bok(each = "method")]` or `#[bok(each(...))]`
+/// accumulator.
 #[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
 pub(crate) struct EachSpec {
     pub(crate) method: String,
+    pub(crate) into_override: Option<IntoPolicy>,
     pub(crate) span: Span,
 }
 

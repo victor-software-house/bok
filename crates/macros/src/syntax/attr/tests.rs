@@ -15,7 +15,7 @@ use super::generated::struct_grammar::{
     WithStructAttr,
 };
 use super::generated::sub_grammars::{
-    DeriveTrait, GetterFieldClause, InlineClause, IntoFutureClause, OnClause,
+    DeriveTrait, EachClause, GetterFieldClause, InlineClause, IntoFutureClause, OnClause,
 };
 use crate::snapshot_case_settings;
 
@@ -46,12 +46,12 @@ fn parses_valid_struct_grammar_clauses(#[case] raw: &str) {
 
 #[rstest]
 #[case::field_all_scopes(indoc! {r#"
-    with(prefix = "set_", no_prefix, nested, no_nested, into, exact, bool_param, flag, each = "add", iter, skip, rename = "a", try_into, from_str, clone, map = |v: u8| v),
+    with(prefix = "set_", no_prefix, nested, no_nested, into, exact, bool_param, flag, each = "add", each(name = "push_into", into), each(name = "push_exact", exact), iter, skip, rename = "a", try_into, from_str, clone, map = |v: u8| v),
     getters(prefix = "get_", no_prefix, suffix = "_v", no_suffix, copy, ref, deref, mut, no_mut, skip, rename = "b"),
     builder(
         setter_prefix = "set_", no_setter_prefix,
         overwritable, no_overwritable, getter, no_getter, getter(name = "g"), getter(prefix = "p_", copy), getter(no_prefix, ref), getter(deref),
-        start_fn, required, field, default, default = 1, into, exact, bool_param, flag, each = "push", iter, skip, rename = "c", try_into, from_str, clone, map = |v: u8| v
+        start_fn, required, field, default, default = 1, into, exact, bool_param, flag, each = "push", each(name = "add_into", into), iter, skip, rename = "c", try_into, from_str, clone, map = |v: u8| v
     ),
     defaults(key = "k", default = 1, inline, inline(default), skip, map = |v: u8| v),
     vis = pub
@@ -93,6 +93,10 @@ fn parses_all_sub_grammar_clauses() {
     parse_str::<IntoFutureClause>("local").expect("local clause");
     parse_str::<IntoFutureClause>("send").expect("send clause");
     parse_str::<InlineClause>("default").expect("default clause");
+
+    let each_items =
+        parse_list::<EachClause>(r#"name = "add_item", into, exact"#).expect("valid EachClause");
+    assert_eq!(each_items.len(), 3);
 }
 
 #[rstest]
@@ -120,6 +124,8 @@ fn rejects_invalid_struct_grammar(#[context] ctx: Context, #[case] raw: &str) {
 #[case::field_nested_in_getters("getters(defaults(inline))")]
 #[case::field_nested_in_builder("builder(with(nested))")]
 #[case::field_nested_in_defaults("defaults(getters(copy))")]
+#[case::field_each_missing_name("each(into)")]
+#[case::field_each_bare("each")]
 fn rejects_invalid_field_grammar(#[context] ctx: Context, #[case] raw: &str) {
     let err = parse_list::<FieldAttr>(raw).err().expect("expected error");
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
@@ -144,6 +150,7 @@ fn rejects_invalid_field_grammar(#[context] ctx: Context, #[case] raw: &str) {
 #[case::derive_trait_unknown("derive", "Copy")]
 #[case::into_future_unknown("into_future", "bogus")]
 #[case::inline_clause_unknown("inline", "strict")]
+#[case::each_clause_unknown("each", "bogus")]
 fn rejects_invalid_sub_grammars(#[context] ctx: Context, #[case] target: &str, #[case] raw: &str) {
     let err = match target {
         "with_struct" => parse_str::<WithStructAttr>(raw).err().expect("error"),
@@ -160,6 +167,7 @@ fn rejects_invalid_sub_grammars(#[context] ctx: Context, #[case] target: &str, #
         "derive" => parse_str::<DeriveTrait>(raw).err().expect("error"),
         "into_future" => parse_str::<IntoFutureClause>(raw).err().expect("error"),
         "inline" => parse_str::<InlineClause>(raw).err().expect("error"),
+        "each" => parse_str::<EachClause>(raw).err().expect("error"),
         other => panic!("unexpected target {other}"),
     };
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err.to_string()));

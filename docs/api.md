@@ -21,8 +21,8 @@ All Cargo features are additive.
 
 ## Crate-level defaults (`[package.metadata.bok]`)
 
-Set crate-wide defaults in `Cargo.toml` under `[package.metadata.bok]` or point to a dedicated TOML file via `config = "bok.toml"` (tracked for rebuilds via `include_bytes!`).
-Precedence flows strictly from broadest to narrowest: built-in defaults → external `bok.toml` → inline `[package.metadata.bok]` → item `#[bok(...)]` → `#[bok(on(...))]` → field/variant `#[bok(...)]`.
+Set crate-wide defaults in `Cargo.toml` under `[package.metadata.bok]` or point to a crate-relative TOML file via `config = "bok.toml"` (tracked for rebuilds via `include_bytes!`; absolute paths and `..` segments are rejected).
+Precedence flows strictly from broadest to narrowest: built-in defaults → external `bok.toml` root → inline `[package.metadata.bok]` root → external `bok.toml` section → inline `[package.metadata.bok.<derive>]` section → item `#[bok(...)]` → `#[bok(on(...))]` → field/variant `#[bok(...)]`.
 
 ```toml
 [package.metadata.bok]
@@ -156,7 +156,7 @@ let cfg = AppConfig::default()
 | `flag` / `bool_param` | Choose zero-arg toggles or a `bool` parameter for this field |
 | `nested` / `no_nested` | Enable or opt out of `FnOnce(T) -> T` update (for `Option<T>`, initializes via `Default` and adds `without_<field>()`) |
 | `iter` | Accept `impl IntoIterator<...>` honoring smart `Into`, `into`, and `exact` |
-| `each = "name"` | Add a single-element accumulator for any known sequence, set, or map, honoring smart `Into`, `into`, and `exact` |
+| `each = "name"` / `each(name = "name", into \| exact)` | Add a single-element accumulator for any known sequence, set, or map; inherits the field policy by default, or overrides only the accumulator with `into` or `exact` |
 | `try_into` | Accept `impl TryInto<T, Error = E>` and return `Result<Self, E>` |
 | `from_str` | Accept `&str`, parse via `FromStr`, and return `Result<Self, <T as FromStr>::Err>` |
 | `clone` | Accept `&T` and store `Clone::clone(value)` |
@@ -511,7 +511,7 @@ assert_eq!(staged.generation, 1);
 | `default` / `default = expr` | Make field optional with `Default::default()` or custom fallback |
 | `nested` | Accept `impl FnOnce(T) -> T` (transforms existing value on `to_builder()`) |
 | `iter` | Accept `impl IntoIterator<...>` honoring smart `Into`, `into`, and `exact` |
-| `each = "name"` | Add a single-element accumulator for any known sequence, set, or map, honoring smart `Into`, `into`, and `exact` |
+| `each = "name"` / `each(name = "name", into \| exact)` | Add a single-element accumulator for any known sequence, set, or map; inherits the field policy by default, or overrides only the accumulator with `into` or `exact` |
 | `try_into` | Accept `impl TryInto<T, Error = E>` and return `Result<NextBuilder, E>` |
 | `from_str` | Accept `&str`, parse via `FromStr`, and return `Result<NextBuilder, <T as FromStr>::Err>` |
 | `clone` | Accept `&T` and store `Clone::clone(value)` |

@@ -69,6 +69,15 @@ enum ConfigSource {
     External,
 }
 
+#[derive(Default)]
+struct RootSettings {
+    into: Option<IntoPolicy>,
+    bool_policy: Option<BoolPolicy>,
+    const_mode: Option<ConstMode>,
+    crate_path: Option<String>,
+    copy_idents: Vec<String>,
+}
+
 pub(super) fn extract_external_config_path(raw_cargo: &str) -> Result<Option<String>> {
     let Ok(doc) = Document::parse(raw_cargo.to_owned()) else {
         return Ok(None);
@@ -77,7 +86,7 @@ pub(super) fn extract_external_config_path(raw_cargo: &str) -> Result<Option<Str
         return Ok(None);
     };
     let reader = TableReader::new(table, "[package.metadata.bok]", Span::call_site());
-    Ok(reader.non_empty_str("config")?.map(str::to_owned))
+    Ok(reader.relative_config_path("config")?.map(str::to_owned))
 }
 
 pub(super) fn parse_crate_config_toml(
@@ -86,66 +95,60 @@ pub(super) fn parse_crate_config_toml(
     cargo_label: &str,
     span: Span,
 ) -> Result<CrateConfig> {
-    let mut config = CrateConfig::default();
+    let ext_doc = external
+        .map(|(ext_label, ext_raw)| {
+            Document::parse(ext_raw.to_owned())
+                .map(|doc| (ext_label, doc))
+                .map_err(|err| {
+                    syn::Error::from(MacroError::InvalidConfig {
+                        section: ext_label.to_owned(),
+                        detail: format!("failed to parse TOML: {err}"),
+                        help: None,
+                        span,
+                    })
+                })
+        })
+        .transpose()?;
 
-    if let Some((ext_label, ext_raw)) = external {
-        let ext_doc =
-            Document::parse(ext_raw.to_owned()).map_err(|err| MacroError::InvalidConfig {
-                section: ext_label.to_owned(),
-                detail: format!("failed to parse TOML: {err}"),
-                help: None,
-                span,
-            })?;
-        let reader = TableReader::new(ext_doc.as_table(), ext_label, span);
-        apply_root(&reader, &mut config, ConfigSource::External)?;
-        config.config_file = Some(ext_label.to_owned());
-    }
+    let cargo_doc =
+        Document::parse(raw_cargo.to_owned()).map_err(|err| MacroError::InvalidConfig {
+            section: cargo_label.to_owned(),
+            detail: format!("failed to parse TOML: {err}"),
+            help: None,
+            span,
+        })?;
 
-    let doc = Document::parse(raw_cargo.to_owned()).map_err(|err| MacroError::InvalidConfig {
-        section: cargo_label.to_owned(),
-        detail: format!("failed to parse TOML: {err}"),
-        help: None,
-        span,
-    })?;
-    if let Some(meta_table) = find_metadata_table(doc.as_table()) {
-        let reader = TableReader::new(meta_table, "[package.metadata.bok]", span);
-        apply_root(&reader, &mut config, ConfigSource::Manifest)?;
-    }
+    let ext_reader = ext_doc
+        .as_ref()
+        .map(|(label, doc)| TableReader::new(doc.as_table(), *label, span));
+    let manifest_reader = find_metadata_table(cargo_doc.as_table())
+        .map(|table| TableReader::new(table, "[package.metadata.bok]", span));
 
-    Ok(config)
-}
+    let ext_root = ext_reader
+        .as_ref()
+        .map(|reader| read_root_settings(reader, ConfigSource::External))
+        .transpose()?
+        .unwrap_or_default();
+    let manifest_root = manifest_reader
+        .as_ref()
+        .map(|reader| read_root_settings(reader, ConfigSource::Manifest))
+        .transpose()?
+        .unwrap_or_default();
 
-fn apply_root(
-    reader: &TableReader<'_>,
-    config: &mut CrateConfig,
-    source: ConfigSource,
-) -> Result<()> {
-    reader.reject_unknown(ROOT_KEYS)?;
-    if reader.non_empty_str("config")?.is_some() && source == ConfigSource::External {
-        return Err(reader.error(
-            "external bok config must not nest another `config` path",
-            None,
-        ));
-    }
+    let mut config = CrateConfig {
+        config_file: ext_doc.as_ref().map(|(label, _)| (*label).to_owned()),
+        ..CrateConfig::default()
+    };
 
-    let shared_into = reader.str_map("into", parse_into)?;
-    let shared_bool = reader.str_map("bool", parse_bool_policy)?;
-    let shared_const = reader.toggle("const", ConstMode::Const, ConstMode::Runtime)?;
-    let crate_path = reader.str_map("crate", |raw| {
-        parse_str::<RustPath>(raw)
-            .map(|_| raw.to_owned())
-            .map_err(|err| format!("invalid `crate` path `{raw}`: {err}"))
-    })?;
-    let copy_types = reader.str_array("copy_types")?;
-
+    let merged_crate_path = manifest_root.crate_path.or(ext_root.crate_path);
     #[cfg(any(
         feature = "builder",
         feature = "enum-str",
         feature = "defaults-toml",
         feature = "defaults-yaml"
     ))]
-    if crate_path.is_some() {
-        config.crate_path = crate_path;
+    {
+        config.crate_path = merged_crate_path;
     }
     #[cfg(not(any(
         feature = "builder",
@@ -153,14 +156,71 @@ fn apply_root(
         feature = "defaults-toml",
         feature = "defaults-yaml"
     )))]
-    let _ = crate_path;
+    let _ = merged_crate_path;
 
     #[cfg(any(feature = "getters", feature = "builder"))]
-    config.copy_idents.extend(copy_types);
+    {
+        config.copy_idents.extend(ext_root.copy_idents);
+        config.copy_idents.extend(manifest_root.copy_idents);
+    }
     #[cfg(not(any(feature = "getters", feature = "builder")))]
-    let _ = copy_types;
+    let _ = (ext_root.copy_idents, manifest_root.copy_idents);
 
-    cascade_shared(shared_into, shared_bool, shared_const, config);
+    // Cascade merged root keys once before any section subtable runs so
+    // section overrides in `bok.toml` always beat root keys in `Cargo.toml`.
+    cascade_shared(
+        manifest_root.into.or(ext_root.into),
+        manifest_root.bool_policy.or(ext_root.bool_policy),
+        manifest_root.const_mode.or(ext_root.const_mode),
+        &mut config,
+    );
+
+    if let Some(reader) = &ext_reader {
+        apply_sections(reader, &mut config)?;
+    }
+    if let Some(reader) = &manifest_reader {
+        apply_sections(reader, &mut config)?;
+    }
+
+    Ok(config)
+}
+
+fn read_root_settings(reader: &TableReader<'_>, source: ConfigSource) -> Result<RootSettings> {
+    reader.reject_unknown(ROOT_KEYS)?;
+    match source {
+        ConfigSource::External => {
+            if reader.non_empty_str("config")?.is_some() {
+                return Err(reader.error(
+                    "external bok config must not nest another `config` path",
+                    None,
+                ));
+            }
+        }
+        ConfigSource::Manifest => {
+            let _ = reader.relative_config_path("config")?;
+        }
+    }
+
+    let into = reader.str_map("into", parse_into)?;
+    let bool_policy = reader.str_map("bool", parse_bool_policy)?;
+    let const_mode = reader.toggle("const", ConstMode::Const, ConstMode::Runtime)?;
+    let crate_path = reader.str_map("crate", |raw| {
+        parse_str::<RustPath>(raw)
+            .map(|_| raw.to_owned())
+            .map_err(|err| format!("invalid `crate` path `{raw}`: {err}"))
+    })?;
+    let copy_idents = reader.str_array("copy_types")?;
+
+    Ok(RootSettings {
+        into,
+        bool_policy,
+        const_mode,
+        crate_path,
+        copy_idents,
+    })
+}
+
+fn apply_sections(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
     if let Some(sub) = reader.subtable("with")? {
         apply_with(&sub, config)?;
     }
@@ -183,28 +243,45 @@ fn cascade_shared(
     into: Option<IntoPolicy>,
     bool_policy: Option<BoolPolicy>,
     const_mode: Option<ConstMode>,
+    #[cfg(any(
+        feature = "with",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    ))]
     config: &mut CrateConfig,
+    #[cfg(not(any(
+        feature = "with",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml"
+    )))]
+    _config: &CrateConfig,
 ) {
     #[cfg(feature = "with")]
     {
-        config.with.into = into.or(config.with.into);
-        config.with.bool_policy = bool_policy.or(config.with.bool_policy);
-        config.with.const_mode = const_mode.or(config.with.const_mode);
+        config.with.into = into;
+        config.with.bool_policy = bool_policy;
+        config.with.const_mode = const_mode;
     }
     #[cfg(feature = "builder")]
     {
-        config.builder.into = into.or(config.builder.into);
-        config.builder.bool_policy = bool_policy.or(config.builder.bool_policy);
-        config.builder.const_mode = const_mode.or(config.builder.const_mode);
+        config.builder.into = into;
+        config.builder.bool_policy = bool_policy;
+        config.builder.const_mode = const_mode;
     }
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     {
-        config.defaults.const_mode = const_mode.or(config.defaults.const_mode);
+        config.defaults.const_mode = const_mode;
     }
-    let _ = (into, bool_policy, const_mode, config);
+    let _ = (into, bool_policy, const_mode);
 }
 
-fn apply_with(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
+fn apply_with(
+    reader: &TableReader<'_>,
+    #[cfg(feature = "with")] config: &mut CrateConfig,
+    #[cfg(not(feature = "with"))] _config: &CrateConfig,
+) -> Result<()> {
     reader.reject_unknown(WITH_KEYS)?;
     let parsed_prefix = reader.affix_pair("prefix", "no_prefix", is_valid_prefix)?;
     let parsed_into = reader.str_map("into", parse_into)?;
@@ -223,7 +300,6 @@ fn apply_with(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> 
     }
     #[cfg(not(feature = "with"))]
     let _ = (
-        config,
         parsed_prefix,
         parsed_into,
         parsed_bool_policy,
@@ -233,7 +309,11 @@ fn apply_with(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> 
     Ok(())
 }
 
-fn apply_builder(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
+fn apply_builder(
+    reader: &TableReader<'_>,
+    #[cfg(feature = "builder")] config: &mut CrateConfig,
+    #[cfg(not(feature = "builder"))] _config: &CrateConfig,
+) -> Result<()> {
     if reader.contains("prefix") || reader.contains("no_prefix") {
         return Err(reader.error(
             "ambiguous `prefix`/`no_prefix` in builder config",
@@ -281,7 +361,6 @@ fn apply_builder(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<(
     }
     #[cfg(not(feature = "builder"))]
     let _ = (
-        config,
         builder_setter_affix,
         getter_prefix,
         parsed_into,
@@ -295,7 +374,11 @@ fn apply_builder(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<(
     Ok(())
 }
 
-fn apply_getters(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
+fn apply_getters(
+    reader: &TableReader<'_>,
+    #[cfg(feature = "getters")] config: &mut CrateConfig,
+    #[cfg(not(feature = "getters"))] _config: &CrateConfig,
+) -> Result<()> {
     reader.reject_unknown(GETTERS_KEYS)?;
     let parsed_prefix = reader.affix_pair("prefix", "no_prefix", is_valid_prefix)?;
     let parsed_suffix = reader.affix_pair("suffix", "no_suffix", is_valid_suffix)?;
@@ -314,7 +397,6 @@ fn apply_getters(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<(
     }
     #[cfg(not(feature = "getters"))]
     let _ = (
-        config,
         parsed_prefix,
         parsed_suffix,
         parsed_getter_return,
@@ -323,7 +405,11 @@ fn apply_getters(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<(
     Ok(())
 }
 
-fn apply_defaults(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
+fn apply_defaults(
+    reader: &TableReader<'_>,
+    #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))] config: &mut CrateConfig,
+    #[cfg(not(any(feature = "defaults-toml", feature = "defaults-yaml")))] _config: &CrateConfig,
+) -> Result<()> {
     reader.reject_unknown(DEFAULTS_KEYS)?;
     let parsed_const_mode = reader.toggle("const", ConstMode::Const, ConstMode::Runtime)?;
     let parsed_default_impl =
@@ -338,7 +424,6 @@ fn apply_defaults(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<
     }
     #[cfg(not(any(feature = "defaults-toml", feature = "defaults-yaml")))]
     let _ = (
-        config,
         parsed_const_mode,
         parsed_default_impl,
         parsed_unknown_policy,
@@ -346,7 +431,11 @@ fn apply_defaults(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<
     Ok(())
 }
 
-fn apply_enum_str(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<()> {
+fn apply_enum_str(
+    reader: &TableReader<'_>,
+    #[cfg(feature = "enum-str")] config: &mut CrateConfig,
+    #[cfg(not(feature = "enum-str"))] _config: &CrateConfig,
+) -> Result<()> {
     reader.reject_unknown(ENUM_STR_KEYS)?;
     let parsed_rename_all = reader.str_map("rename_all", parse_case_style)?;
     let parsed_match_mode = reader.toggle(
@@ -369,7 +458,6 @@ fn apply_enum_str(reader: &TableReader<'_>, config: &mut CrateConfig) -> Result<
     }
     #[cfg(not(feature = "enum-str"))]
     let _ = (
-        config,
         parsed_rename_all,
         parsed_match_mode,
         parsed_trim_mode,

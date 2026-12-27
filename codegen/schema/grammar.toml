@@ -476,7 +476,7 @@ extras = [
   { keyword = "nested", variant = "Nested", owner = "conv_derives" },
   { keyword = "no_nested", variant = "NoNested" },
   { keyword = "iter", variant = "Iter" },
-  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(input)?", no_span = true },
+  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(span, input)?", no_span = true },
   { keyword = "rename", variant = "Rename", payload = "String", parse = 'parse_ident_stem(input, "rename")?', returns_span = true },
   { keyword = "vis", variant = "Vis", payload = "Visibility", parse = "parse_eq::<Visibility>(input)?" },
 ]
@@ -522,7 +522,7 @@ extras = [
   { keyword = "skip", variant = "Skip" },
   { keyword = "nested", variant = "Nested", owner = "conv_derives" },
   { keyword = "iter", variant = "Iter" },
-  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(input)?", no_span = true },
+  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(span, input)?", no_span = true },
   { keyword = "default", variant = "Default", payload = "DefaultFallback", parse = "parse_fallback_atom(input)?" },
   { keyword = "field", variant = "DirectField", payload = "DefaultFallback", parse = "parse_fallback_atom(input)?" },
   { keyword = "start_fn", variant = "StartFn" },
@@ -582,7 +582,7 @@ extras = [
   { keyword = "from_str", variant = "FromStr", owner = "setters" },
   { keyword = "clone", variant = "Clone", owner = "setters" },
   { keyword = "map", variant = "Map", payload = "ExprClosure", parse = "parse_map_closure(input)?", boxed = true, owner = "conv_derives" },
-  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(input)?", no_span = true, owner = "setters" },
+  { keyword = "each", variant = "Each", payload = "EachSpec", parse = "parse_each_atom(span, input)?", no_span = true, owner = "setters" },
   { keyword = "default", variant = "Default", payload = "DefaultFallback", parse = "parse_fallback_atom(input)?", owner = "default_impl_derives" },
   { keyword = "field", variant = "DirectField", payload = "DefaultFallback", parse = "parse_fallback_atom(input)?", owner = "builder" },
   { keyword = "start_fn", variant = "StartFn", owner = "builder" },
@@ -706,4 +706,18 @@ owner = "defaults"
 target = "`#[bok(inline(...))]`"
 extras = [
   { keyword = "default", variant = "Default" },
+]
+
+[[grammars]]
+name = "EachClause"
+doc = "Option inside `#[bok(each(...))]` on a collection field."
+module = "sub_grammars"
+cfg = "all_struct"
+owner = "setters"
+target = "`#[bok(each(...))]`"
+atoms = [
+  { variant = "Input", atom = "InputConvAtom" },
+]
+extras = [
+  { keyword = "name", variant = "Name", payload = "String", parse = 'parse_ident_stem(input, "name")?', returns_span = true },
 ]
