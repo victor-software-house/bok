@@ -261,7 +261,8 @@ impl StructOptions {
             #[cfg(any(
                 feature = "builder",
                 feature = "defaults-toml",
-                feature = "defaults-yaml"
+                feature = "defaults-yaml",
+                feature = "partial"
             ))]
             StructAttr::DefaultImpl(atom) => slots.apply_default_impl(atom),
             #[cfg(feature = "getters")]
@@ -317,10 +318,13 @@ impl StructOptions {
             StructAttr::BuilderScope(_) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
             StructAttr::Defaults(_) | StructAttr::DefaultsScope(_) => Ok(()),
+            #[cfg(feature = "partial")]
+            StructAttr::PartialScope(_) => Ok(()),
             #[cfg(not(all(
                 feature = "with",
                 feature = "getters",
                 feature = "builder",
+                feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
             )))]
             StructAttr::Inactive => Ok(()),

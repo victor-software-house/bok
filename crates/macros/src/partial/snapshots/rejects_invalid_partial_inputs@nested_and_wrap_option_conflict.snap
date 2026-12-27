@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+`nested` cannot be combined with `wrap_option/flatten_option`

@@ -8,7 +8,8 @@ pub(crate) mod enum_grammar;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) mod field_grammar;
 #[cfg(any(
@@ -16,7 +17,8 @@ pub(crate) mod field_grammar;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) mod struct_grammar;
 #[cfg(any(
@@ -24,6 +26,7 @@ pub(crate) mod struct_grammar;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) mod sub_grammars;

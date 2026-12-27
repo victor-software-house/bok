@@ -269,10 +269,13 @@ impl FieldOptions {
             FieldAttr::GettersScope(_) => Ok(()),
             #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
             FieldAttr::Key(_, _) | FieldAttr::Inline(_, _) | FieldAttr::DefaultsScope(_) => Ok(()),
+            #[cfg(feature = "partial")]
+            FieldAttr::PartialScope(_) => Ok(()),
             #[cfg(not(all(
                 feature = "with",
                 feature = "getters",
                 feature = "builder",
+                feature = "partial",
                 any(feature = "defaults-toml", feature = "defaults-yaml")
             )))]
             FieldAttr::Inactive => Ok(()),

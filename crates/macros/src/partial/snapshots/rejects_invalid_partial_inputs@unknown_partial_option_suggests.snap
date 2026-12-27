@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+unknown `#[bok(wrap_optionx)]` option on `#[bok(partial(...))]`; did you mean `wrap_option`?

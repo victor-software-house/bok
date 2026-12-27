@@ -65,6 +65,8 @@
 //! - `getters` *(default)*: [`Getters`] derive for `foo()` and `foo_mut()`
 //!   readers with no `get_` prefix.
 //! - `enum-str` *(default)*: [`EnumStr`] derive and [`ParseEnumError`].
+//! - `partial` *(default)*: [`Partial`] derive for companion `Partial<Name>`
+//!   overlay structs with `.apply_to()`, `.merge()`, and `.is_empty()`.
 //! - `defaults-toml`: [`Defaults`] derive for compile-time TOML files.
 //! - `defaults-yaml`: [`Defaults`] derive for compile-time YAML files.
 //! - `defaults`: enables both `defaults-toml` and `defaults-yaml`.
@@ -113,6 +115,8 @@ pub use bok_macros::Defaults;
 pub use bok_macros::EnumStr;
 #[cfg(feature = "getters")]
 pub use bok_macros::Getters;
+#[cfg(feature = "partial")]
+pub use bok_macros::Partial;
 #[cfg(feature = "with")]
 pub use bok_macros::With;
 #[cfg(feature = "builder")]

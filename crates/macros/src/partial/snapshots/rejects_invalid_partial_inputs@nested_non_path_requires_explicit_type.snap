@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+cannot infer nested partial type name for a non-path field type
+help: pass an explicit type with `#[bok(partial(nested = PartialType))]`

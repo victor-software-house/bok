@@ -13,7 +13,7 @@ use super::reader::{TableReader, find_metadata_table, is_valid_prefix, is_valid_
 use crate::attr::{
     BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle, GetterReturn,
     IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy, ReceiverMode, ToBuilderMode,
-    TrimMode, UnknownPolicy,
+    TrimMode, UnknownPolicy, WrapOptionMode,
 };
 use crate::defaults::CaseRule;
 use crate::error::{MacroError, suggest};
@@ -264,6 +264,8 @@ fn apply_{{ sec.name }}(
     let {{ f.var_name }} = reader.toggle("{{ f.key }}", {{ f.on }}, {{ f.off }})?;
 {%- elif f.parser == "case_style" %}
     let {{ f.var_name }} = reader.str_map("{{ f.key }}", parse_case_style)?;
+{%- elif f.parser == "path_array" %}
+    let {{ f.var_name }} = reader.path_array("{{ f.key }}")?;
 {%- endif %}
 {%- endfor %}
     #[cfg({{ sec.cfg_expr }})]
@@ -272,6 +274,10 @@ fn apply_{{ sec.name }}(
 {%- if f.parser == "prefix_pair" || f.parser == "suffix_pair" %}
         if let Some(policy) = {{ f.var_name }} {
             config.{{ sec.name }}.{{ f.field }} = policy;
+        }
+{%- elif f.parser == "path_array" %}
+        if let Some(paths) = {{ f.var_name }} {
+            config.{{ sec.name }}.{{ f.field }} = paths;
         }
 {%- else %}
         config.{{ sec.name }}.{{ f.field }} = {{ f.var_name }}.or(config.{{ sec.name }}.{{ f.field }});

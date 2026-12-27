@@ -1,0 +1,40 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`AllSkipped`].
+pub struct PartialAllSkipped {}
+impl ::core::default::Default for PartialAllSkipped {
+    fn default() -> Self {
+        Self {}
+    }
+}
+impl PartialAllSkipped {
+    /// Returns `true` when every field in this [`PartialAllSkipped`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, _target: &mut AllSkipped) {}
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, _other: Self) {}
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+impl AllSkipped {
+    /// Applies a [`PartialAllSkipped`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: PartialAllSkipped) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`PartialAllSkipped`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: PartialAllSkipped) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

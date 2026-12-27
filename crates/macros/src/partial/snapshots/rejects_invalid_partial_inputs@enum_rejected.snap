@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: err
+---
+`#[derive(Partial)]` only supports structs with named fields, not enums

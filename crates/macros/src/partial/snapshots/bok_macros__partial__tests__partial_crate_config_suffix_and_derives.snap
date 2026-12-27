@@ -1,0 +1,90 @@
+---
+source: crates/macros/src/partial/tests.rs
+expression: output
+---
+/// Partial overlay for [`Settings`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SettingsPatch {
+    pub retries: ::core::option::Option<u8>,
+    pub endpoint: ::core::option::Option<Option<String>>,
+    pub nested: ::core::option::Option<ChildSettingsPatch>,
+}
+impl ::core::default::Default for SettingsPatch {
+    fn default() -> Self {
+        Self {
+            retries: ::core::option::Option::None,
+            endpoint: ::core::option::Option::None,
+            nested: ::core::option::Option::None,
+        }
+    }
+}
+impl SettingsPatch {
+    /// Returns `true` when every field in this [`SettingsPatch`] is unset.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        if ::core::option::Option::is_some(&self.retries) {
+            return false;
+        }
+        if ::core::option::Option::is_some(&self.endpoint) {
+            return false;
+        }
+        if ::core::option::Option::as_ref(&self.nested)
+            .is_some_and(|__bok_sub| !__bok_sub.is_empty())
+        {
+            return false;
+        }
+        true
+    }
+    /// Applies every present field in `self` onto `target`.
+    pub fn apply_to(self, target: &mut Settings) {
+        if let ::core::option::Option::Some(__bok_val) = self.retries {
+            target.retries = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_val) = self.endpoint {
+            target.endpoint = __bok_val;
+        }
+        if let ::core::option::Option::Some(__bok_sub) = self.nested {
+            __bok_sub.apply_to(&mut target.nested);
+        }
+    }
+    /// Merges `other` into `self`; fields present in `other` win.
+    pub fn merge(&mut self, other: Self) {
+        if let ::core::option::Option::Some(__bok_val) = other.retries {
+            self.retries = ::core::option::Option::Some(__bok_val);
+        }
+        if let ::core::option::Option::Some(__bok_val) = other.endpoint {
+            self.endpoint = ::core::option::Option::Some(__bok_val);
+        }
+        match (&mut self.nested, other.nested) {
+            (
+                ::core::option::Option::Some(__bok_existing),
+                ::core::option::Option::Some(__bok_incoming),
+            ) => __bok_existing.merge(__bok_incoming),
+            (
+                __bok_slot @ ::core::option::Option::None,
+                ::core::option::Option::Some(__bok_incoming),
+            ) => {
+                *__bok_slot = ::core::option::Option::Some(__bok_incoming);
+            }
+            (_, ::core::option::Option::None) => {}
+        }
+    }
+    /// Returns `self` with `other` merged in; fields present in `other` win.
+    #[must_use]
+    pub fn merged(mut self, other: Self) -> Self {
+        self.merge(other);
+        self
+    }
+}
+impl Settings {
+    /// Applies a [`SettingsPatch`] overlay onto `self`.
+    pub fn apply_partial(&mut self, partial: SettingsPatch) {
+        partial.apply_to(self);
+    }
+    /// Returns `self` with a [`SettingsPatch`] overlay applied.
+    #[must_use]
+    pub fn with_partial(mut self, partial: SettingsPatch) -> Self {
+        partial.apply_to(&mut self);
+        self
+    }
+}

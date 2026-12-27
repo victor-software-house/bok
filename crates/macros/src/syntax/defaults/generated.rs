@@ -9,7 +9,8 @@
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LeafClass {
@@ -145,6 +146,8 @@ pub(crate) mod naming {
     pub(crate) const DEFAULTS_CONST: &str = "DEFAULTS";
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     pub(crate) const DEFAULTS_FN: &str = "defaults";
+    #[cfg(feature = "partial")]
+    pub(crate) const PARTIAL_PREFIX: &str = "Partial";
 }
 
 /// Built-in duration unit table.
@@ -188,7 +191,8 @@ pub(crate) const DURATION_SPECS: &[DurationSpec] = &[
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) fn leaf_class(name: &str) -> Option<LeafClass> {
     match name {

@@ -13,6 +13,7 @@ All Cargo features are additive.
 | `with` | Yes | Consuming `with_*` updates and nested transforms |
 | `getters` | Yes | Readers without a `get_` prefix |
 | `enum-str` | Yes | `const fn as_str`, `Display`, `FromStr`, and `ParseEnumError` |
+| `partial` | Yes | Companion `Partial<Name>` overlay structs with `apply_to`, `merge`, and `is_empty` |
 | `defaults-toml` | No | Compile-time TOML defaults via `#[derive(Defaults)]` |
 | `defaults-yaml` | No | Compile-time YAML defaults via `#[derive(Defaults)]` |
 | `defaults` | No | Enables both `defaults-toml` and `defaults-yaml` |
@@ -69,6 +70,13 @@ trim = false
 copy = false
 display = true
 from_str = true
+
+[package.metadata.bok.partial]
+prefix = "Partial"  # or no_prefix = true
+no_suffix = true    # or suffix = "Patch"
+default = true
+wrap_option = false
+derives = ["Clone", "Debug", "PartialEq", "Eq"]
 ```
 
 Unknown keys, empty affixes, conflicting `prefix`/`no_prefix` pairs, and bare `prefix`/`no_prefix` under `[package.metadata.bok.builder]` fail at compile time with typo suggestions.
@@ -76,7 +84,7 @@ Unknown keys, empty affixes, conflicting `prefix`/`no_prefix` pairs, and bare `p
 
 ## Shared attribute rules
 
-- **Scoped affixes on structs and fields:** `prefix`, `no_prefix`, `suffix`, `no_suffix`, `setter_prefix`, `no_setter_prefix`, `getter_prefix`, and `no_getter_prefix` must live inside their owning derive scope (`#[bok(with(...))]`, `#[bok(getters(...))]`, or `#[bok(builder(...))]`).
+- **Scoped affixes on structs and fields:** `prefix`, `no_prefix`, `suffix`, `no_suffix`, `setter_prefix`, `no_setter_prefix`, `getter_prefix`, and `no_getter_prefix` must live inside their owning derive scope (`#[bok(with(...))]`, `#[bok(getters(...))]`, `#[bok(builder(...))]`, or `#[bok(partial(...))]`).
 - **Explicit builder affixes:** `Builder` and `#[bok::builder]` always use explicit `setter_prefix`/`no_setter_prefix` and `getter_prefix`/`no_getter_prefix`, never ambiguous bare `prefix`/`no_prefix`.
 - **No empty affixes:** `""` is rejected at compile time; use `no_prefix`, `no_suffix`, `no_setter_prefix`, or `no_getter_prefix` instead.
 - **Orthogonal policies:** `into` and `exact` control setter inputs only; `copy`, `ref`, and `deref` control what getters return.
@@ -618,3 +626,89 @@ let url = client.url().path("/v1/health").verbose().call();
 | `flag` / `bool_param` | Override `bool` setter mode across parameters |
 | `vis = pub(crate)` | Override visibility of generated builder, state module, and methods |
 | `crate = path` | Override the `::bok` path used for `bok::state` |
+
+## `#[derive(Partial)]`
+
+Generates a companion partial-overlay struct (`Partial<Name>` by default) where every non-skipped field becomes optional, with zero runtime dependencies and `#![no_std]` support.
+
+### Example
+
+```rust
+use std::path::PathBuf;
+use bok::Partial;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Partial)]
+#[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
+pub struct TlsConfig {
+    pub allow_insecure: bool,
+    pub min_version: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Partial)]
+#[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
+pub struct ServiceConfig {
+    pub host: String,
+    pub port: u16,
+    pub ca_bundle: Option<PathBuf>,
+    #[bok(partial(nested))]
+    pub tls: TlsConfig,
+    #[bok(partial(skip))]
+    pub runtime_id: u64,
+}
+
+let base = ServiceConfig {
+    host: String::from("api.example.com"),
+    port: 443,
+    ca_bundle: None,
+    tls: TlsConfig {
+        allow_insecure: false,
+        min_version: String::from("1.2"),
+    },
+    runtime_id: 1,
+};
+
+let overlay = PartialServiceConfig {
+    port: Some(8443),
+    tls: Some(PartialTlsConfig {
+        min_version: Some(String::from("1.3")),
+        ..PartialTlsConfig::default()
+    }),
+    ..PartialServiceConfig::default()
+};
+
+let updated = base.with_partial(overlay);
+assert_eq!(updated.port, 8443);
+assert_eq!(updated.tls.min_version, "1.3");
+```
+
+### Generated items
+
+- Companion struct `Partial<Name>` (or custom `name` / `prefix` / `suffix`) preserving generics, lifetimes, const generics, field docs, `#[cfg(...)]`, and `#[deprecated]`.
+- `impl Default` setting every field to `None` (unless `no_default`).
+- `is_empty(&self) -> bool` (recursing into `nested` partial fields).
+- `apply_to(self, target: &mut Target)` updating every present field in place.
+- `merge(&mut self, other: Self)` and `merged(self, other: Self) -> Self` where present fields in `other` win (recursing for `nested` fields).
+- `Target::apply_partial(&mut self, partial: Partial<Name>)` and `Target::with_partial(self, partial: Partial<Name>) -> Self`.
+
+### Struct options (`#[bok(partial(...))]`)
+
+| Option | Effect |
+|:--|:--|
+| `name = "Patch"` | Set an explicit companion struct name (conflicts with `prefix` / `suffix`) |
+| `prefix = "My"` / `no_prefix` | Override the default `Partial` prefix |
+| `suffix = "Patch"` / `no_suffix` | Append a suffix (for example `no_prefix, suffix = "Patch"` gives `ConfigPatch`) |
+| `vis = pub(crate)` | Override companion struct visibility (defaults to target struct visibility) |
+| `default` / `no_default` | Emit (default) or omit `impl Default` on the companion struct |
+| `wrap_option` / `flatten_option` | Wrap `Option<T>` fields as `Option<Option<T>>` or keep them flat as `Option<T>` (default) |
+| `derive(...)` / `no_derive` | Add extra derives to the companion struct or clear crate-configured derives |
+| `attr(...)` | Forward arbitrary attributes (such as `serde(...)`) onto the companion struct |
+
+### Field options (`#[bok(partial(...))]`)
+
+| Option | Effect |
+|:--|:--|
+| `skip` | Omit the field from the companion struct (also accepts top-level `#[bok(skip)]`) |
+| `vis = pub(crate)` | Override field visibility on the companion struct |
+| `wrap_option` / `flatten_option` | Override `Option<T>` wrapping for this field |
+| `nested` / `nested = CustomPartial` | Project a composite field as `Option<PartialChild>` with recursive `is_empty`, `merge`, and `apply_to` |
+| `attr(...)` | Forward arbitrary attributes onto the companion field |

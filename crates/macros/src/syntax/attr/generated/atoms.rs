@@ -18,16 +18,18 @@ use syn::{Path as RustPath, Result, Visibility};
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
-use super::super::complex::{parse_field_getter_enabled, parse_map_conv};
+use super::super::complex::{parse_field_getter_enabled, parse_map_conv, parse_partial_nested};
 use super::super::parse::parse_eq;
 #[cfg(any(
     feature = "with",
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::super::parse::{
     parse_ident_lit, parse_non_empty_str, parse_prefix_lit, parse_suffix_lit,
@@ -42,12 +44,18 @@ use super::super::policies::ConstMode;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::super::policies::DefaultImplMode;
 #[cfg(feature = "with")]
 use super::super::policies::NestedDefault;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+))]
 use super::super::policies::PrefixPolicy;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::super::policies::UnknownPolicy;
@@ -59,6 +67,8 @@ use super::super::policies::{BuilderGetterDefault, BuilderGetterToggle, Overwrit
 use super::super::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
 #[cfg(feature = "getters")]
 use super::super::policies::{GetterReturn, MutPolicy};
+#[cfg(feature = "partial")]
+use super::super::policies::{PartialNestedMode, WrapOptionMode};
 
 /// `vis = <Visibility>` | `crate = <Path>`.
 #[cfg(any(
@@ -67,7 +77,8 @@ use super::super::policies::{GetterReturn, MutPolicy};
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 #[derive(Clone)]
 pub(crate) enum CommonAtom {
@@ -81,7 +92,8 @@ pub(crate) enum CommonAtom {
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 impl CommonAtom {
     pub(crate) fn try_parse(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
@@ -121,7 +133,8 @@ impl InputConvAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -151,7 +164,8 @@ impl BoolAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -191,7 +205,8 @@ impl ConstAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(
         feature = "with",
@@ -208,7 +223,8 @@ pub(crate) fn skip_const_atom(kw: &str, _span: Span, _input: ParseStream<'_>) ->
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 #[derive(Clone, Copy)]
 pub(crate) struct DefaultImplAtom(pub(crate) DefaultImplMode, pub(crate) Span);
@@ -216,7 +232,8 @@ pub(crate) struct DefaultImplAtom(pub(crate) DefaultImplMode, pub(crate) Span);
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 impl DefaultImplAtom {
     pub(crate) fn try_parse(kw: &str, span: Span, _input: ParseStream<'_>) -> Option<Self> {
@@ -234,12 +251,14 @@ impl DefaultImplAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))
 ))]
 pub(crate) fn skip_default_impl_atom(kw: &str, _span: Span, _input: ParseStream<'_>) -> bool {
@@ -269,7 +288,8 @@ impl GetterViewAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "getters")
 ))]
@@ -299,7 +319,8 @@ impl MutAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "getters")
 ))]
@@ -329,7 +350,8 @@ impl NestedAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "with")
 ))]
@@ -359,7 +381,8 @@ impl OverwriteAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -389,7 +412,8 @@ impl BuilderGetterAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -398,11 +422,11 @@ pub(crate) fn skip_builder_getter_atom(kw: &str, _span: Span, _input: ParseStrea
 }
 
 /// `prefix = "..."` | `no_prefix` (for `With` and `Getters`).
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
 #[derive(Clone)]
 pub(crate) struct AffixAtom(pub(crate) PrefixPolicy, pub(crate) Span);
 
-#[cfg(any(feature = "with", feature = "getters"))]
+#[cfg(any(feature = "with", feature = "getters", feature = "partial"))]
 impl AffixAtom {
     pub(crate) fn try_parse(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
         match kw {
@@ -426,9 +450,10 @@ impl AffixAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
-    not(any(feature = "with", feature = "getters"))
+    not(any(feature = "with", feature = "getters", feature = "partial"))
 ))]
 pub(crate) fn skip_affix_atom(kw: &str, _span: Span, input: ParseStream<'_>) -> Result<bool> {
     match kw {
@@ -441,12 +466,12 @@ pub(crate) fn skip_affix_atom(kw: &str, _span: Span, input: ParseStream<'_>) -> 
     }
 }
 
-/// `suffix = "..."` | `no_suffix` (for `Getters`).
-#[cfg(feature = "getters")]
+/// `suffix = "..."` | `no_suffix` (for `Getters` and `Partial`).
+#[cfg(any(feature = "getters", feature = "partial"))]
 #[derive(Clone)]
 pub(crate) struct SuffixAtom(pub(crate) PrefixPolicy, pub(crate) Span);
 
-#[cfg(feature = "getters")]
+#[cfg(any(feature = "getters", feature = "partial"))]
 impl SuffixAtom {
     pub(crate) fn try_parse(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
         match kw {
@@ -466,15 +491,94 @@ impl SuffixAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
-    not(feature = "getters")
+    not(any(feature = "getters", feature = "partial"))
 ))]
 pub(crate) fn skip_suffix_atom(kw: &str, _span: Span, input: ParseStream<'_>) -> Result<bool> {
     match kw {
         "no_suffix" => Ok(true),
         "suffix" => {
             parse_suffix_lit(input)?;
+            Ok(true)
+        }
+        _ => Ok(false),
+    }
+}
+
+/// `wrap_option` | `flatten_option` for `#[derive(bok::Partial)]`.
+#[cfg(feature = "partial")]
+#[derive(Clone, Copy)]
+pub(crate) struct PartialWrapOptionAtom(pub(crate) WrapOptionMode, pub(crate) Span);
+
+#[cfg(feature = "partial")]
+impl PartialWrapOptionAtom {
+    pub(crate) fn try_parse(kw: &str, span: Span, _input: ParseStream<'_>) -> Option<Self> {
+        match kw {
+            "wrap_option" => Some(Self(WrapOptionMode::Wrap, span)),
+            "flatten_option" => Some(Self(WrapOptionMode::Flatten, span)),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    not(feature = "partial")
+))]
+pub(crate) fn skip_partial_wrap_option_atom(
+    kw: &str,
+    _span: Span,
+    _input: ParseStream<'_>,
+) -> bool {
+    matches!(kw, "wrap_option" | "flatten_option")
+}
+
+/// `nested` | `nested = <PartialType>` for `#[derive(bok::Partial)]` fields.
+#[cfg(feature = "partial")]
+#[derive(Clone)]
+pub(crate) struct PartialNestedAtom(pub(crate) PartialNestedMode, pub(crate) Span);
+
+#[cfg(feature = "partial")]
+impl PartialNestedAtom {
+    pub(crate) fn try_parse(kw: &str, span: Span, input: ParseStream<'_>) -> Result<Option<Self>> {
+        match kw {
+            "nested" => {
+                let parsed = parse_partial_nested(input)?;
+                Ok(Some(Self(parsed, span)))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
+#[cfg(all(
+    any(
+        feature = "with",
+        feature = "getters",
+        feature = "builder",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    ),
+    not(feature = "partial")
+))]
+pub(crate) fn skip_partial_nested_atom(
+    kw: &str,
+    _span: Span,
+    input: ParseStream<'_>,
+) -> Result<bool> {
+    match kw {
+        "nested" => {
+            parse_partial_nested(input)?;
             Ok(true)
         }
         _ => Ok(false),
@@ -523,7 +627,8 @@ impl BuilderAffixAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -583,7 +688,8 @@ impl SetterAffixAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -634,7 +740,8 @@ impl FieldConvAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "with", feature = "builder"))
 ))]
@@ -691,7 +798,8 @@ impl BuilderNaming {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -747,7 +855,8 @@ impl ToBuilderAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]
@@ -811,7 +920,8 @@ impl DefaultsClause {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(any(feature = "defaults-toml", feature = "defaults-yaml"))
 ))]
@@ -868,7 +978,8 @@ impl FieldGetterAtom {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ),
     not(feature = "builder")
 ))]

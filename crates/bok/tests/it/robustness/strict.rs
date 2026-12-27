@@ -104,6 +104,17 @@ pub(crate) struct StrictDefaultsRecord {
     pub(crate) port: u16,
 }
 
+#[cfg(feature = "partial")]
+/// Strictly linted partial overlay target.
+#[derive(Clone, Debug, Default, PartialEq, Eq, bok::Partial)]
+#[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
+pub(crate) struct StrictPartialRecord {
+    /// Target host.
+    pub(crate) host: String,
+    /// Optional tag.
+    pub(crate) tag: Option<u16>,
+}
+
 #[test]
 fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
     let builder = StrictBuilderRecord::builder("api.example.com")
@@ -147,5 +158,16 @@ fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
     {
         assert_eq!(StrictDefaultsRecord::DEFAULTS.name, "bok-service");
         assert_eq!(StrictDefaultsRecord::DEFAULTS.port, 8080);
+    }
+
+    #[cfg(feature = "partial")]
+    {
+        let base = StrictPartialRecord::default();
+        let next = base.with_partial(PartialStrictPartialRecord {
+            host: Some(String::from("edge.example.com")),
+            tag: Some(9),
+        });
+        assert_eq!(next.host, "edge.example.com");
+        assert_eq!(next.tag, Some(9));
     }
 }

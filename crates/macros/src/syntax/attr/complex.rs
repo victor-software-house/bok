@@ -2,16 +2,17 @@
 //! `getter(...)`, `inline(...)`, `on(...)`, `map = |...|`, `each = "..."`,
 //! `default [= expr]`) built directly over generated sub-grammar ASTs.
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream};
+use quote::quote;
 #[cfg(feature = "builder")]
 use syn::Visibility;
 use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::token::Paren;
-use syn::{Expr, ExprClosure, Result, Token, parenthesized};
+use syn::{Expr, ExprClosure, Meta, Path as RustPath, Result, Token, Type, parenthesized};
 #[cfg(any(feature = "with", feature = "builder"))]
-use syn::{GenericArgument, PathArguments, ReturnType, Type, TypePath};
+use syn::{GenericArgument, PathArguments, ReturnType, TypePath};
 
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::generated::atoms::InputConvAtom;
@@ -34,6 +35,8 @@ use super::parse::parse_ident_stem;
 use super::policies::DefaultFallback;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::policies::InlineMode;
+#[cfg(feature = "partial")]
+use super::policies::PartialNestedMode;
 #[cfg(feature = "builder")]
 use super::policies::{
     BuilderDerives, BuilderGetterConfig, BuilderGetterToggle, GetterReturn, IntoFutureMode,
@@ -397,6 +400,92 @@ pub(crate) fn parse_field_getter_enabled(
         vis: vis.get().cloned(),
         mode: mode.unwrap_or(GetterReturn::Smart),
     }))
+}
+
+/// Parses `nested` or `nested = <PartialType>` inside `#[bok(partial(...))]`.
+#[cfg(feature = "partial")]
+pub(crate) fn parse_partial_nested(input: ParseStream<'_>) -> Result<PartialNestedMode> {
+    if input.peek(Token![=]) {
+        input.parse::<Token![=]>()?;
+        let ty: Type = input.parse()?;
+        Ok(PartialNestedMode::Custom(Box::new(ty)))
+    } else {
+        Ok(PartialNestedMode::Auto)
+    }
+}
+
+/// Validates `nested [= Type]` when `partial` is disabled.
+#[cfg(not(feature = "partial"))]
+pub(crate) fn parse_partial_nested(input: ParseStream<'_>) -> Result<()> {
+    if input.peek(Token![=]) {
+        input.parse::<Token![=]>()?;
+        let _ty: Type = input.parse()?;
+    }
+    Ok(())
+}
+
+/// Parses `derive(Clone, Debug, serde::Deserialize, ...)` inside
+/// `#[bok(partial(...))]`.
+#[cfg(feature = "partial")]
+pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<Vec<RustPath>> {
+    let content;
+    parenthesized!(content in input);
+    let paths = Punctuated::<RustPath, Token![,]>::parse_terminated(&content)?;
+    if paths.is_empty() {
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[bok(partial(derive(...)))]` requires at least one trait"),
+            help: Some("remove empty `derive()` or use `no_derive` to clear defaults"),
+            span: content.span(),
+        }
+        .into());
+    }
+    Ok(paths.into_iter().collect())
+}
+
+/// Validates `partial(derive(...))` when `partial` is disabled.
+#[cfg(not(feature = "partial"))]
+pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<()> {
+    let content;
+    parenthesized!(content in input);
+    let paths = Punctuated::<RustPath, Token![,]>::parse_terminated(&content)?;
+    if paths.is_empty() {
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[bok(partial(derive(...)))]` requires at least one trait"),
+            help: Some("remove empty `derive()` or use `no_derive` to clear defaults"),
+            span: content.span(),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+/// Parses `attr(serde(default), allow(...))` forwarded onto the partial item or
+/// field.
+#[cfg(feature = "partial")]
+pub(crate) fn parse_partial_attrs(input: ParseStream<'_>) -> Result<Vec<TokenStream>> {
+    parse_partial_attr_list(input)
+}
+
+/// Validates `partial(attr(...))` when `partial` is disabled.
+#[cfg(not(feature = "partial"))]
+pub(crate) fn parse_partial_attrs(input: ParseStream<'_>) -> Result<()> {
+    let _ = parse_partial_attr_list(input)?;
+    Ok(())
+}
+
+fn parse_partial_attr_list(input: ParseStream<'_>) -> Result<Vec<TokenStream>> {
+    let content;
+    parenthesized!(content in input);
+    let metas = Punctuated::<Meta, Token![,]>::parse_terminated(&content)?;
+    if metas.is_empty() {
+        return Err(MacroError::InvalidUsage {
+            message: String::from("`#[bok(partial(attr(...)))]` requires at least one attribute"),
+            help: None,
+            span: content.span(),
+        }
+        .into());
+    }
+    Ok(metas.into_iter().map(|meta| quote! { #[#meta] }).collect())
 }
 
 /// Validates `#[bok(getter...)]` syntax when `builder` is disabled.

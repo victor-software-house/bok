@@ -91,3 +91,14 @@ fields = [
   { key = "display", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "display" },
   { key = "from_str", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "from_str" },
 ]
+
+[[sections]]
+name = "partial"
+cfg = "partial"
+fields = [
+  { key = "prefix", no_key = "no_prefix", parser = "prefix_pair", field = "prefix" },
+  { key = "suffix", no_key = "no_suffix", parser = "suffix_pair", field = "suffix" },
+  { key = "default", parser = "toggle", on = "DefaultImplMode::Emit", off = "DefaultImplMode::Omit", field = "default_impl" },
+  { key = "wrap_option", parser = "toggle", on = "WrapOptionMode::Wrap", off = "WrapOptionMode::Flatten", field = "wrap_option" },
+  { key = "derives", parser = "path_array", field = "derives" },
+]

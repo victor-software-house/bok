@@ -19,7 +19,8 @@ use super::super::generated::atoms::ConstAtom;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use super::super::generated::atoms::DefaultImplAtom;
 #[cfg(feature = "with")]
@@ -140,7 +141,8 @@ impl ContainerSlots {
     #[cfg(any(
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     pub(super) fn apply_default_impl(
         &mut self,

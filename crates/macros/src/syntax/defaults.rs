@@ -18,6 +18,7 @@ pub(crate) use self::generated::{DURATION_SPECS, DurationSpec, format_canonical}
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::generated::{LeafClass, leaf_class};

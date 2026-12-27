@@ -1,0 +1,5 @@
+error: `name` cannot be combined with `prefix/suffix`
+ --> tests/ui/compile_fail_partial/partial_conflicting_name_and_prefix.rs:4:15
+  |
+4 | #[bok(partial(name = "Patch", prefix = "My"))]
+  |               ^^^^

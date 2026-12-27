@@ -4,7 +4,7 @@ use std::path::{Component, Path as FsPath};
 use std::result::Result as StdResult;
 
 use proc_macro2::Span;
-use syn::{Ident, Result, parse_str};
+use syn::{Ident, Path as RustPath, Result, parse_str};
 use toml_edit::{Item, Table};
 
 use crate::attr::PrefixPolicy;
@@ -140,6 +140,18 @@ impl<'a> TableReader<'a> {
             out.push(text.to_owned());
         }
         Ok(out)
+    }
+
+    pub(crate) fn path_array(&self, key: &str) -> Result<Option<Vec<String>>> {
+        if !self.contains(key) {
+            return Ok(None);
+        }
+        let entries = self.str_array(key)?;
+        for raw in &entries {
+            parse_str::<RustPath>(raw)
+                .map_err(|err| self.error(format!("invalid `{key}` path `{raw}`: {err}"), None))?;
+        }
+        Ok(Some(entries))
     }
 
     pub(crate) fn subtable(&self, key: &str) -> Result<Option<Self>> {

@@ -36,15 +36,23 @@ use crate::attr::ConstMode;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use crate::attr::DefaultImplMode;
 #[cfg(feature = "with")]
 use crate::attr::NestedDefault;
-#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "partial"
+))]
 use crate::attr::PrefixPolicy;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use crate::attr::UnknownPolicy;
+#[cfg(feature = "partial")]
+use crate::attr::WrapOptionMode;
 use crate::attr::emit_dep_track;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::{BoolPolicy, IntoPolicy};
@@ -114,6 +122,17 @@ pub(crate) struct EnumStrCrateConfig {
     pub(crate) from_str: Option<EmitToggle>,
 }
 
+/// Crate-level defaults for `#[derive(bok::Partial)]`.
+#[cfg(feature = "partial")]
+#[derive(Clone, Default)]
+pub(crate) struct PartialCrateConfig {
+    pub(crate) prefix: PrefixPolicy,
+    pub(crate) suffix: PrefixPolicy,
+    pub(crate) default_impl: Option<DefaultImplMode>,
+    pub(crate) wrap_option: Option<WrapOptionMode>,
+    pub(crate) derives: Vec<String>,
+}
+
 /// Resolved crate-level configuration loaded from `[package.metadata.bok]`.
 #[derive(Clone, Default)]
 pub(crate) struct CrateConfig {
@@ -137,6 +156,8 @@ pub(crate) struct CrateConfig {
     pub(crate) defaults: DefaultsCrateConfig,
     #[cfg(feature = "enum-str")]
     pub(crate) enum_str: EnumStrCrateConfig,
+    #[cfg(feature = "partial")]
+    pub(crate) partial: PartialCrateConfig,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

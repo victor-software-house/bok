@@ -16,7 +16,8 @@ use thiserror::Error;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 const AMBIGUOUS_BUILDER_AFFIX_HELP: &str =
     "use explicit `setter_prefix`/`no_setter_prefix` or `getter_prefix`/`no_getter_prefix`";
@@ -39,7 +40,7 @@ pub(crate) enum MacroError {
     #[error("duplicate or conflicting `#[bok({group})]` option")]
     DuplicateOption { group: &'static str, span: Span },
     /// Two clashing options on the same item or field.
-    #[cfg(any(feature = "with", feature = "builder"))]
+    #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
     #[error("`{left}` cannot be combined with `{right}`")]
     Conflict {
         left: &'static str,
@@ -52,7 +53,8 @@ pub(crate) enum MacroError {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     #[error(
         "`{key}` must be scoped to its owning derive{}",
@@ -69,7 +71,8 @@ pub(crate) enum MacroError {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     #[error(
         "ambiguous `{key}` on `Builder`{}",
@@ -82,7 +85,8 @@ pub(crate) enum MacroError {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     #[error("nested `#[bok({scope}(...))]` scope is not allowed inside another derive scope")]
     NestedScope { scope: String, span: Span },
@@ -157,7 +161,8 @@ impl MacroError {
                 feature = "getters",
                 feature = "builder",
                 feature = "defaults-toml",
-                feature = "defaults-yaml"
+                feature = "defaults-yaml",
+                feature = "partial"
             ))]
             Self::UnscopedAffix {
                 span,
@@ -166,7 +171,7 @@ impl MacroError {
             }
             | Self::AmbiguousBuilderAffix { span, key: _ }
             | Self::NestedScope { span, scope: _ } => *span,
-            #[cfg(any(feature = "with", feature = "builder"))]
+            #[cfg(any(feature = "with", feature = "builder", feature = "partial"))]
             Self::Conflict {
                 span,
                 left: _,
@@ -214,7 +219,8 @@ impl<'a> HelpLine<'a> {
         feature = "getters",
         feature = "builder",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     ))]
     const fn required(tip: &'a str) -> Self {
         Self(Some(tip))

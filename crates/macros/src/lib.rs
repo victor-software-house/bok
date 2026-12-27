@@ -13,13 +13,16 @@ mod defaults_derive;
 mod enum_str;
 #[cfg(feature = "getters")]
 mod getters;
+#[cfg(feature = "partial")]
+mod partial;
 #[cfg(any(
     feature = "with",
     feature = "getters",
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 mod syntax;
 #[cfg(feature = "with")]
@@ -31,7 +34,8 @@ mod with;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 use syn::Error;
 
@@ -41,7 +45,8 @@ use syn::Error;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::attr;
 #[cfg(any(feature = "enum-str", feature = "builder"))]
@@ -51,7 +56,8 @@ pub(crate) use self::syntax::case;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::classify;
 #[cfg(any(
@@ -60,7 +66,8 @@ pub(crate) use self::syntax::classify;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::config;
 #[cfg(any(
@@ -69,7 +76,8 @@ pub(crate) use self::syntax::config;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::defaults;
 #[cfg(any(
@@ -78,7 +86,8 @@ pub(crate) use self::syntax::defaults;
     feature = "builder",
     feature = "enum-str",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::error;
 #[cfg(any(feature = "with", feature = "builder"))]
@@ -88,7 +97,8 @@ pub(crate) use self::syntax::setter;
     feature = "getters",
     feature = "builder",
     feature = "defaults-toml",
-    feature = "defaults-yaml"
+    feature = "defaults-yaml",
+    feature = "partial"
 ))]
 pub(crate) use self::syntax::type_pattern;
 
@@ -165,6 +175,20 @@ pub fn derive_defaults(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
         .into()
 }
 
+/// Derives a companion `Partial<Name>` overlay struct with optional fields,
+/// `.apply_to()`, `.merge()`, `.merged()`, `.is_empty()`, and
+/// `Target::apply_partial()` / `Target::with_partial()`.
+///
+/// Configure the generated name, derives, forwarded attributes, nested
+/// partials, and `Option<T>` wrapping with `#[bok(partial(...))]`.
+#[cfg(feature = "partial")]
+#[proc_macro_derive(Partial, attributes(bok))]
+pub fn derive_partial(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
+    partial::expand(input.into())
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 #[cfg(all(
     test,
     any(
@@ -173,7 +197,8 @@ pub fn derive_defaults(input: proc_macro::TokenStream) -> proc_macro::TokenStrea
         feature = "builder",
         feature = "enum-str",
         feature = "defaults-toml",
-        feature = "defaults-yaml"
+        feature = "defaults-yaml",
+        feature = "partial"
     )
 ))]
 pub(crate) fn snapshot_case_settings(ctx: &rstest::Context) -> insta::Settings {

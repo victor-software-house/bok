@@ -1,0 +1,6 @@
+error: partial struct name would match the target struct with both `no_prefix` and no `suffix`
+       help: set `#[bok(partial(name = "..."))]` or a non-empty `prefix`/`suffix`
+ --> tests/ui/compile_fail_partial/partial_no_prefix_without_suffix.rs:5:8
+  |
+5 | struct BadCollision {
+  |        ^^^^^^^^^^^^
