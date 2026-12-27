@@ -1,5 +1,11 @@
 # Changelog
 
+## bok [0.0.2](https://github.com/victor-software-house/bok/compare/v0.0.1...v0.0.2) - 2026-12-27
+
+- Add full `bon` parity across `Builder`, `#[bok::builder]`, `With`, `Getters`, `EnumStr`, and `Defaults`.
+  Support `const` builders, `start_fn`, `on(...)` rules, `push`/`insert` accumulators, inline `Defaults`, and `EnumStr` `trim` and `parse_str`.
+  Harden `#![no_implicit_prelude]` and `#![no_std]` hygiene and add full robustness and UI test coverage ([`ee1b27f`](https://github.com/victor-software-house/bok/commit/ee1b27fcd6b32b3f22b0f96fec0a73576a6881ab)).
+
 ## bok [0.0.1](https://github.com/victor-software-house/bok/compare/v0.0.1-rc.3...v0.0.1) - 2026-12-26
 
 - Add `#[derive(bok::With)]` and shared `#[bok(...)]` options for fluent struct updates ([`e0d9328`](https://github.com/victor-software-house/bok/commit/e0d9328b38023473253835d7254aae2bca35b441)).
