@@ -13,7 +13,7 @@ use syn::{Error, Result};
 #[cfg(feature = "defaults-toml")]
 use toml_edit::{Document, Item, Value};
 
-use crate::defaults::MacroDefaults;
+use crate::defaults::format_canonical;
 
 /// Supported declarative defaults file formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub(crate) enum SourceFormat {
 impl SourceFormat {
     pub(crate) fn from_name(raw: &str, span: Span) -> Result<Self> {
         let lower = raw.to_ascii_lowercase();
-        match MacroDefaults::get().format_canonical(&lower) {
+        match format_canonical(&lower) {
             Some("toml") => Ok(Self::Toml),
             Some("yaml") => Ok(Self::Yaml),
             _ => Err(Error::new(
@@ -46,7 +46,7 @@ impl SourceFormat {
                 r#"cannot infer format from path without an extension; pass `#[bok(format = "toml")]` or `#[bok(format = "yaml")]`"#,
             ));
         };
-        match MacroDefaults::get().format_canonical(&ext) {
+        match format_canonical(&ext) {
             Some("toml") => Ok(Self::Toml),
             Some("yaml") => Ok(Self::Yaml),
             _ => Err(Error::new(

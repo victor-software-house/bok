@@ -103,7 +103,7 @@ struct WideConfig {
     f22: u16,
     f23: bool,
     f24: Option<String>,
-    #[bok(iter_into, default)]
+    #[bok(iter, default)]
     f25: Vec<String>,
 }
 

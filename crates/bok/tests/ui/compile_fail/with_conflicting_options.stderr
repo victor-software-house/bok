@@ -1,0 +1,11 @@
+error: duplicate or conflicting `#[bok(into/exact)]` option
+ --> tests/ui/compile_fail/with_conflicting_options.rs:5:17
+  |
+5 |     #[bok(into, exact)]
+  |                 ^^^^^
+
+error: duplicate or conflicting `#[bok(flag/bool_param)]` option
+ --> tests/ui/compile_fail/with_conflicting_options.rs:7:17
+  |
+7 |     #[bok(flag, bool_param)]
+  |                 ^^^^^^^^^^

@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err.to_string()
+---
+ambiguous `no_prefix` on `Builder`
+help: use explicit `setter_prefix`/`no_setter_prefix` or `getter_prefix`/`no_getter_prefix`

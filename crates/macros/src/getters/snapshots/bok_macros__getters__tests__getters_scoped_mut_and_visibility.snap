@@ -10,12 +10,12 @@ impl<T> Record<T> {
     }
     /// Returns `tag`.
     #[must_use]
-    pub(crate) fn tag(&self) -> &str {
+    pub(crate) fn read_tag(&self) -> &str {
         ::core::ops::Deref::deref(&self.r#type)
     }
     /// Returns a mutable reference to `tag`.
     #[must_use]
-    pub(crate) const fn tag_mut(&mut self) -> &mut String {
+    pub(crate) const fn read_tag_mut(&mut self) -> &mut String {
         &mut self.r#type
     }
     /// Returns `payload`.

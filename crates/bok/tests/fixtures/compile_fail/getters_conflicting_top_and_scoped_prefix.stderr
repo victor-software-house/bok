@@ -1,5 +1,0 @@
-error: duplicate or conflicting `#[bok(prefix/no_prefix)]` option
- --> tests/fixtures/compile_fail/getters_conflicting_top_and_scoped_prefix.rs:4:30
-  |
-4 | #[bok(prefix = "a_", getters(prefix = "b_"))]
-  |                              ^^^^^^

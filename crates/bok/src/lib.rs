@@ -42,8 +42,11 @@
 //! # }
 //! ```
 //!
-//! ## Structured errors and typestate
+//! ## Structured errors, crate config, and typestate
 //!
+//! - `[package.metadata.bok]` (or an external `config = "bok.toml"` file) sets
+//!   crate-wide defaults, per-derive policies, and custom `copy_types` shared
+//!   across [`Getters`] and [`Builder`] getters.
 //! - [`ParseEnumError`], [`ParseEnumReason`], [`CaseSensitivity`], and
 //!   [`ParseEnumFormatter`] provide `#![no_std]` `Copy` error metadata and
 //!   deferred i18n formatting for [`EnumStr`].

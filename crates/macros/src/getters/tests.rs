@@ -48,11 +48,11 @@ fn expands_smart_borrowed_views_and_overrides() {
 fn expands_scoped_options_custom_prefix_and_mut_opt_out() {
     let output = render_expansion(indoc! {r#"
         #[derive(Getters)]
-        #[bok(mut, with(prefix = "set_"), getters(vis = pub(crate)), defaults(file = "cfg.toml"))]
+        #[bok(mut, exact, with(prefix = "set_"), getters(vis = pub(crate)), defaults(file = "cfg.toml"))]
         pub struct Record<T> {
             #[bok(no_mut)]
             id: u64,
-            #[bok(getters(rename = "tag"))]
+            #[bok(getters(rename = "tag", prefix = "read_"))]
             r#type: String,
             #[bok(getters(skip))]
             hidden: usize,
@@ -67,9 +67,11 @@ fn expands_suffix_cfg_and_deprecated_getters() {
     let output = render_expansion(indoc! {r#"
         #[deprecated(since = "0.0.1", note = "use NextRecord")]
         #[derive(Getters)]
-        #[bok(suffix = "_val", mut)]
+        #[bok(getters(suffix = "_val"), mut)]
         pub struct Suffixed {
             port: u16,
+            #[bok(getters(no_suffix))]
+            raw_port: u16,
             #[cfg(feature = "extra")]
             host: String,
         }
@@ -92,10 +94,10 @@ fn expands_suffix_cfg_and_deprecated_getters() {
     r#"pub struct Bad { #[bok(rename = "Self")] pub count: u32 }"#
 )]
 #[case::typo_option_suggests("pub struct Bad { #[bok(derefx)] pub count: u32 }")]
-#[case::conflicting_top_and_scoped_prefix(
-    r#"#[bok(prefix = "a_", getters(prefix = "b_"))] pub struct Bad { pub port: u16 }"#
-)]
-#[case::invalid_suffix(r#"#[bok(suffix = "-bad")] pub struct Bad { pub port: u16 }"#)]
+#[case::unscoped_prefix_rejected(r#"#[bok(prefix = "get_")] pub struct Bad { pub port: u16 }"#)]
+#[case::unscoped_suffix_rejected(r#"#[bok(suffix = "_val")] pub struct Bad { pub port: u16 }"#)]
+#[case::empty_suffix_rejected(r#"#[bok(getters(suffix = ""))] pub struct Bad { pub port: u16 }"#)]
+#[case::invalid_suffix(r#"#[bok(getters(suffix = "-bad"))] pub struct Bad { pub port: u16 }"#)]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));

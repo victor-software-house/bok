@@ -125,12 +125,34 @@ impl<__BokState: custom_state::State> CustomMaker<__BokState> {
     }
     /// Sets `port`.
     #[must_use]
-    pub fn port(self, value: u16) -> CustomMaker<custom_state::SetPort<__BokState>> {
+    pub fn set_port(self, value: u16) -> CustomMaker<custom_state::SetPort<__BokState>> {
         CustomMaker {
             __bok_field_type: self.__bok_field_type,
             __bok_field_port: value,
             __bok_state: ::core::marker::PhantomData,
         }
+    }
+    /// Returns `kind`.
+    #[must_use]
+    pub(crate) fn read_kind(&self) -> &str
+    where
+        __BokState::Type: my_bok::state::AssignedSlot<custom_state::members::Type>,
+    {
+        ::core::ops::Deref::deref(
+            <__BokState::Type as my_bok::state::AssignedSlot<
+                custom_state::members::Type,
+            >>::as_value(&self.__bok_field_type),
+        )
+    }
+    /// Returns `port`.
+    #[must_use]
+    pub fn port(&self) -> u16
+    where
+        __BokState::Port: my_bok::state::AssignedSlot<custom_state::members::Port>,
+    {
+        *(<__BokState::Port as my_bok::state::AssignedSlot<
+            custom_state::members::Port,
+        >>::as_value(&self.__bok_field_port))
     }
     /// Builds [`Service`].
     #[must_use]

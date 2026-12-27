@@ -12,7 +12,7 @@ use syn::{Error, Ident, PathSegment, Result, Type};
 
 use super::node::ConfigNode;
 use crate::classify::type_args;
-use crate::defaults::{DurationSpec, MacroDefaults};
+use crate::defaults::{DURATION_SPECS, DurationSpec};
 
 pub(super) fn emit_char(node: &ConfigNode, field_name: &str, span: Span) -> Result<TokenStream> {
     let text = expect_str(node, "char", field_name, span)?;
@@ -196,7 +196,7 @@ pub(super) fn emit_duration(
         .checked_mul(spec.scale)
         .ok_or_else(|| Error::new(span, format!("Duration `{text}` overflows u64 seconds")))?;
     let lit = Literal::u64_suffixed(scaled);
-    let ctor = Ident::new(&spec.ctor, span);
+    let ctor = Ident::new(spec.ctor, span);
     Ok(quote! { ::core::time::Duration::#ctor(#lit) })
 }
 
@@ -296,14 +296,11 @@ fn sock_v6_tokens(addr: SocketAddrV6) -> TokenStream {
 }
 
 fn split_duration(text: &str) -> Option<(&str, &'static DurationSpec)> {
-    MacroDefaults::get()
-        .duration_specs()
-        .iter()
-        .find_map(|spec| {
-            let digits = text.strip_suffix(spec.suffix.as_str())?;
-            (!digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit()))
-                .then_some((digits, spec))
-        })
+    DURATION_SPECS.iter().find_map(|spec| {
+        let digits = text.strip_suffix(spec.suffix)?;
+        (!digits.is_empty() && digits.chars().all(|ch| ch.is_ascii_digit()))
+            .then_some((digits, spec))
+    })
 }
 
 pub(super) fn expect_str<'a>(
@@ -359,7 +356,7 @@ pub(super) fn unsupported_field(ty: &Type, field_name: &str, span: Span) -> Erro
     Error::new(
         span.join(ty.span()).unwrap_or(span),
         format!(
-            "unsupported field type for `{field_name}` in `#[derive(Defaults)]`; add `#[bok(nested)]`, `#[bok(with = |raw: T| ...)]`, or `#[bok(default = ...)]`"
+            "unsupported field type for `{field_name}` in `#[derive(Defaults)]`; add `#[bok(nested)]`, `#[bok(map = |raw: T| ...)]`, or `#[bok(default = ...)]`"
         ),
     )
 }

@@ -31,7 +31,7 @@ fn connect(
     allow_insecure: bool,
     #[bok(default = 3_u8)] retries: u8,
     tag: Option<String>,
-    #[bok(iter_into, default)] headers: BTreeMap<String, String>,
+    #[bok(iter, default)] headers: BTreeMap<String, String>,
 ) -> String {
     if allow_insecure && port == 443 {
         port = 80;
@@ -51,7 +51,7 @@ fn select_prefix(input: &str, #[bok(default = 4_usize)] limit: usize) -> &str {
 #[bok::builder(finish_fn = "send", overwritable)]
 async fn fetch_async<'a, T: Clone + Send, const N: usize>(
     label: &'a str,
-    #[bok(with = |a: u16, b: u16| (a, b))] ports: (u16, u16),
+    #[bok(map = |a: u16, b: u16| (a, b))] ports: (u16, u16),
     #[bok(default)] fixed: [T; N],
 ) -> (String, (u16, u16), [T; N])
 where

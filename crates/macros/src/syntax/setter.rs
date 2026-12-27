@@ -6,37 +6,39 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Error, Result, Type};
 
-pub(crate) use self::extra::{accum_params_and_stmt, custom_with_emission};
+pub(crate) use self::extra::{accum_params_and_stmt, conv_emission};
 #[cfg(feature = "with")]
 use crate::attr::NestedDefault;
 #[cfg(feature = "builder")]
 use crate::attr::OverwritePolicy;
 use crate::attr::{
-    BoolPolicy, BoolSetterPolicy, CustomWithTarget, FieldMode, FieldOptions, FieldReqPolicy,
-    IntoPolicy, IterMode, StructOptions,
+    BoolPolicy, FieldConv, FieldMode, FieldOptions, FieldReqPolicy, IntoPolicy, StructOptions,
 };
 use crate::classify::{
     CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
 };
 use crate::type_pattern::matches_type_pattern;
 
-/// How a setter takes its value.
+/// How a setter takes one value.
 #[derive(Clone, Copy)]
 pub(crate) enum Conversion {
     Exact,
     Into,
 }
 
-/// Resolved per-field policy after layering `#[bok(on(...))]` and field opts.
-#[derive(Clone, Copy)]
+/// Resolved per-field policy after layering crate config, struct defaults,
+/// `#[bok(on(...))]`, and field options.
+#[derive(Clone)]
 pub(crate) struct ResolvedPolicy {
     pub(crate) into: IntoPolicy,
     pub(crate) bool_policy: BoolPolicy,
     pub(crate) required: FieldReqPolicy,
     #[cfg(feature = "builder")]
     pub(crate) overwrite: OverwritePolicy,
-    pub(crate) iter_from_on: Option<IterMode>,
-    pub(crate) bool_setter: BoolSetterPolicy,
+    #[cfg(feature = "builder")]
+    pub(crate) default_from_on: bool,
+    pub(crate) iter_from_on: bool,
+    pub(crate) conv_from_on: Option<FieldConv>,
 }
 
 /// Resolves effective field policy from struct defaults, `on(...)`, and field
@@ -55,8 +57,10 @@ pub(crate) fn resolve_field_policy(
     let mut required = FieldReqPolicy::Infer;
     #[cfg(feature = "builder")]
     let mut overwrite = struct_opts.overwrite;
-    let mut iter_from_on = None;
-    let mut bool_setter = struct_opts.bool_setter;
+    #[cfg(feature = "builder")]
+    let mut default_from_on = false;
+    let mut iter_from_on = false;
+    let mut conv_from_on = None;
 
     for rule in &struct_opts.on_rules {
         if !matches_type_pattern(&rule.pattern, ty) {
@@ -72,33 +76,34 @@ pub(crate) fn resolve_field_policy(
             required = FieldReqPolicy::Required;
         }
         #[cfg(feature = "builder")]
-        if rule.policies.overwritable {
-            overwrite = OverwritePolicy::Overwritable;
+        if let Some(ow) = rule.policies.overwrite {
+            overwrite = ow;
         }
-        if let Some(mode) = rule.policies.iter {
-            iter_from_on = Some(mode);
+        #[cfg(feature = "builder")]
+        if rule.policies.default {
+            default_from_on = true;
         }
-        if rule.policies.no_bool_setter {
-            bool_setter = BoolSetterPolicy::Omit;
+        if rule.policies.iter {
+            iter_from_on = true;
+        }
+        if let Some(conv) = &rule.policies.conv {
+            conv_from_on = Some(conv.clone());
         }
     }
 
-    if let Some((p, _)) = field_opts.into {
+    if let Some(p) = field_opts.into.copied() {
         into = p;
     }
-    if let Some((p, _)) = field_opts.bool_policy {
+    if let Some(p) = field_opts.bool_policy.copied() {
         bool_policy = p;
     }
     #[cfg(feature = "builder")]
-    if field_opts.required.is_some() {
+    if field_opts.required.is_set() {
         required = FieldReqPolicy::Required;
     }
     #[cfg(feature = "builder")]
-    if field_opts.overwritable.is_some() {
-        overwrite = OverwritePolicy::Overwritable;
-    }
-    if field_opts.no_bool_setter.is_some() {
-        bool_setter = BoolSetterPolicy::Omit;
+    if let Some(ow) = field_opts.overwritable.copied() {
+        overwrite = ow;
     }
 
     ResolvedPolicy {
@@ -107,29 +112,29 @@ pub(crate) fn resolve_field_policy(
         required,
         #[cfg(feature = "builder")]
         overwrite,
+        #[cfg(feature = "builder")]
+        default_from_on,
         iter_from_on,
-        bool_setter,
+        conv_from_on,
     }
 }
 
 /// Resolved setter shape for one field or param.
 pub(crate) enum SetterStrategy {
     Skip,
-    Flag {
-        bool_setter: BoolSetterPolicy,
-    },
+    Flag,
     Nested(Box<Type>),
     NestedOption(Box<Type>),
     Iter {
-        mode: IterMode,
+        into: IntoPolicy,
         shape: Box<CollectionShape>,
     },
-    CustomWith {
-        target: Box<CustomWithTarget>,
+    Conv {
+        conv: Box<FieldConv>,
         ty: Box<Type>,
     },
-    CustomWithOption {
-        target: Box<CustomWithTarget>,
+    ConvOption {
+        conv: Box<FieldConv>,
         inner: Box<Type>,
     },
     Optional {
@@ -148,40 +153,44 @@ pub(crate) fn resolve_setter_strategy(
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
 ) -> Result<SetterStrategy> {
-    if field_opts.skip.is_some() {
+    if field_opts.skip.is_set() {
         return Ok(SetterStrategy::Skip);
     }
     let policy = resolve_field_policy(ty, struct_opts, field_opts);
 
-    if let Some((mode, span)) = &field_opts.mode {
-        return resolve_explicit_mode(ty, mode, *span, policy.required);
+    if let Some((mode, span)) = field_opts.mode.pair() {
+        return resolve_explicit_mode(ty, mode, span, &policy);
     }
 
     #[cfg(feature = "with")]
     if struct_opts.nested_default == NestedDefault::Nested
-        && field_opts.no_nested.is_none()
-        && field_opts.into.is_none()
-        && field_opts.bool_policy.is_none()
+        && !field_opts.no_nested.is_set()
+        && !field_opts.into.is_set()
+        && !field_opts.bool_policy.is_set()
         && field_opts.accumulators.is_empty()
         && is_nestable_composite(ty)
     {
         return Ok(SetterStrategy::Nested(Box::new(ty.clone())));
     }
 
-    if let Some(iter_mode) = policy.iter_from_on
+    if let Some(conv) = &policy.conv_from_on
+        && !field_opts.into.is_set()
+    {
+        return Ok(resolve_conv_strategy(ty, conv, policy.required));
+    }
+
+    if policy.iter_from_on
         && let Some(shape) = collection_shape(ty)
     {
         return Ok(SetterStrategy::Iter {
-            mode: iter_mode,
+            into: policy.into,
             shape: Box::new(shape),
         });
     }
 
     if matches!(classify(ty), FieldShape::Bool) {
         return Ok(match policy.bool_policy {
-            BoolPolicy::Flag => SetterStrategy::Flag {
-                bool_setter: policy.bool_setter,
-            },
+            BoolPolicy::Flag => SetterStrategy::Flag,
             BoolPolicy::Param => SetterStrategy::Direct {
                 ty: Box::new(ty.clone()),
                 conversion: Conversion::Exact,
@@ -189,7 +198,7 @@ pub(crate) fn resolve_setter_strategy(
         });
     }
 
-    if let Some((_, bool_span)) = field_opts.bool_policy {
+    if let Some(bool_span) = field_opts.bool_policy.span() {
         return Err(Error::new(
             bool_span,
             "`#[bok(flag)]` and `#[bok(bool_param)]` are only valid on `bool` fields",
@@ -228,39 +237,41 @@ fn resolve_explicit_mode(
     ty: &Type,
     mode: &FieldMode,
     span: Span,
-    required: FieldReqPolicy,
+    policy: &ResolvedPolicy,
 ) -> Result<SetterStrategy> {
     match mode {
         FieldMode::Nested => Ok(option_inner(ty).map_or_else(
             || SetterStrategy::Nested(Box::new(ty.clone())),
             |inner| SetterStrategy::NestedOption(Box::new(inner.clone())),
         )),
-        FieldMode::Iter(iter_mode) => {
+        FieldMode::Iter => {
             let Some(shape) = collection_shape(ty) else {
                 return Err(Error::new(
                     span,
-                    "`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)",
+                    "`#[bok(iter)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)",
                 ));
             };
             Ok(SetterStrategy::Iter {
-                mode: *iter_mode,
+                into: policy.into,
                 shape: Box::new(shape),
             })
         }
-        FieldMode::CustomWith(target) => {
-            if required == FieldReqPolicy::Infer
-                && let Some(inner) = option_inner(ty)
-            {
-                Ok(SetterStrategy::CustomWithOption {
-                    target: target.clone(),
-                    inner: Box::new(inner.clone()),
-                })
-            } else {
-                Ok(SetterStrategy::CustomWith {
-                    target: target.clone(),
-                    ty: Box::new(ty.clone()),
-                })
-            }
+        FieldMode::Conv(conv) => Ok(resolve_conv_strategy(ty, conv, policy.required)),
+    }
+}
+
+fn resolve_conv_strategy(ty: &Type, conv: &FieldConv, required: FieldReqPolicy) -> SetterStrategy {
+    if required == FieldReqPolicy::Infer
+        && let Some(inner) = option_inner(ty)
+    {
+        SetterStrategy::ConvOption {
+            conv: Box::new(conv.clone()),
+            inner: Box::new(inner.clone()),
+        }
+    } else {
+        SetterStrategy::Conv {
+            conv: Box::new(conv.clone()),
+            ty: Box::new(ty.clone()),
         }
     }
 }
@@ -309,45 +320,73 @@ pub(crate) fn option_params_and_exprs(
     }
 }
 
-/// Param type and collect expr for iter setters.
+/// Param type and collect expr for composable `#[bok(iter)]` setters.
 pub(crate) fn iter_param_and_collect(
-    mode: IterMode,
+    into_policy: IntoPolicy,
     shape: &CollectionShape,
 ) -> (TokenStream, TokenStream) {
-    match (mode, shape) {
-        (IterMode::Exact, CollectionShape::Sequence(elem)) => (
-            quote! { impl ::core::iter::IntoIterator<Item = #elem> },
-            quote! { ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items)) },
-        ),
-        (IterMode::Into, CollectionShape::Sequence(elem)) => (
-            quote! { impl ::core::iter::IntoIterator<Item = impl ::core::convert::Into<#elem>> },
-            quote! {
-                ::core::iter::Iterator::collect(
-                    ::core::iter::Iterator::map(
-                        ::core::iter::IntoIterator::into_iter(items),
-                        ::core::convert::Into::into,
+    match shape {
+        CollectionShape::Sequence(elem) => match resolve_conversion(elem, into_policy) {
+            Conversion::Exact => (
+                quote! { impl ::core::iter::IntoIterator<Item = #elem> },
+                quote! { ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items)) },
+            ),
+            Conversion::Into => (
+                quote! { impl ::core::iter::IntoIterator<Item = impl ::core::convert::Into<#elem>> },
+                quote! {
+                    ::core::iter::Iterator::collect(
+                        ::core::iter::Iterator::map(
+                            ::core::iter::IntoIterator::into_iter(items),
+                            ::core::convert::Into::into,
+                        )
                     )
-                )
-            },
-        ),
-        (IterMode::Exact, CollectionShape::Map { key, val }) => (
-            quote! { impl ::core::iter::IntoIterator<Item = (#key, #val)> },
-            quote! { ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items)) },
-        ),
-        (IterMode::Into, CollectionShape::Map { key, val }) => (
-            quote! {
-                impl ::core::iter::IntoIterator<
-                    Item = (impl ::core::convert::Into<#key>, impl ::core::convert::Into<#val>),
-                >
-            },
-            quote! {
-                ::core::iter::Iterator::collect(
-                    ::core::iter::Iterator::map(
-                        ::core::iter::IntoIterator::into_iter(items),
-                        |(key, val)| (::core::convert::Into::into(key), ::core::convert::Into::into(val)),
+                },
+            ),
+        },
+        CollectionShape::Map { key, val } => {
+            let key_conv = resolve_conversion(key, into_policy);
+            let val_conv = resolve_conversion(val, into_policy);
+            let k_ty = match key_conv {
+                Conversion::Into => quote! { impl ::core::convert::Into<#key> },
+                Conversion::Exact => quote! { #key },
+            };
+            let v_ty = match val_conv {
+                Conversion::Into => quote! { impl ::core::convert::Into<#val> },
+                Conversion::Exact => quote! { #val },
+            };
+            let collect = match (key_conv, val_conv) {
+                (Conversion::Exact, Conversion::Exact) => quote! {
+                    ::core::iter::Iterator::collect(::core::iter::IntoIterator::into_iter(items))
+                },
+                (Conversion::Into, Conversion::Exact) => quote! {
+                    ::core::iter::Iterator::collect(
+                        ::core::iter::Iterator::map(
+                            ::core::iter::IntoIterator::into_iter(items),
+                            |(key, val)| (::core::convert::Into::into(key), val),
+                        )
                     )
-                )
-            },
-        ),
+                },
+                (Conversion::Exact, Conversion::Into) => quote! {
+                    ::core::iter::Iterator::collect(
+                        ::core::iter::Iterator::map(
+                            ::core::iter::IntoIterator::into_iter(items),
+                            |(key, val)| (key, ::core::convert::Into::into(val)),
+                        )
+                    )
+                },
+                (Conversion::Into, Conversion::Into) => quote! {
+                    ::core::iter::Iterator::collect(
+                        ::core::iter::Iterator::map(
+                            ::core::iter::IntoIterator::into_iter(items),
+                            |(key, val)| (::core::convert::Into::into(key), ::core::convert::Into::into(val)),
+                        )
+                    )
+                },
+            };
+            (
+                quote! { impl ::core::iter::IntoIterator<Item = (#k_ty, #v_ty)> },
+                collect,
+            )
+        }
     }
 }

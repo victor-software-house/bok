@@ -2,4 +2,4 @@
 source: crates/macros/src/builder/fn_tests.rs
 expression: err
 ---
-`to_builder_fn` and `no_to_builder` only apply to `#[derive(bok::Builder)]` on structs
+`no_to_builder` only applies to `#[derive(bok::Builder)]` on structs

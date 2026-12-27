@@ -1,0 +1,42 @@
+[package]
+name = "demo"
+version = "0.1.0"
+
+[package.metadata.bok]
+into = "into"
+bool = "param"
+const = true
+crate = "::my_bok"
+copy_types = ["UserId", "Timestamp"]
+
+[package.metadata.bok.with]
+prefix = "set_"
+into = "exact"
+nested = true
+
+[package.metadata.bok.builder]
+setter_prefix = "set_"
+getter_prefix = "read_"
+overwritable = true
+getter = true
+to_builder = false
+default = true
+
+[package.metadata.bok.getters]
+no_prefix = true
+suffix = "_val"
+return = "deref"
+mut = true
+
+[package.metadata.bok.defaults]
+const = false
+default = false
+allow_unknown = true
+
+[package.metadata.bok.enum_str]
+rename_all = "snake_case"
+case_insensitive = true
+trim = true
+copy = true
+display = false
+from_str = false

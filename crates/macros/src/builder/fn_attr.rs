@@ -24,25 +24,32 @@ use super::spec::{
     BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
     StartFnFieldSpec, build_field_spec, build_start_fn_spec, resolve_crate_path,
 };
-use crate::attr::{
-    ConstMode, DefaultImplMode, DeriveTarget, FieldOptions, ParamMut, StructOptions, combine_error,
-    raw_stem,
-};
+use crate::attr::{ConstMode, DefaultImplMode, FieldOptions, ParamMut, StructOptions, raw_stem};
 use crate::case::{to_pascal_case, to_snake_case};
-use crate::defaults::MacroDefaults;
+use crate::config::CrateConfig;
+use crate::defaults::naming;
+use crate::error::{MacroError, combine_error};
 
 /// Expands `#[bok::builder(...)]` on a free function or `impl` block.
-pub(crate) fn expand_attr(attr: TokenStream, item: TokenStream) -> Result<TokenStream> {
-    let base_opts = parse_fn_builder_opts(attr)?;
+pub(crate) fn expand_attr_with_config(
+    attr: TokenStream,
+    item: TokenStream,
+    config: &CrateConfig,
+) -> Result<TokenStream> {
+    let base_opts = parse_fn_builder_opts(attr, config)?;
     let parsed: Item = parse2(item)?;
 
     match parsed {
-        Item::Fn(item_fn) => expand_free_fn(&item_fn, &base_opts),
-        Item::Impl(item_impl) => expand_impl_block(item_impl, &base_opts),
-        Item::Struct(item_struct) => Err(Error::new(
-            item_struct.ident.span(),
-            "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and `impl` blocks",
-        )),
+        Item::Fn(item_fn) => expand_free_fn(&item_fn, &base_opts, config),
+        Item::Impl(item_impl) => expand_impl_block(item_impl, &base_opts, config),
+        Item::Struct(item_struct) => Err(MacroError::InvalidUsage {
+            message: String::from(
+                "use `#[derive(bok::Builder)]` on structs; `#[bok::builder]` is for functions and `impl` blocks",
+            ),
+            help: None,
+            span: item_struct.ident.span(),
+        }
+        .into()),
         other @ (Item::Const(_)
         | Item::Enum(_)
         | Item::ExternCrate(_)
@@ -56,10 +63,14 @@ pub(crate) fn expand_attr(attr: TokenStream, item: TokenStream) -> Result<TokenS
         | Item::Union(_)
         | Item::Use(_)
         | Item::Verbatim(_)
-        | _) => Err(Error::new(
-            other.span(),
-            "`#[bok::builder]` only supports free functions and `impl` blocks",
-        )),
+        | _) => Err(MacroError::InvalidUsage {
+            message: String::from(
+                "`#[bok::builder]` only supports free functions and `impl` blocks",
+            ),
+            help: None,
+            span: other.span(),
+        }
+        .into()),
     }
 }
 
@@ -91,14 +102,17 @@ pub(super) fn validate_sig(sig: &Signature, opts: &StructOptions) -> Result<()> 
     Ok(())
 }
 
-fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenStream> {
+fn expand_free_fn(
+    item_fn: &ItemFn,
+    base_opts: &StructOptions,
+    config: &CrateConfig,
+) -> Result<TokenStream> {
     validate_sig(&item_fn.sig, base_opts)?;
     let mut opts = base_opts.clone();
     if item_fn.sig.constness.is_some() {
         opts.const_mode = ConstMode::Const;
     }
 
-    let naming = &MacroDefaults::get().naming;
     let fn_ident = &item_fn.sig.ident;
     let span = fn_ident.span();
     let vis = opts.vis.clone().unwrap_or_else(|| item_fn.vis.clone());
@@ -108,7 +122,7 @@ fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenSt
         format_ident!(
             "{}{}",
             to_pascal_case(&fn_stem),
-            naming.builder_suffix,
+            naming::BUILDER_SUFFIX,
             span = span
         )
     });
@@ -116,7 +130,7 @@ fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenSt
         format_ident!(
             "{}{}",
             to_snake_case(&fn_stem),
-            naming.state_mod_suffix,
+            naming::STATE_MOD_SUFFIX,
             span = span
         )
     });
@@ -124,8 +138,7 @@ fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenSt
     let finish_fn = opts
         .finish_fn
         .clone()
-        .unwrap_or_else(|| Ident::new(&naming.fn_finish_fn, span));
-    let prefix = opts.prefix.resolve(&naming.builder_prefix).to_owned();
+        .unwrap_or_else(|| Ident::new(naming::FN_FINISH_FN, span));
     let crate_path = resolve_crate_path(&opts)?;
 
     let mut generics = item_fn.sig.generics.clone();
@@ -163,16 +176,19 @@ fn expand_free_fn(item_fn: &ItemFn, base_opts: &StructOptions) -> Result<TokenSt
         state_mod,
         start_fn,
         finish_fn,
-        prefix,
+        setter_prefix: opts.prefix,
+        getter_prefix: opts.builder_getter_prefix,
         vis,
         cfg_attrs: attrs.cfg_attrs,
         deprecated_attrs: attrs.deprecated_attrs,
         generics,
         crate_path,
         const_mode: opts.const_mode,
-        default_impl: DefaultImplMode::None,
+        default_impl: DefaultImplMode::Omit,
         builder_derives: opts.builder_derives,
         into_future: opts.into_future,
+        extra_copy: config.copy_idents.clone(),
+        dep_track: config.dep_track(),
         start_fn_fields,
         direct_fields: Vec::new(),
         fields,
@@ -207,20 +223,24 @@ fn collect_fn_params(
         let cur_index = param_index;
         param_index += 1;
 
-        let field_opts = match FieldOptions::parse(&pat_ty.attrs, DeriveTarget::Builder) {
+        let field_opts = match FieldOptions::parse_fn_param(&pat_ty.attrs) {
             Ok(parsed) => parsed,
             Err(err) => {
                 combine_error(&mut errors, err);
                 continue;
             }
         };
-        if let Some((_, field_span)) = field_opts.builder_field {
+        if let Some(field_span) = field_opts.builder_field.span() {
             combine_error(
                 &mut errors,
-                Error::new(
-                    field_span,
-                    "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs",
-                ),
+                MacroError::InvalidUsage {
+                    message: String::from(
+                        "`#[bok(field)]` is only supported on `#[derive(Builder)]` structs",
+                    ),
+                    help: None,
+                    span: field_span,
+                }
+                .into(),
             );
             continue;
         }
@@ -243,7 +263,7 @@ fn collect_fn_params(
         }
         elider.elide_input_ty(&mut ty);
 
-        if field_opts.start_fn.is_some() {
+        if field_opts.start_fn.is_set() {
             start_fn_fields.push(build_start_fn_spec(
                 &ident,
                 custom_pat,
@@ -299,17 +319,26 @@ fn resolve_param_pat(
             Ok((ident.clone(), None, param_mut))
         }
         Pat::Wild(wild) => {
-            if let Some((renamed, span)) = &field_opts.rename {
-                let ident = Ident::new(renamed, *span);
-                Ok((ident, Some(pat.clone()), ParamMut::Immutable))
-            } else if field_opts.skip.is_some() || field_opts.default.is_some() {
-                let ident = format_ident!("__bok_wild_{index}", span = wild.span());
-                Ok((ident, Some(pat.clone()), ParamMut::Immutable))
-            } else {
-                Err(Error::new(
-                    wild.span(),
-                    r#"wildcard `_` parameter in `#[bok::builder]` requires `#[bok(rename = "...")]`, `#[bok(skip)]`, or `#[bok(default)]`"#,
-                ))
+            match (
+                field_opts.rename.pair(),
+                field_opts.skip.is_set() || field_opts.default.is_set(),
+            ) {
+                (Some((renamed, span)), _) => {
+                    let ident = Ident::new(renamed, span);
+                    Ok((ident, Some(pat.clone()), ParamMut::Immutable))
+                }
+                (None, true) => {
+                    let ident = format_ident!("__bok_wild_{index}", span = wild.span());
+                    Ok((ident, Some(pat.clone()), ParamMut::Immutable))
+                }
+                (None, false) => Err(MacroError::InvalidUsage {
+                    message: String::from(
+                        r#"wildcard `_` parameter in `#[bok::builder]` requires `#[bok(rename = "...")]`, `#[bok(skip)]`, or `#[bok(default)]`"#,
+                    ),
+                    help: None,
+                    span: wild.span(),
+                }
+                .into()),
             }
         }
         other @ (Pat::Const(_)
@@ -330,14 +359,18 @@ fn resolve_param_pat(
         | Pat::Type(_)
         | Pat::Verbatim(_)
         | _) => {
-            if let Some((renamed, span)) = &field_opts.rename {
-                let ident = Ident::new(renamed, *span);
+            if let Some((renamed, span)) = field_opts.rename.pair() {
+                let ident = Ident::new(renamed, span);
                 Ok((ident, Some(other.clone()), ParamMut::Immutable))
             } else {
-                Err(Error::new(
-                    other.span(),
-                    r#"destructured parameter pattern in `#[bok::builder]` requires `#[bok(rename = "...")]`"#,
-                ))
+                Err(MacroError::InvalidUsage {
+                    message: String::from(
+                        r#"destructured parameter pattern in `#[bok::builder]` requires `#[bok(rename = "...")]`"#,
+                    ),
+                    help: None,
+                    span: other.span(),
+                }
+                .into())
             }
         }
     }

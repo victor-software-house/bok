@@ -57,8 +57,8 @@ All `assert_eq!` error-text checks move to `insta` snapshots, reviewed line by l
 
 [bok-crate]: ../../../crates/bok/Cargo.toml
 [macros-crate]: ../../../crates/macros/Cargo.toml
-[defaults-toml]: ../../../crates/macros/src/assets/defaults.toml
-[defaults-parser]: ../../../crates/macros/src/syntax/defaults/parser.rs
+[defaults-toml]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/assets/defaults.toml
+[defaults-parser]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/syntax/defaults/parser.rs
 [builder-emit]: ../../../crates/macros/src/builder/emit.rs
 [fn-attr]: ../../../crates/macros/src/builder/fn_attr.rs
 [defaults-derive]: ../../../crates/macros/src/defaults_derive.rs

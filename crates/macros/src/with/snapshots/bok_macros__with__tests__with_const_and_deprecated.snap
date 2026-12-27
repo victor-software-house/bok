@@ -1,0 +1,46 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: const_out
+---
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ConstWith {
+    /// Returns `self` with `port` updated.
+    #[must_use]
+    pub const fn with_port(mut self, value: u16) -> Self {
+        self.port = value;
+        self
+    }
+    /// Sets `tls` to `true`.
+    #[must_use]
+    pub const fn with_tls(mut self) -> Self {
+        self.tls = true;
+        self
+    }
+    /// Sets `tls` to `false`.
+    #[must_use]
+    pub const fn without_tls(mut self) -> Self {
+        self.tls = false;
+        self
+    }
+    /// Sets `tag` to `Some(...)`.
+    #[must_use]
+    pub const fn with_tag(mut self, value: &'static str) -> Self {
+        self.tag = ::core::option::Option::Some(value);
+        self
+    }
+    /// Clears `tag` to `None`.
+    #[must_use]
+    pub const fn without_tag(mut self) -> Self {
+        self.tag = ::core::option::Option::None;
+        self
+    }
+    /// Sets `tag` from an `Option`.
+    #[must_use]
+    pub const fn maybe_tag(
+        mut self,
+        value: ::core::option::Option<&'static str>,
+    ) -> Self {
+        self.tag = value;
+        self
+    }
+}

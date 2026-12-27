@@ -6,14 +6,12 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Ident, Result, Type};
 
-use self::extra::{
-    emit_builder_accumulators, emit_custom_with_option_setters, emit_custom_with_setter,
-};
+use self::extra::{emit_builder_accumulators, emit_conv_option_setters, emit_conv_setter};
 use super::emit::SplitGenerics;
 use super::spec::{BuilderFieldSpec, BuilderSpec, FieldRequirement};
-use crate::attr::{BoolSetterPolicy, IterMode, field_docs, prefixed_ident};
+use crate::attr::{IntoPolicy, field_docs, prefixed_ident};
 use crate::classify::CollectionShape;
-use crate::defaults::MacroDefaults;
+use crate::defaults::naming;
 use crate::setter::{
     Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
     option_params_and_exprs,
@@ -26,32 +24,30 @@ pub(crate) fn emit_field_setters(
     split: &SplitGenerics,
 ) -> Result<TokenStream> {
     let state_mod = &spec.state_mod;
-    let st = split.state_ident();
-    let method_where = setter_where(spec, field, st, None);
+    let state = split.state_ident();
+    let method_where = setter_where(spec, field, state, None);
 
     let next_ident = &field.setter_state_ident;
-    let next_state = quote! { #state_mod::#next_ident<#st> };
+    let next_state = quote! { #state_mod::#next_ident<#state> };
     let next_args = split.builder_args(&next_state);
     let builder_name = &spec.builder_name;
     let return_ty = quote! { #builder_name #next_args };
 
     let primary = match &field.setter {
         SetterStrategy::Skip => TokenStream::new(),
-        SetterStrategy::Flag { bool_setter } => {
-            emit_flag_setters(spec, field, *bool_setter, &return_ty, &method_where)?
-        }
-        SetterStrategy::Nested(ty) => emit_nested_setter(spec, field, ty, st, &return_ty)?,
+        SetterStrategy::Flag => emit_flag_setters(spec, field, &return_ty, &method_where)?,
+        SetterStrategy::Nested(ty) => emit_nested_setter(spec, field, ty, state, &return_ty)?,
         SetterStrategy::NestedOption(inner) => {
-            emit_nested_option_setters(spec, field, inner, st, &return_ty, &method_where)?
+            emit_nested_option_setters(spec, field, inner, state, &return_ty, &method_where)?
         }
-        SetterStrategy::Iter { mode, shape } => {
-            emit_iter_setter(spec, field, *mode, shape, &return_ty, &method_where)?
+        SetterStrategy::Iter { into, shape } => {
+            emit_iter_setter(spec, field, *into, shape, &return_ty, &method_where)?
         }
-        SetterStrategy::CustomWith { target, ty } => {
-            emit_custom_with_setter(spec, field, target, ty, &return_ty, &method_where)?
+        SetterStrategy::Conv { conv, ty } => {
+            emit_conv_setter(spec, field, conv, ty, &return_ty, &method_where)?
         }
-        SetterStrategy::CustomWithOption { target, inner } => {
-            emit_custom_with_option_setters(spec, field, target, inner, &return_ty, &method_where)?
+        SetterStrategy::ConvOption { conv, inner } => {
+            emit_conv_option_setters(spec, field, conv, inner, &return_ty, &method_where)?
         }
         SetterStrategy::Optional { inner, conversion } => {
             emit_optional_setters(spec, field, inner, *conversion, &return_ty, &method_where)?
@@ -60,7 +56,7 @@ pub(crate) fn emit_field_setters(
             emit_direct_setter(spec, field, ty, *conversion, &return_ty, &method_where)?
         }
     };
-    let accums = emit_builder_accumulators(spec, field, st, &return_ty)?;
+    let accums = emit_builder_accumulators(spec, field, state, &return_ty)?;
     Ok(quote! {
         #primary
         #accums
@@ -78,7 +74,7 @@ fn const_kw(spec: &BuilderSpec) -> TokenStream {
 fn setter_where(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
-    st: &Ident,
+    state: &Ident,
     extra: Option<TokenStream>,
 ) -> TokenStream {
     let mut predicates = Vec::new();
@@ -87,7 +83,7 @@ fn setter_where(
         let crate_path = &spec.crate_path;
         let state_mod = &spec.state_mod;
         predicates.push(quote! {
-            #st::#slot: #crate_path::state::CanAssign<#state_mod::members::#slot>
+            #state::#slot: #crate_path::state::CanAssign<#state_mod::members::#slot>
         });
     }
     if let Some(bound) = extra {
@@ -147,54 +143,32 @@ pub(super) fn build_struct_transition(
 fn emit_flag_setters(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
-    bool_setter: BoolSetterPolicy,
     return_ty: &TokenStream,
     method_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let ckw = const_kw(spec);
-    let naming = &MacroDefaults::get().naming;
-    let enable_name = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
+    let kw = const_kw(spec);
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let enable_name = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let disable_name = format_ident!(
         "{}{}",
-        naming.clear_prefix,
-        field.stem,
-        span = field.ident.span()
-    );
-    let set_name = format_ident!(
-        "{}{}",
-        naming.bool_setter_prefix,
+        naming::CLEAR_PREFIX,
         field.stem,
         span = field.ident.span()
     );
     let enable_docs = field_docs(&field.stem, &field.doc_lines, "Sets", "to `true`");
     let disable_docs = field_docs(&field.stem, &field.doc_lines, "Sets", "to `false`");
-    let set_docs = field_docs(&field.stem, &field.doc_lines, "Sets", "to `value`");
     let set_true = build_struct_transition(spec, field, &quote! { true });
     let set_false = build_struct_transition(spec, field, &quote! { false });
-    let set_value = build_struct_transition(spec, field, &quote! { value });
-
-    let runtime_setter =
-        (bool_setter == BoolSetterPolicy::Emit && set_name != enable_name).then(|| {
-            quote! {
-                #(#[doc = #set_docs])*
-                #(#cfg)*
-                #(#deprecated)*
-                #[must_use]
-                #vis #ckw fn #set_name(self, value: bool) -> #return_ty #method_where {
-                    #set_value
-                }
-            }
-        });
 
     Ok(quote! {
         #(#[doc = #enable_docs])*
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #enable_name(self) -> #return_ty #method_where {
+        #vis #kw fn #enable_name(self) -> #return_ty #method_where {
             #set_true
         }
 
@@ -202,11 +176,9 @@ fn emit_flag_setters(
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #disable_name(self) -> #return_ty #method_where {
+        #vis #kw fn #disable_name(self) -> #return_ty #method_where {
             #set_false
         }
-
-        #runtime_setter
     })
 }
 
@@ -214,13 +186,14 @@ fn emit_nested_setter(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
     ty: &Type,
-    st: &Ident,
+    state: &Ident,
     return_ty: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Configures", "via a closure");
     let storage = &field.storage_ident;
     let slot = &field.slot_ident;
@@ -229,7 +202,7 @@ fn emit_nested_setter(
     let (init_expr, extra_bound) = match &field.requirement {
         FieldRequirement::DefaultExpr(fallback) => (
             quote! {
-                match <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage) {
+                match <#state::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage) {
                     ::core::option::Option::Some(value) => value,
                     ::core::option::Option::None => #fallback,
                 }
@@ -242,7 +215,7 @@ fn emit_nested_setter(
         | FieldRequirement::TraitDefault => (
             quote! {
                 ::core::option::Option::unwrap_or_default(
-                    <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
+                    <#state::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
                 )
             },
             Some(quote! { #ty: ::core::default::Default }),
@@ -250,7 +223,7 @@ fn emit_nested_setter(
     };
     let expr = quote! { f(#init_expr) };
     let body = build_struct_transition(spec, field, &expr);
-    let method_where = setter_where(spec, field, st, extra_bound);
+    let method_where = setter_where(spec, field, state, extra_bound);
 
     Ok(quote! {
         #(#[doc = #docs])*
@@ -267,16 +240,21 @@ fn emit_nested_option_setters(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
     inner: &Type,
-    st: &Ident,
+    state: &Ident,
     return_ty: &TokenStream,
     clear_where: &TokenStream,
 ) -> Result<TokenStream> {
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
-    let clear_prefix = &MacroDefaults::get().naming.clear_prefix;
-    let clear_method = format_ident!("{clear_prefix}{}", field.stem, span = field.ident.span());
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
+    let clear_method = format_ident!(
+        "{}{}",
+        naming::CLEAR_PREFIX,
+        field.stem,
+        span = field.ident.span()
+    );
     let docs = field_docs(
         &field.stem,
         &field.doc_lines,
@@ -291,7 +269,7 @@ fn emit_nested_option_setters(
         ::core::option::Option::Some(f(
             ::core::option::Option::unwrap_or_default(
                 ::core::option::Option::flatten(
-                    <#st::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
+                    <#state::#slot as #crate_path::state::FieldSlot>::into_option(self.#storage)
                 )
             )
         ))
@@ -301,7 +279,7 @@ fn emit_nested_option_setters(
     let set_where = setter_where(
         spec,
         field,
-        st,
+        state,
         Some(quote! { #inner: ::core::default::Default }),
     );
 
@@ -327,7 +305,7 @@ fn emit_nested_option_setters(
 fn emit_iter_setter(
     spec: &BuilderSpec,
     field: &BuilderFieldSpec,
-    mode: IterMode,
+    into: IntoPolicy,
     shape: &CollectionShape,
     return_ty: &TokenStream,
     method_where: &TokenStream,
@@ -335,9 +313,10 @@ fn emit_iter_setter(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Sets", "from an iterator");
-    let (param_ty, collect_expr) = iter_param_and_collect(mode, shape);
+    let (param_ty, collect_expr) = iter_param_and_collect(into, shape);
     let body = build_struct_transition(spec, field, &collect_expr);
 
     Ok(quote! {
@@ -362,18 +341,18 @@ fn emit_optional_setters(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let ckw = const_kw(spec);
-    let naming = &MacroDefaults::get().naming;
-    let set_method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
+    let kw = const_kw(spec);
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let set_method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!(
         "{}{}",
-        naming.clear_prefix,
+        naming::CLEAR_PREFIX,
         field.stem,
         span = field.ident.span()
     );
     let maybe_method = format_ident!(
         "{}{}",
-        naming.maybe_prefix,
+        naming::MAYBE_PREFIX,
         field.stem,
         span = field.ident.span()
     );
@@ -391,7 +370,7 @@ fn emit_optional_setters(
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #set_method(self, value: #param_ty) -> #return_ty #method_where {
+        #vis #kw fn #set_method(self, value: #param_ty) -> #return_ty #method_where {
             #set_body
         }
 
@@ -399,7 +378,7 @@ fn emit_optional_setters(
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #clear_method(self) -> #return_ty #method_where {
+        #vis #kw fn #clear_method(self) -> #return_ty #method_where {
             #clear_body
         }
 
@@ -407,7 +386,7 @@ fn emit_optional_setters(
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #maybe_method(self, value: #maybe_param_ty) -> #return_ty #method_where {
+        #vis #kw fn #maybe_method(self, value: #maybe_param_ty) -> #return_ty #method_where {
             #maybe_body
         }
     })
@@ -424,8 +403,9 @@ fn emit_direct_setter(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let ckw = const_kw(spec);
-    let method = prefixed_ident(&spec.prefix, &field.stem, field.ident.span())?;
+    let kw = const_kw(spec);
+    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Sets", "");
     let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);
     let body = build_struct_transition(spec, field, &value_expr);
@@ -435,7 +415,7 @@ fn emit_direct_setter(
         #(#cfg)*
         #(#deprecated)*
         #[must_use]
-        #vis #ckw fn #method(self, value: #param_ty) -> #return_ty #method_where {
+        #vis #kw fn #method(self, value: #param_ty) -> #return_ty #method_where {
             #body
         }
     })

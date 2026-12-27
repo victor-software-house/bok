@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: err
+---
+`#[bok(map = ...)]` expects a typed closure `|a: T| ...`
+help: use `#[bok(try_into)]`, `#[bok(from_str)]`, or `#[bok(clone)]` for std conversions

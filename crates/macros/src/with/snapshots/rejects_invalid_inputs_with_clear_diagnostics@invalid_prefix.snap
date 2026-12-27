@@ -2,4 +2,4 @@
 source: crates/macros/src/with/tests.rs
 expression: err
 ---
-`prefix` must be empty or a valid Rust identifier prefix
+invalid `prefix`: must be a valid Rust identifier prefix

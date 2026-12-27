@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok].getters`: invalid `return` value `owned`; expected `smart`, `copy`, `ref`, or `deref`

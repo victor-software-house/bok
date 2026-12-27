@@ -2,4 +2,4 @@
 source: crates/macros/src/builder/tests.rs
 expression: err
 ---
-duplicate or conflicting `#[bok(to_builder_fn/no_to_builder)]` option
+duplicate or conflicting `#[bok(to_builder/to_builder_fn/no_to_builder)]` option

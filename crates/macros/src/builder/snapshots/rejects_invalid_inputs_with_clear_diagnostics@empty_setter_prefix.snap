@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: err
+---
+invalid `setter_prefix`: empty string is not allowed
+help: use `no_setter_prefix` to omit the setter prefix

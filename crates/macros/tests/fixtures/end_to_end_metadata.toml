@@ -1,0 +1,23 @@
+[package]
+name = "demo"
+version = "0.1.0"
+
+[package.metadata.bok]
+copy_types = ["UserId"]
+crate = "::custom_bok"
+
+[package.metadata.bok.with]
+prefix = "set_"
+
+[package.metadata.bok.getters]
+prefix = "read_"
+
+[package.metadata.bok.builder]
+setter_prefix = "set_"
+getter_prefix = "peek_"
+getter = true
+overwritable = true
+
+[package.metadata.bok.enum_str]
+rename_all = "snake_case"
+trim = true

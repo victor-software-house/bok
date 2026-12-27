@@ -1,3 +1,6 @@
+use std::fs;
+use std::path::PathBuf;
+
 use indoc::indoc;
 use insta::assert_snapshot;
 use proc_macro2::TokenStream;
@@ -37,7 +40,7 @@ fn expands_basic_builder_with_smart_defaults_and_to_builder() {
             pub retries: u8,
             #[bok(nested)]
             pub tls: TlsConfig,
-            #[bok(iter_into)]
+            #[bok(iter)]
             pub headers: BTreeMap<String, String>,
             #[bok(skip)]
             pub internal_id: usize,
@@ -59,7 +62,7 @@ fn expands_generics_lifetimes_const_params_and_overrides() {
             #[bok(into)]
             pub tag: String,
             pub active: bool,
-            #[bok(with = |a: u16, b: u16| (a, b))]
+            #[bok(map = |a: u16, b: u16| (a, b))]
             pub range: (u16, u16),
             #[bok(iter)]
             pub items: Vec<T>,
@@ -72,30 +75,12 @@ fn expands_generics_lifetimes_const_params_and_overrides() {
     assert_snapshot!("builder_generics_lifetimes_const_and_overrides", output);
 }
 
-#[test]
-fn expands_custom_names_no_to_builder_and_scoped_options() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(Builder)]
-        #[bok(
-            builder(
-                builder_name = "CustomMaker",
-                state_mod = "custom_state",
-                start_fn = "start",
-                finish_fn = "finish",
-                no_to_builder,
-                crate = my_bok,
-                vis = pub(crate)
-            ),
-            with(prefix = "set_"),
-            getters(mut)
-        )]
-        struct Service {
-            #[bok(builder(rename = "kind"))]
-            r#type: String,
-            #[bok(overwritable, vis = pub)]
-            port: u16,
-        }
-    "#});
+#[rstest]
+fn expands_custom_names_no_to_builder_and_scoped_options(
+    #[files("tests/fixtures/builder_custom_names.rs")] path: PathBuf,
+) {
+    let src = fs::read_to_string(&path).expect("reads builder_custom_names fixture");
+    let output = render_expansion(&src);
     assert_snapshot!("builder_custom_names_no_to_builder_and_scoped", output);
 }
 
@@ -109,9 +94,8 @@ fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
             pub method: String,
             #[bok(required)]
             pub trace_id: Option<String>,
-            #[bok(push_into = "add_tag")]
+            #[bok(each = "add_tag", into)]
             pub tags: Vec<String>,
-            #[bok(no_bool_setter)]
             pub dry_run: bool,
         }
     "#});
@@ -119,11 +103,33 @@ fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
 }
 
 #[test]
+fn expands_optional_builder_getters_for_all_view_shapes() {
+    let output = render_expansion(indoc! {"
+        #[derive(Builder)]
+        #[bok(builder(getter))]
+        pub struct Views {
+            pub label: Option<String>,
+            pub path: Option<PathBuf>,
+            pub bytes: Option<Vec<u8>>,
+            pub count: Option<u8>,
+            #[bok(getter(deref))]
+            pub boxed: Option<Box<str>>,
+            pub custom: Option<Custom>,
+            #[bok(default)]
+            pub timeout: Duration,
+            #[bok(default, getter(deref))]
+            pub title: Box<str>,
+        }
+    "});
+    assert_snapshot!("builder_optional_getter_view_shapes", output);
+}
+
+#[test]
 fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
     let const_out = render_expansion(indoc! {r#"
         #[deprecated(since = "0.0.1", note = "use NextConst")]
         #[derive(Builder)]
-        #[bok(const, getter, default_impl, derive(Clone, Debug, PartialEq, Eq))]
+        #[bok(const, getter, default, derive(Clone, Debug, PartialEq, Eq))]
         pub struct ConstCfg {
             #[bok(default = 80_u16)]
             pub port: u16,
@@ -158,7 +164,13 @@ fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
 
     let on_out = render_expansion(indoc! {r"
         #[derive(Builder)]
-        #[bok(getter, on([u8; 2], exact), on(Option<_>, overwritable), on(Vec<_>, iter_into))]
+        #[bok(
+            getter,
+            on([u8; 2], exact),
+            on(Option<_>, overwritable),
+            on(Vec<_>, iter, into),
+            on(_, default)
+        )]
         pub struct OnPatternModes {
             pub opt_vec: Option<Vec<u8>>,
             pub opt_path: Option<PathBuf>,
@@ -201,7 +213,7 @@ fn computes_exact_child_visibility(
 #[case::invalid_builder_name(r#"#[bok(builder_name = "123")] pub struct Bad { pub x: u8 }"#)]
 #[case::flag_on_non_bool("pub struct Bad { #[bok(flag)] pub count: u32 }")]
 #[case::iter_on_non_collection("pub struct Bad { #[bok(iter)] pub count: u32 }")]
-#[case::untyped_custom_with("pub struct Bad { #[bok(with = |x| x)] pub count: u32 }")]
+#[case::untyped_custom_map("pub struct Bad { #[bok(map = |x| x)] pub count: u32 }")]
 #[case::reserved_bare_self_rename(r#"pub struct Bad { #[bok(rename = "self")] pub count: u32 }"#)]
 #[case::slot_collision("pub struct Bad { pub foo_bar: u8, pub fooBar: u8 }")]
 #[case::typo_struct_option("#[bok(overwritabel)] pub struct Bad { pub count: u32 }")]
@@ -214,14 +226,15 @@ fn computes_exact_child_visibility(
 #[case::start_fn_with_default("pub struct Bad { #[bok(start_fn, default)] pub x: u8 }")]
 #[case::required_with_default("pub struct Bad { #[bok(required, default)] pub x: Option<u8> }")]
 #[case::required_with_skip("pub struct Bad { #[bok(required, skip)] pub x: Option<u8> }")]
-#[case::default_impl_missing_default("#[bok(default_impl)] pub struct Bad { pub x: u8 }")]
+#[case::default_impl_missing_default("#[bok(default)] pub struct Bad { pub x: u8 }")]
 #[case::const_with_into("#[bok(const)] pub struct Bad { #[bok(into)] pub s: &'static str }")]
 #[case::const_with_heap_field("#[bok(const)] pub struct Bad { pub s: String }")]
 #[case::const_with_bare_default("#[bok(const)] pub struct Bad { #[bok(default)] pub x: u8 }")]
-#[case::const_with_push(r#"#[bok(const)] pub struct Bad { #[bok(push = "add")] pub xs: Vec<u8> }"#)]
+#[case::const_with_each(r#"#[bok(const)] pub struct Bad { #[bok(each = "add")] pub xs: Vec<u8> }"#)]
 #[case::const_with_nested("#[bok(const)] pub struct Bad { #[bok(nested)] pub c: C }")]
 #[case::on_missing_opts("#[bok(on(String))] pub struct Bad { pub s: String }")]
 #[case::on_invalid_opt("#[bok(on(String, bogus))] pub struct Bad { pub s: String }")]
+#[case::on_duplicate_opt("#[bok(on(String, into, exact))] pub struct Bad { pub s: String }")]
 #[case::nested_inactive_scope("#[bok(with(getters(mut)))] pub struct Bad { pub x: u8 }")]
 #[case::unknown_inactive_struct_opt("#[bok(with(bogus))] pub struct Bad { pub x: u8 }")]
 #[case::nested_inactive_field_scope("pub struct Bad { #[bok(with(getters(skip)))] pub x: u8 }")]
@@ -232,8 +245,20 @@ fn computes_exact_child_visibility(
 #[case::entrypoint_collision_with_to_builder(
     r#"#[bok(start_fn = "dup", to_builder_fn = "dup")] pub struct Bad { pub port: u16 }"#
 )]
-#[case::duplicate_scoped_builder_prefix(
-    r#"#[bok(builder(prefix = "a_", prefix = "b_"))] pub struct Bad { pub port: u16 }"#
+#[case::ambiguous_builder_prefix(
+    r#"#[bok(builder(prefix = "set_"))] pub struct Bad { pub port: u16 }"#
+)]
+#[case::ambiguous_builder_field_prefix(
+    r#"pub struct Bad { #[bok(builder(prefix = "set_"))] pub port: u16 }"#
+)]
+#[case::unscoped_setter_prefix(
+    r#"#[bok(setter_prefix = "set_")] pub struct Bad { pub port: u16 }"#
+)]
+#[case::duplicate_scoped_builder_setter_prefix(
+    r#"#[bok(builder(setter_prefix = "a_", setter_prefix = "b_"))] pub struct Bad { pub port: u16 }"#
+)]
+#[case::empty_setter_prefix(
+    r#"#[bok(builder(setter_prefix = ""))] pub struct Bad { pub port: u16 }"#
 )]
 fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);

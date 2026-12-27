@@ -5,15 +5,6 @@
 
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(any(
-    feature = "with",
-    feature = "getters",
-    feature = "builder",
-    feature = "enum-str",
-    feature = "defaults-toml",
-    feature = "defaults-yaml"
-))]
-mod assets;
 #[cfg(feature = "builder")]
 mod builder;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
@@ -71,9 +62,7 @@ pub(crate) use self::syntax::classify;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-pub(crate) use self::syntax::defaults;
-#[cfg(any(feature = "with", feature = "builder"))]
-pub(crate) use self::syntax::setter;
+pub(crate) use self::syntax::config;
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -82,8 +71,25 @@ pub(crate) use self::syntax::setter;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-pub(crate) use self::syntax::suggest;
+pub(crate) use self::syntax::defaults;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) use self::syntax::error;
 #[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) use self::syntax::setter;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) use self::syntax::type_pattern;
 
 /// Derives a typestate builder and `.to_builder()` for named-field structs.

@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*"]
+exclude = ["codegen"]
 resolver = "3"
 
 [workspace.package]
@@ -27,6 +28,7 @@ syn = { version = "3.0.10", default-features = false, features = [
   "printing",
   "proc-macro",
 ] }
+thiserror = { version = "2.0.21", default-features = false }
 toml_edit = { version = "0.25.22", default-features = false, features = ["parse"] }
 trybuild = { version = "1.0.128", default-features = false, features = ["diff"] }
 

@@ -23,10 +23,12 @@ use super::state_mod::emit_state_mod;
 
 /// Emits the full builder for a struct or free function.
 pub(crate) fn emit_builder(spec: &BuilderSpec) -> Result<TokenStream> {
+    let dep_track = &spec.dep_track;
     let body = emit_builder_body(spec)?;
     let entrypoints = emit_entrypoints(spec);
     let default_impl = emit_default_impl(spec);
     Ok(quote! {
+        #dep_track
         #body
         #entrypoints
         #default_impl

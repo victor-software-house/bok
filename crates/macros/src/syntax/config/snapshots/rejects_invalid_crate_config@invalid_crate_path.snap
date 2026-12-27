@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok]`: invalid `crate` path `123 bad`: expected identifier

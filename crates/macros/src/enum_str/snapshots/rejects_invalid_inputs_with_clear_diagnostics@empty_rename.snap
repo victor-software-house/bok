@@ -2,4 +2,4 @@
 source: crates/macros/src/enum_str/tests.rs
 expression: err
 ---
-`rename` must not be empty
+invalid `rename`: must not be empty

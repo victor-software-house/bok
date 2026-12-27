@@ -1,5 +1,0 @@
----
-source: crates/macros/src/defaults_derive/tests/errors.rs
-expression: err
----
-field `host` of type `String` cannot be emitted in `#[bok(const_defaults)]`; use `&'static str`/`&'static [T]` or drop `const_defaults`

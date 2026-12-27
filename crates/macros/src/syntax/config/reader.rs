@@ -1,0 +1,205 @@
+//! Typed reader over `toml_edit::Table` for `[package.metadata.bok]`.
+
+use std::result::Result as StdResult;
+
+use proc_macro2::Span;
+use syn::{Ident, Result, parse_str};
+use toml_edit::{Item, Table};
+
+use crate::attr::PrefixPolicy;
+use crate::error::MacroError;
+
+/// Checked view of one TOML config table.
+pub(crate) struct TableReader<'a> {
+    table: &'a Table,
+    section: String,
+    span: Span,
+}
+
+impl<'a> TableReader<'a> {
+    pub(crate) fn new(table: &'a Table, section: impl Into<String>, span: Span) -> Self {
+        Self {
+            table,
+            section: section.into(),
+            span,
+        }
+    }
+
+    pub(crate) fn contains(&self, key: &str) -> bool {
+        self.table.contains_key(key)
+    }
+
+    pub(crate) fn error(&self, detail: impl Into<String>, help: Option<String>) -> syn::Error {
+        MacroError::InvalidConfig {
+            section: self.section.clone(),
+            detail: detail.into(),
+            help,
+            span: self.span,
+        }
+        .into()
+    }
+
+    /// Fails on the first key not in `allowed` and suggests a close match.
+    pub(crate) fn reject_unknown(&self, allowed: &'static [&'static str]) -> Result<()> {
+        for (key, _) in self.table {
+            if !allowed.contains(&key) {
+                return Err(MacroError::UnknownConfigKey {
+                    key: key.to_owned(),
+                    section: self.section.clone(),
+                    allowed,
+                    span: self.span,
+                }
+                .into());
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn str(&self, key: &str) -> Result<Option<&'a str>> {
+        self.table
+            .get(key)
+            .map(|item| {
+                item.as_str()
+                    .ok_or_else(|| self.error(format!("key `{key}` must be a string"), None))
+            })
+            .transpose()
+    }
+
+    pub(crate) fn non_empty_str(&self, key: &str) -> Result<Option<&'a str>> {
+        match self.str(key)? {
+            Some("") => Err(self.error(format!("key `{key}` must not be empty"), None)),
+            other => Ok(other),
+        }
+    }
+
+    pub(crate) fn bool(&self, key: &str) -> Result<Option<bool>> {
+        self.table
+            .get(key)
+            .map(|item| {
+                item.as_bool()
+                    .ok_or_else(|| self.error(format!("key `{key}` must be a boolean"), None))
+            })
+            .transpose()
+    }
+
+    pub(crate) fn toggle<T: Copy>(
+        &self,
+        key: &str,
+        when_true: T,
+        when_false: T,
+    ) -> Result<Option<T>> {
+        Ok(self
+            .bool(key)?
+            .map(|flag| if flag { when_true } else { when_false }))
+    }
+
+    pub(crate) fn str_map<T>(
+        &self,
+        key: &str,
+        parse: impl FnOnce(&str) -> StdResult<T, String>,
+    ) -> Result<Option<T>> {
+        self.str(key)?
+            .map(|raw| parse(raw).map_err(|detail| self.error(detail, None)))
+            .transpose()
+    }
+
+    pub(crate) fn str_array(&self, key: &str) -> Result<Vec<String>> {
+        let Some(item) = self.table.get(key) else {
+            return Ok(Vec::new());
+        };
+        let arr = item
+            .as_array()
+            .ok_or_else(|| self.error(format!("key `{key}` must be an array of strings"), None))?;
+        let mut out = Vec::with_capacity(arr.len());
+        for elem in arr {
+            let Some(text) = elem.as_str() else {
+                return Err(self.error(format!("key `{key}` entries must be strings"), None));
+            };
+            if text.is_empty() {
+                return Err(self.error(format!("key `{key}` entries must not be empty"), None));
+            }
+            out.push(text.to_owned());
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn subtable(&self, key: &str) -> Result<Option<Self>> {
+        self.table
+            .get(key)
+            .map(|item| {
+                let tbl = item.as_table().ok_or_else(|| {
+                    self.error(format!("section `{key}` must be a TOML table"), None)
+                })?;
+                Ok(Self::new(tbl, format!("{}.{key}", self.section), self.span))
+            })
+            .transpose()
+    }
+
+    /// Reads a `(<key>, <no_key>)` pair and rejects empty or bad names.
+    pub(crate) fn affix_pair(
+        &self,
+        key: &str,
+        no_key: &str,
+        validate: fn(&str) -> bool,
+    ) -> Result<Option<PrefixPolicy>> {
+        let custom = match self.str(key)? {
+            Some("") => {
+                return Err(self.error(
+                    format!("key `{key}` must not be empty"),
+                    Some(format!("set `{no_key} = true` to omit the affix")),
+                ));
+            }
+            Some(raw) => {
+                if !validate(raw) {
+                    return Err(self.error(
+                        format!(
+                            "key `{key}` value `{raw}` is not a valid Rust identifier fragment"
+                        ),
+                        None,
+                    ));
+                }
+                Some(raw.to_owned())
+            }
+            None => None,
+        };
+        let disabled = self.bool(no_key)?;
+        match (custom, disabled) {
+            (Some(_), Some(true)) => Err(self.error(
+                format!("cannot set both `{key}` and `{no_key} = true`"),
+                None,
+            )),
+            (Some(text), Some(false) | None) => Ok(Some(PrefixPolicy::Custom(text))),
+            (None, Some(true)) => Ok(Some(PrefixPolicy::None)),
+            (None, Some(false)) => Ok(Some(PrefixPolicy::Default)),
+            (None, None) => Ok(None),
+        }
+    }
+}
+
+/// Checks a non-empty Rust name prefix.
+pub(crate) fn is_valid_prefix(raw: &str) -> bool {
+    !raw.is_empty()
+        && !raw.contains(char::is_whitespace)
+        && !raw.starts_with("r#")
+        && (parse_str::<Ident>(raw).is_ok()
+            || parse_str::<Ident>(&format!("r#{raw}")).is_ok()
+            || parse_str::<Ident>(&format!("{raw}_")).is_ok())
+}
+
+/// Checks a non-empty Rust name suffix.
+pub(crate) fn is_valid_suffix(raw: &str) -> bool {
+    !raw.is_empty()
+        && !raw.contains(char::is_whitespace)
+        && !raw.starts_with("r#")
+        && parse_str::<Ident>(&format!("a{raw}")).is_ok()
+}
+
+/// Walks `Cargo.toml` to `[package.metadata.bok]` if present.
+pub(crate) fn find_metadata_table(root: &Table) -> Option<&Table> {
+    root.get("package")
+        .and_then(Item::as_table)
+        .and_then(|pkg| pkg.get("metadata"))
+        .and_then(Item::as_table)
+        .and_then(|meta| meta.get("bok"))
+        .and_then(Item::as_table)
+}

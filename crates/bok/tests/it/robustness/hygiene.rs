@@ -70,7 +70,7 @@ struct HygieneRecord<'a> {
     active: bool,
     #[bok(default = 3_u8)]
     retries: u8,
-    #[bok(iter_into, default)]
+    #[bok(iter, default)]
     labels: std_vec::Vec<std_str::String>,
 }
 
@@ -94,7 +94,7 @@ fn hygiene_connect(#[bok(start_fn)] host: &str, port: u16, tls: bool) -> (u16, b
     file = "tests/fixtures/defaults.toml",
     section = "service",
     allow_unknown,
-    const_defaults
+    const
 )]
 struct HygieneDefaults {
     name: &'static str,

@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: missing_ext.to_string()
+---
+cannot read `[package.metadata.bok]` config file `bok.toml`: No such file or directory (os error 2)

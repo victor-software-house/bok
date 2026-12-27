@@ -1,0 +1,310 @@
+{%- import "_macros.rs.j2" as m %}
+{%- for g in grammars %}
+
+#[cfg({{ g.cfg_expr }})]
+const {{ g.const_name }}: &[&str] = &[
+{%- for kw in g.expected_keywords %}
+    "{{ kw }}",
+{%- endfor %}
+];
+
+/// {{ g.doc }}
+{%- if let Some(owner_cfg) = g.narrow_owner_cfg %}
+#[cfg(all({{ g.cfg_expr }}, {{ owner_cfg }}))]
+{%- else %}
+#[cfg({{ g.cfg_expr }})]
+{%- endif %}
+#[derive(Clone)]
+pub(crate) enum {{ g.name }} {
+{%- for var in g.variants %}
+    {{ m::cfg_opt(var.cfg_expr) }}
+    {{ var.name }}({{ var.ty }}),
+{%- endfor %}
+{%- if let Some(inactive_cfg) = g.inactive_cfg %}
+    #[cfg({{ inactive_cfg }})]
+    Inactive,
+{%- endif %}
+}
+
+{%- if let Some(owner_cfg) = g.narrow_owner_cfg %}
+#[cfg(all({{ g.cfg_expr }}, {{ owner_cfg }}))]
+{%- else %}
+#[cfg({{ g.cfg_expr }})]
+{%- endif %}
+impl {{ g.name }} {
+{%- if !g.scopes.is_empty() %}
+    fn parse_scopes(kw: &str, input: ParseStream<'_>) -> Result<Option<Self>> {
+        match kw {
+{%- for scope in g.scopes %}
+            "{{ scope.keyword }}" => {
+{%- if let Some(owner_cfg) = scope.owner_cfg_expr %}
+                #[cfg({{ owner_cfg }})]
+                {
+                    let parsed = {{ scope.parse_expr }};
+                    Ok(Some({{ scope.construct_expr }}))
+                }
+                #[cfg(not({{ owner_cfg }}))]
+                {
+                    {{ scope.parse_expr }};
+                    Ok(Some(Self::Inactive))
+                }
+{%- else %}
+                let parsed = {{ scope.parse_expr }};
+                Ok(Some({{ scope.construct_expr }}))
+{%- endif %}
+            }
+{%- endfor %}
+            _ => Ok(None),
+        }
+    }
+{%- endif %}
+{%- for chunk in g.atom_chunks %}
+    fn parse_atoms_{{ chunk.index }}(
+        kw: &str,
+        span: Span,
+        input: ParseStream<'_>,
+    ) -> {{ m::opt_ret_ty("Self", chunk.is_fallible()) }} {
+        match kw {
+{%- for aref in chunk.refs %}
+            {{ aref.kw_pattern }} => {
+{%- if let Some(item_cfg) = aref.item_cfg_expr %}
+                #[cfg({{ item_cfg }})]
+                {
+                    let atom = {{ aref.atom }}::try_parse(kw, span, input){% if aref.is_fallible() %}?{% endif %};
+                    {% if chunk.is_fallible() %}Ok(atom.map(Self::{{ aref.variant }})){% else %}atom.map(Self::{{ aref.variant }}){% endif %}
+                }
+                #[cfg(not({{ item_cfg }}))]
+                {
+                    let matched = atoms::{{ aref.skip_fn }}(kw, span, input){% if aref.is_fallible() %}?{% endif %};
+                    {% if chunk.is_fallible() %}Ok(matched.then_some(Self::Inactive)){% else %}matched.then_some(Self::Inactive){% endif %}
+                }
+{%- else %}
+                let atom = {{ aref.atom }}::try_parse(kw, span, input){% if aref.is_fallible() %}?{% endif %};
+                {% if chunk.is_fallible() %}Ok(atom.map(Self::{{ aref.variant }})){% else %}atom.map(Self::{{ aref.variant }}){% endif %}
+{%- endif %}
+            }
+{%- endfor %}
+            _ => {{ m::return_none(chunk.is_fallible()) }},
+        }
+    }
+{%- endfor %}
+{%- for chunk in g.extra_chunks %}
+    fn parse_extra_{{ chunk.index }}(
+        kw: &str,
+        {{ chunk.span_param }}: Span,
+        {{ chunk.input_param }}: ParseStream<'_>,
+    ) -> {{ m::opt_ret_ty("Self", chunk.is_fallible()) }} {
+{%- if chunk.needs_span_guard %}
+        let _ = span;
+{%- endif %}
+        match kw {
+{%- for arm in chunk.arms %}
+            "{{ arm.keyword }}" => {
+{%- if let Some(owner_cfg) = arm.owner_cfg_expr %}
+                #[cfg({{ owner_cfg }})]
+                {
+{%- if let Some(stmt) = arm.parse_stmt %}
+                    {{ stmt }}
+{%- endif %}
+                    {{ m::return_some(arm.construct_expr, chunk.is_fallible()) }}
+                }
+                #[cfg(not({{ owner_cfg }}))]
+                {
+{%- if let Some(discard) = arm.discard_stmt %}
+                    {{ discard }}
+{%- endif %}
+                    {{ m::return_some("Self::Inactive", chunk.is_fallible()) }}
+                }
+{%- else %}
+{%- if let Some(stmt) = arm.parse_stmt %}
+                {{ stmt }}
+{%- endif %}
+                {{ m::return_some(arm.construct_expr, chunk.is_fallible()) }}
+{%- endif %}
+            }
+{%- endfor %}
+            _ => {{ m::return_none(chunk.is_fallible()) }},
+        }
+    }
+{%- endfor %}
+}
+
+{%- if let Some(owner_cfg) = g.narrow_owner_cfg %}
+#[cfg(all({{ g.cfg_expr }}, {{ owner_cfg }}))]
+{%- else %}
+#[cfg({{ g.cfg_expr }})]
+{%- endif %}
+impl Parse for {{ g.name }} {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let ident = parse_kw(input)?;
+        let span = ident.span();
+        let keyword = ident.to_string();
+        let kw = keyword.as_str();
+{%- if !g.scopes.is_empty() %}
+        if let Some(parsed) = Self::parse_scopes(kw, input)? {
+            return Ok(parsed);
+        }
+{%- endif %}
+{%- for chunk in g.atom_chunks %}
+        if let Some(parsed) = Self::parse_atoms_{{ chunk.index }}(kw, span, input){% if chunk.is_fallible() %}?{% endif %} {
+            return Ok(parsed);
+        }
+{%- endfor %}
+{%- for chunk in g.extra_chunks %}
+        if let Some(parsed) = Self::parse_extra_{{ chunk.index }}(kw, span, input){% if chunk.is_fallible() %}?{% endif %} {
+            return Ok(parsed);
+        }
+{%- endfor %}
+{%- if g.has_active_rejections() %}
+        match kw {
+{%- for rej in g.reject_unscoped %}
+            {{ rej.pattern }} => Err(MacroError::UnscopedAffix {
+                key: keyword,
+                help: r#"{{ rej.help }}"#,
+                span,
+            }
+            .into()),
+{%- endfor %}
+{%- if g.reject_ambiguous_builder_affix %}
+            "prefix" | "no_prefix" => {
+                Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
+            }
+{%- endif %}
+{%- if let Some(pat) = g.reject_struct_only_pattern %}
+            {{ pat }} => Err(MacroError::InvalidUsage {
+                message: format!(
+                    "`{keyword}` only applies to `#[derive(bok::Builder)]` on structs"
+                ),
+                help: None,
+                span,
+            }
+            .into()),
+{%- endif %}
+{%- if let Some(pat) = g.reject_nested_pattern %}
+            {{ pat }} if input.peek(Paren) => {
+                Err(MacroError::NestedScope { scope: keyword, span }.into())
+            }
+{%- endif %}
+            _ => {{ m::unknown_option_err(g.target_lit, g.const_name) }},
+        }
+{%- else %}
+        {{ m::unknown_option_err(g.target_lit, g.const_name) }}
+{%- endif %}
+    }
+}
+{%- if let Some(owner_cfg) = g.narrow_owner_cfg %}
+
+/// Syntax-validating placeholder for `{{ g.name }}` when its owning feature is
+/// disabled.
+#[cfg(all({{ g.cfg_expr }}, not({{ owner_cfg }})))]
+pub(crate) struct {{ g.name }};
+
+#[cfg(all({{ g.cfg_expr }}, not({{ owner_cfg }})))]
+impl {{ g.name }} {
+{%- for chunk in g.atom_chunks %}
+    fn skip_atoms_{{ chunk.index }}(
+        kw: &str,
+        span: Span,
+        input: ParseStream<'_>,
+    ) -> {{ m::bool_ret_ty(chunk.is_fallible()) }} {
+        match kw {
+{%- for aref in chunk.refs %}
+            {{ aref.kw_pattern }} => {
+{%- if aref.always_active %}
+{%- if chunk.is_fallible() %}
+                Ok({{ aref.atom }}::try_parse(kw, span, input){% if aref.is_fallible() %}?{% endif %}.is_some())
+{%- else %}
+                {{ aref.atom }}::try_parse(kw, span, input).is_some()
+{%- endif %}
+{%- else %}
+                #[cfg({{ aref.atom_cfg_expr }})]
+                {
+{%- if chunk.is_fallible() %}
+                    Ok({{ aref.atom }}::try_parse(kw, span, input){% if aref.is_fallible() %}?{% endif %}.is_some())
+{%- else %}
+                    {{ aref.atom }}::try_parse(kw, span, input).is_some()
+{%- endif %}
+                }
+                #[cfg(not({{ aref.atom_cfg_expr }}))]
+                {
+{%- if chunk.is_fallible() %}
+                    Ok(atoms::{{ aref.skip_fn }}(kw, span, input){% if aref.is_fallible() %}?{% endif %})
+{%- else %}
+                    atoms::{{ aref.skip_fn }}(kw, span, input)
+{%- endif %}
+                }
+{%- endif %}
+            }
+{%- endfor %}
+            _ => {{ m::return_bool("false", chunk.is_fallible()) }},
+        }
+    }
+{%- endfor %}
+{%- for chunk in g.extra_chunks %}
+    fn skip_extra_{{ chunk.index }}(
+        kw: &str,
+        {{ chunk.placeholder_span_param }}: Span,
+        {{ chunk.placeholder_input_param }}: ParseStream<'_>,
+    ) -> {{ m::bool_ret_ty(chunk.is_fallible()) }} {
+{%- if chunk.placeholder_grouped_arms.is_empty() && !chunk.is_fallible() %}
+{%- if let Some(pat) = chunk.placeholder_bare_pattern %}
+        matches!(kw, {{ pat }})
+{%- else %}
+        false
+{%- endif %}
+{%- else %}
+        match kw {
+{%- if let Some(pat) = chunk.placeholder_bare_pattern %}
+            {{ pat }} => {{ m::return_bool("true", chunk.is_fallible()) }},
+{%- endif %}
+{%- for group in chunk.placeholder_grouped_arms %}
+            {{ group.pattern }} => {
+                {{ group.discard_stmt }}
+                {{ m::return_bool("true", chunk.is_fallible()) }}
+            }
+{%- endfor %}
+            _ => {{ m::return_bool("false", chunk.is_fallible()) }},
+        }
+{%- endif %}
+    }
+{%- endfor %}
+}
+
+#[cfg(all({{ g.cfg_expr }}, not({{ owner_cfg }})))]
+impl Parse for {{ g.name }} {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let ident = parse_kw(input)?;
+        let span = ident.span();
+        let keyword = ident.to_string();
+        let kw = keyword.as_str();
+{%- for chunk in g.atom_chunks %}
+        if Self::skip_atoms_{{ chunk.index }}(kw, span, input){% if chunk.is_fallible() %}?{% endif %} {
+            return Ok(Self);
+        }
+{%- endfor %}
+{%- for chunk in g.extra_chunks %}
+        if Self::skip_extra_{{ chunk.index }}(kw, span, input){% if chunk.is_fallible() %}?{% endif %} {
+            return Ok(Self);
+        }
+{%- endfor %}
+{%- if g.has_placeholder_rejections() %}
+        match kw {
+{%- if g.reject_ambiguous_builder_affix %}
+            "prefix" | "no_prefix" => {
+                Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
+            }
+{%- endif %}
+{%- if let Some(pat) = g.reject_nested_pattern %}
+            {{ pat }} if input.peek(Paren) => {
+                Err(MacroError::NestedScope { scope: keyword, span }.into())
+            }
+{%- endif %}
+            _ => {{ m::unknown_option_err(g.target_lit, g.const_name) }},
+        }
+{%- else %}
+        {{ m::unknown_option_err(g.target_lit, g.const_name) }}
+{%- endif %}
+    }
+}
+{%- endif %}
+{%- endfor %}

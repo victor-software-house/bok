@@ -50,7 +50,7 @@ where
     }
     /// Returns `self` with `payload` updated.
     #[must_use]
-    pub(crate) fn set_payload(mut self, value: T) -> Self {
+    pub(crate) fn payload(mut self, value: T) -> Self {
         self.payload = value;
         self
     }

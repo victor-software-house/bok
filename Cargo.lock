@@ -51,6 +51,7 @@ dependencies = [
  "rstest",
  "saphyr",
  "syn",
+ "thiserror",
  "toml_edit",
 ]
 

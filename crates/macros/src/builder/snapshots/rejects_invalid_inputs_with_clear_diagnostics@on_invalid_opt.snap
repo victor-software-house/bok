@@ -2,4 +2,4 @@
 source: crates/macros/src/builder/tests.rs
 expression: err
 ---
-unsupported `#[bok(on(...))]` option `bogus`; expected one of: into, exact, flag, bool_param, required, overwritable, iter, iter_into, no_bool_setter
+unknown `#[bok(bogus)]` option on `#[bok(on(...))]`

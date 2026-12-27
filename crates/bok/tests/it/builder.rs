@@ -28,11 +28,11 @@ struct ClientConfig {
     tls: TlsConfig,
     #[bok(nested)]
     backup_tls: Option<TlsConfig>,
-    #[bok(iter_into, default)]
-    headers: BTreeMap<String, String>,
     #[bok(iter, default)]
+    headers: BTreeMap<String, String>,
+    #[bok(iter, exact, default)]
     tags: BTreeSet<u16>,
-    #[bok(with = |secs: u64| Duration::from_secs(secs), default = Duration::from_secs(5))]
+    #[bok(map = |secs: u64| Duration::from_secs(secs), default = Duration::from_secs(5))]
     timeout: Duration,
     #[bok(skip, default = 77_usize)]
     internal_id: usize,
@@ -193,7 +193,7 @@ fn composes_defaults_with_getters_and_builder_on_one_struct() {
     #[bok(
         file = "tests/fixtures/defaults.toml",
         section = "service",
-        const_defaults,
+        const,
         allow_unknown,
         with(prefix = "set_")
     )]
@@ -225,7 +225,7 @@ fn composes_defaults_with_getters_and_builder_on_one_struct() {
 #[test]
 fn handles_generic_param_s_state_field_and_custom_prefix() {
     #[derive(Debug, PartialEq, Eq, Builder)]
-    #[bok(builder(prefix = "set_"))]
+    #[bok(builder(setter_prefix = "set_"))]
     struct Cache<S> {
         store: S,
         #[bok(rename = "state")]
@@ -272,11 +272,11 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
 
 #[cfg(feature = "with")]
 #[test]
-fn unscoped_prefix_applies_to_with_without_renaming_builder_setters() {
+fn scoped_with_prefix_does_not_rename_builder_setters() {
     use bok::With;
 
     #[derive(Clone, Debug, Default, PartialEq, Eq, With, Builder)]
-    #[bok(prefix = "set_")]
+    #[bok(with(prefix = "set_"))]
     struct Dual {
         host: String,
         port: u16,
@@ -370,7 +370,7 @@ fn composes_direct_builder_fields_with_scoped_with_and_getters_options() {
 
     #[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters, Builder)]
     struct Composed {
-        #[bok(field, getters(skip), with(iter_into))]
+        #[bok(field, getters(skip), with(iter))]
         labels: Vec<String>,
         host: String,
     }

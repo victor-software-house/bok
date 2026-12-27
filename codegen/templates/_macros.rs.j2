@@ -1,0 +1,35 @@
+{%- macro cfg_opt(expr) -%}
+{%- if let Some(c) = expr %}
+#[cfg({{ c }})]
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro unknown_option_err(target, const_name) -%}
+Err(MacroError::UnknownOption {
+    option: keyword,
+    target: "{{ target }}",
+    expected: {{ const_name }},
+    span,
+}
+.into())
+{%- endmacro -%}
+
+{%- macro return_some(expr, fallible) -%}
+{%- if fallible %}Ok(Some({{ expr }})){% else %}Some({{ expr }}){% endif -%}
+{%- endmacro -%}
+
+{%- macro return_none(fallible) -%}
+{%- if fallible %}Ok(None){% else %}None{% endif -%}
+{%- endmacro -%}
+
+{%- macro return_bool(val, fallible) -%}
+{%- if fallible %}Ok({{ val }}){% else %}{{ val }}{% endif -%}
+{%- endmacro -%}
+
+{%- macro opt_ret_ty(ty, fallible) -%}
+{%- if fallible %}Result<Option<{{ ty }}>>{% else %}Option<{{ ty }}>{% endif -%}
+{%- endmacro -%}
+
+{%- macro bool_ret_ty(fallible) -%}
+{%- if fallible %}Result<bool>{% else %}bool{% endif -%}
+{%- endmacro -%}

@@ -1,47 +1,113 @@
-//! Policy enums and option specs for `#[bok(...)]`.
+//! Shared policy enums and AST specifications across all `bok` derives and
+//! crate configuration.
 
 #[cfg(any(feature = "with", feature = "builder"))]
 use proc_macro2::Span;
+#[cfg(any(
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+use syn::Expr;
 #[cfg(feature = "builder")]
 use syn::Visibility;
 #[cfg(any(feature = "with", feature = "builder"))]
 use syn::{ExprClosure, Type};
 
-#[cfg(feature = "builder")]
-use super::GetterReturn;
-
-/// Whether `bool` flag fields emit a `set_<flag>(bool)` method.
-#[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) enum BoolSetterPolicy {
-    /// Emit `set_<flag>(bool)` alongside `<flag>()` and `no_<flag>()`.
+/// Controls whether fields default to `impl Into<T>` or take exact types.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum IntoPolicy {
+    /// Smart defaults (`String` and `PathBuf` accept `impl Into<T>`).
     #[default]
-    Emit,
-    /// Omit the runtime `set_<flag>(bool)` method.
-    Omit,
+    Smart,
+    /// Accept `impl Into<T>` for the target field(s).
+    Into,
+    /// Require the exact field type without `impl Into<T>`.
+    Exact,
 }
 
-/// Whether generated methods and builder steps are `const fn`.
-#[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+/// Controls whether `bool` fields emit zero-arg toggles or take a `bool`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum BoolPolicy {
+    /// Emit zero-arg flag toggles (`<flag>()` and `without_<flag>()`).
+    #[default]
+    Flag,
+    /// Emit a single `bool` parameter setter (`<flag>(bool)`).
+    Param,
+}
+
+/// Whether generated methods, builders, or defaults are `const`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ConstMode {
-    /// Standard runtime methods.
+    /// Standard runtime methods/initializers.
     #[default]
     Runtime,
-    /// Const methods (`#[bok(const)]` / `#[bok(const_fn)]`).
+    /// Compile-time `const` methods/initializers (`#[bok(const)]`).
     Const,
 }
 
-#[cfg(any(feature = "with", feature = "builder"))]
 impl ConstMode {
+    #[cfg(any(feature = "with", feature = "builder"))]
     pub(crate) const fn is_const(self) -> bool {
         matches!(self, Self::Const)
     }
 }
 
-/// Whether `#[derive(With)]` defaults fields to closure setters.
-#[cfg(feature = "with")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+/// Controls how getters return a field.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum GetterReturn {
+    /// Smart borrowed views and `Copy` types by value.
+    #[default]
+    Smart,
+    /// Return the field by value (`Copy`).
+    Copy,
+    /// Return an exact shared reference (`&T`).
+    Ref,
+    /// Return `&<T as Deref>::Target`.
+    Deref,
+}
+
+/// Controls whether `#[derive(Getters)]` also emits `<field>_mut(&mut self)`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MutPolicy {
+    #[default]
+    ReadOnly,
+    WithMut,
+}
+
+/// Controls a method name prefix or suffix.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PrefixPolicy {
+    /// Use the derive's built-in or inherited default affix.
+    #[default]
+    Default,
+    /// Use an explicit non-empty custom affix such as `set_` or `read_`.
+    Custom(String),
+    /// Emit bare method names with no affix.
+    None,
+}
+
+impl PrefixPolicy {
+    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    pub(crate) fn resolve<'a>(&'a self, default_affix: &'a str) -> &'a str {
+        match self {
+            Self::Default => default_affix,
+            Self::Custom(affix) => affix.as_str(),
+            Self::None => "",
+        }
+    }
+
+    #[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+    pub(crate) fn layer_over<'a>(&'a self, fallback: &'a Self) -> &'a Self {
+        match self {
+            Self::Default => fallback,
+            Self::Custom(_) | Self::None => self,
+        }
+    }
+}
+
+/// Whether `#[derive(With)]` defaults composite fields to closure setters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum NestedDefault {
     /// Value setters unless marked `#[bok(nested)]`.
     #[default]
@@ -51,8 +117,7 @@ pub(crate) enum NestedDefault {
 }
 
 /// Whether `#[derive(Builder)]` emits `to_builder()`.
-#[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ToBuilderMode {
     /// Emit `to_builder()`.
     #[default]
@@ -62,8 +127,7 @@ pub(crate) enum ToBuilderMode {
 }
 
 /// Whether builder fields allow repeated assignment.
-#[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum OverwritePolicy {
     /// Reject setting the same field twice.
     #[default]
@@ -73,8 +137,7 @@ pub(crate) enum OverwritePolicy {
 }
 
 /// Whether builder fields emit getters by default.
-#[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum BuilderGetterDefault {
     /// Emit getters only on fields marked `#[bok(getter)]`.
     #[default]
@@ -83,20 +146,66 @@ pub(crate) enum BuilderGetterDefault {
     Enabled,
 }
 
-/// Whether `#[derive(Builder)]` emits `impl Default`.
-#[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+/// Whether a derive emits `impl Default` on the target struct.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DefaultImplMode {
-    /// Do not emit `impl Default`.
+    /// Emit `impl Default`.
+    Emit,
+    /// Omit `impl Default`.
+    Omit,
+}
+
+/// Whether `#[derive(Defaults)]` allows extra keys in the source file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum UnknownPolicy {
     #[default]
-    None,
-    /// Emit `impl Default` forwarding to `Self::builder().build()`.
-    DeriveFromBuilder,
+    Deny,
+    Allow,
+}
+
+/// Whether `#[derive(Defaults)]` `#[bok(inline)]` allows missing fields.
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InlineMode {
+    Strict,
+    WithDefault,
+}
+
+/// Whether `#[derive(EnumStr)]` parses case-sensitively or case-insensitively.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum MatchMode {
+    #[default]
+    Sensitive,
+    Insensitive,
+}
+
+/// Whether `#[derive(EnumStr)]` trims ASCII whitespace before parsing.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum TrimMode {
+    #[default]
+    Exact,
+    Trim,
+}
+
+/// Receiver shape for `EnumStr::as_str`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ReceiverMode {
+    #[default]
+    Ref,
+    Copy,
+}
+
+/// Controls optional trait impl emission on `EnumStr`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum EmitToggle {
+    #[default]
+    Emit,
+    Skip,
 }
 
 /// Whether a parameter binding is mutable (`mut x`).
 #[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ParamMut {
     /// Immutable binding (`let x = ...`).
     #[default]
@@ -107,7 +216,7 @@ pub(crate) enum ParamMut {
 
 /// Whether an optional or bool field is forced to be required.
 #[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum FieldReqPolicy {
     /// Infer optionality from `Option<T>` or `bool`.
     #[default]
@@ -116,9 +225,23 @@ pub(crate) enum FieldReqPolicy {
     Required,
 }
 
+/// Fallback used when a builder or defaults field is omitted.
+#[cfg(any(
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+#[derive(Clone)]
+pub(crate) enum DefaultFallback {
+    /// Use `Default::default()`.
+    TraitDefault,
+    /// Run a Rust expr when unset.
+    Expr(Box<Expr>),
+}
+
 /// Extra derives emitted on a builder via `#[bok(derive(...))]`.
 #[cfg(feature = "builder")]
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct BuilderDerives {
     bits: u8,
 }
@@ -161,6 +284,10 @@ impl BuilderDerives {
     pub(crate) fn enable_eq(&mut self) {
         self.bits |= Self::EQ;
     }
+
+    pub(crate) fn merge(&mut self, other: Self) {
+        self.bits |= other.bits;
+    }
 }
 
 /// Settings for a read-only getter on a builder field.
@@ -168,6 +295,7 @@ impl BuilderDerives {
 #[derive(Clone, Default)]
 pub(crate) struct BuilderGetterConfig {
     pub(crate) name: Option<String>,
+    pub(crate) prefix: PrefixPolicy,
     pub(crate) vis: Option<Visibility>,
     pub(crate) mode: GetterReturn,
 }
@@ -182,59 +310,35 @@ pub(crate) enum BuilderGetterToggle {
 
 /// Mode for `#[bok(into_future)]` on `async fn` builders.
 #[cfg(feature = "builder")]
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum IntoFutureMode {
     Send,
     Local,
 }
 
-/// Verb for one push or insert method.
-#[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AccumOp {
-    Push,
-    Insert,
-}
-
-/// Conversion mode for push or insert arguments.
-#[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum AccumConv {
-    Exact,
-    Into,
-}
-
-/// Parsed spec for `push`, `push_into`, `insert`, or `insert_into`.
+/// Parsed spec for one `#[bok(each = "method")]` accumulator.
 #[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
-pub(crate) struct PushSpec {
-    pub(crate) op: AccumOp,
+pub(crate) struct EachSpec {
     pub(crate) method: String,
-    pub(crate) conv: AccumConv,
     pub(crate) span: Span,
 }
 
-/// Built-in path targets for `#[bok(with = path)]`.
-#[cfg(any(feature = "with", feature = "builder"))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum WithPathTarget {
-    FromIterator,
-    From,
-    TryFrom,
-    FromStr,
-    Clone,
-}
-
-/// Target of `#[bok(with = ...)]` on `With` or `Builder`.
+/// Explicit conversion strategy for a field setter (`try_into`, `from_str`,
+/// `clone`, or `map = |...| ...`).
 #[cfg(any(feature = "with", feature = "builder"))]
 #[derive(Clone)]
-pub(crate) enum CustomWithTarget {
-    Closure {
+pub(crate) enum FieldConv {
+    /// Accepts `impl TryInto<T, Error = E>` and returns `Result<..., E>`.
+    TryInto,
+    /// Accepts `&str`, parses via `FromStr::from_str`, returns `Result<...,
+    /// Err>`.
+    FromStr,
+    /// Accepts `&T` and clones via `Clone::clone`.
+    Clone,
+    /// Transforms typed closure arguments (infallibly or returning `Result`).
+    Map {
         closure: ExprClosure,
         fallible_err: Option<Box<Type>>,
-    },
-    WellKnownPath {
-        target: WithPathTarget,
-        span: Span,
     },
 }

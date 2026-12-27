@@ -27,9 +27,7 @@ pub(crate) mod classify;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-pub(crate) mod defaults;
-#[cfg(any(feature = "with", feature = "builder"))]
-pub(crate) mod setter;
+pub(crate) mod config;
 #[cfg(any(
     feature = "with",
     feature = "getters",
@@ -38,6 +36,23 @@ pub(crate) mod setter;
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-pub(crate) mod suggest;
+pub(crate) mod defaults;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
+pub(crate) mod error;
 #[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) mod setter;
+#[cfg(any(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml"
+))]
 pub(crate) mod type_pattern;

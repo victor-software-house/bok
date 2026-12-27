@@ -2,4 +2,4 @@
 source: crates/macros/src/with/tests.rs
 expression: err
 ---
-`#[bok(iter)]` / `#[bok(iter_into)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)
+`#[bok(iter)]` requires a known collection type (`Vec`, `BTreeSet`, `HashSet`, `BTreeMap`, `HashMap`, etc.)

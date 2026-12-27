@@ -9,11 +9,7 @@ mod toml_defaults {
     use bok::{Defaults, With};
 
     #[derive(Clone, Copy, Debug, PartialEq, Defaults)]
-    #[bok(
-        file = "tests/fixtures/defaults.toml",
-        section = "service",
-        const_defaults
-    )]
+    #[bok(file = "tests/fixtures/defaults.toml", section = "service", const)]
     struct ServiceDefaults {
         name: &'static str,
         port: u16,
@@ -116,7 +112,7 @@ mod toml_defaults {
         file = "tests/fixtures/inline_defaults.toml",
         section = "dns",
         allow_unknown,
-        const_defaults
+        const
     )]
     struct ConstInlineDnsDefaults {
         ttl_secs: u16,
@@ -157,7 +153,7 @@ mod toml_defaults {
         file = "tests/fixtures/inline_defaults.toml",
         section = "dns",
         allow_unknown,
-        const_defaults
+        const
     )]
     struct DeprecatedDefaultsTarget {
         ttl_secs: u16,
@@ -224,12 +220,12 @@ mod yaml_defaults {
     #[bok(
         file = "tests/fixtures/defaults.yaml",
         section = "http",
-        no_default_impl,
+        no_default,
         fn_name = "yaml_preset"
     )]
     struct YamlHttpDefaults {
         host: String,
-        #[bok(with = |raw: u16| Port(raw))]
+        #[bok(map = |raw: u16| Port(raw))]
         port: Port,
         enabled: bool,
         timeout: Duration,

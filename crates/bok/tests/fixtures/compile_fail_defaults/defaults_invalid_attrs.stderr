@@ -1,5 +1,0 @@
-error: `#[derive(Defaults)]` requires `#[bok(file = "path/to/defaults.toml")]`
- --> tests/fixtures/compile_fail_defaults/defaults_invalid_attrs.rs:4:8
-  |
-4 | struct MissingFileAttr {
-  |        ^^^^^^^^^^^^^^^

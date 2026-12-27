@@ -342,27 +342,6 @@ impl<'__bok_0, __BokState: connect_builder::State> ConnectBuilder<'__bok_0, __Bo
             __bok_state: ::core::marker::PhantomData,
         }
     }
-    /// Sets `allow_insecure` to `value`.
-    #[must_use]
-    pub fn set_allow_insecure(
-        self,
-        value: bool,
-    ) -> ConnectBuilder<'__bok_0, connect_builder::SetAllowInsecure<__BokState>>
-    where
-        __BokState::AllowInsecure: ::bok::state::CanAssign<
-            connect_builder::members::AllowInsecure,
-        >,
-    {
-        ConnectBuilder {
-            __bok_field_host: self.__bok_field_host,
-            __bok_field_port: self.__bok_field_port,
-            __bok_field_allow_insecure: value,
-            __bok_field_prefix: self.__bok_field_prefix,
-            __bok_field_retries: self.__bok_field_retries,
-            __bok_field_tag: self.__bok_field_tag,
-            __bok_state: ::core::marker::PhantomData,
-        }
-    }
     /// Sets `prefix`.
     #[must_use]
     pub fn prefix(

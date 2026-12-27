@@ -1,0 +1,6 @@
+error: `#[bok(map = ...)]` expects a typed closure `|a: T| ...`
+       help: use `#[bok(try_into)]`, `#[bok(from_str)]`, or `#[bok(clone)]` for std conversions
+ --> tests/ui/compile_fail/map_path_rejected.rs:5:17
+  |
+5 |     #[bok(map = FromStr::from_str)]
+  |                 ^^^^^^^

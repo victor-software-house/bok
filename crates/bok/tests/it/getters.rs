@@ -31,7 +31,7 @@ struct ClientConfig<'a> {
     raw_host: String,
     #[bok(deref)]
     boxed_name: Box<str>,
-    #[bok(mut, iter_into)]
+    #[bok(mut, iter)]
     headers: BTreeMap<String, String>,
     #[bok(getters(skip))]
     write_only: usize,
@@ -39,17 +39,26 @@ struct ClientConfig<'a> {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
-#[bok(mut, exact)]
-struct ExactMutRecord {
+#[bok(mut, ref)]
+struct RefMutRecord {
     #[bok(no_mut)]
     id: u64,
     name: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, With, Getters)]
+#[bok(exact)]
+struct OrthogonalExactRecord {
+    host: String,
+    port: u16,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Getters)]
-#[bok(prefix = "get_")]
+#[bok(getters(prefix = "get_"))]
 struct PrefixedRecord {
     count: u32,
+    #[bok(getters(no_prefix))]
+    bare_count: u32,
 }
 
 #[test]
@@ -101,8 +110,8 @@ fn exposes_smart_borrowed_views_and_composes_with_derive_with() {
 }
 
 #[test]
-fn supports_struct_level_exact_mut_no_mut_and_custom_prefix() {
-    let mut rec = ExactMutRecord {
+fn supports_struct_level_ref_mut_exact_orthogonality_and_scoped_prefix() {
+    let mut rec = RefMutRecord {
         id: 42,
         name: String::from("alpha"),
     };
@@ -114,8 +123,22 @@ fn supports_struct_level_exact_mut_no_mut_and_custom_prefix() {
     rec.name_mut().push_str("-beta");
     assert_eq!(rec.name(), "alpha-beta");
 
-    let prefixed = PrefixedRecord { count: 7 };
+    // `exact` applies strictly to setter inputs and does not disable smart
+    // borrowed views on `Getters`.
+    let ortho = OrthogonalExactRecord::default()
+        .with_host(String::from("ortho.example.com"))
+        .with_port(8080);
+    let ortho_host: &str = ortho.host();
+    let ortho_port: u16 = ortho.port();
+    assert_eq!(ortho_host, "ortho.example.com");
+    assert_eq!(ortho_port, 8080);
+
+    let prefixed = PrefixedRecord {
+        count: 7,
+        bare_count: 9,
+    };
     assert_eq!(prefixed.get_count(), 7);
+    assert_eq!(prefixed.bare_count(), 9);
 }
 
 #[cfg(feature = "defaults-toml")]
@@ -129,7 +152,7 @@ fn composes_defaults_with_and_getters_together() {
     #[bok(
         file = "tests/fixtures/defaults.toml",
         section = "service",
-        const_defaults,
+        const,
         allow_unknown,
         with(prefix = "set_")
     )]
@@ -197,10 +220,12 @@ fn exposes_const_copy_ref_and_mut_getters() {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Getters)]
-#[bok(suffix = "_val", mut)]
+#[bok(getters(suffix = "_val"), mut)]
 struct SuffixedHolder {
     port: u16,
     host: String,
+    #[bok(getters(no_suffix))]
+    raw_port: u16,
     #[cfg(any())]
     disabled: u8,
 }
@@ -216,9 +241,11 @@ fn supports_suffix_cfg_forwarding_and_deprecated_getters() {
     let mut holder = SuffixedHolder {
         port: 80,
         host: String::from("api.example.com"),
+        raw_port: 8080,
     };
     assert_eq!(holder.port_val(), 80);
     assert_eq!(holder.host_val(), "api.example.com");
+    assert_eq!(holder.raw_port(), 8080);
     *holder.port_val_mut() = 443;
     assert_eq!(holder.port_val(), 443);
 }

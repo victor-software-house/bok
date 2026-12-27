@@ -1,0 +1,5 @@
+error: unknown `#[bok(sectoin)]` option on struct; did you mean `section`?
+ --> tests/ui/compile_fail_defaults/defaults_unknown_option_typo.rs:4:31
+  |
+4 | #[bok(file = "defaults.toml", sectoin = "service")]
+  |                               ^^^^^^^

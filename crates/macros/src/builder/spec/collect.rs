@@ -12,13 +12,15 @@ use super::{
     resolve_builder_getter,
 };
 use crate::attr::{
-    DefaultFallback, DeriveTarget, FieldOptions, FieldReqPolicy, ParamMut, StructOptions,
-    cfg_attrs, combine_error, deprecated_attrs, doc_paragraph, raw_stem,
+    DefaultFallback, DeriveTarget, FieldOptions, FieldReqPolicy, ParamMut, PrefixPolicy,
+    StructOptions, cfg_attrs, deprecated_attrs, doc_paragraph, raw_stem,
 };
 use crate::case::{to_pascal_case, to_snake_case};
-use crate::defaults::MacroDefaults;
+use crate::defaults::{is_reserved_builder_field, naming};
+use crate::error::{MacroError, combine_error};
 use crate::setter::{
-    SetterStrategy, resolve_conversion, resolve_field_policy, resolve_setter_strategy,
+    ResolvedPolicy, SetterStrategy, resolve_conversion, resolve_field_policy,
+    resolve_setter_strategy,
 };
 
 pub(super) type CollectedFields = (
@@ -33,13 +35,13 @@ pub(super) fn collect_struct_fields(
     vis: &Visibility,
 ) -> Result<CollectedFields> {
     let mut names = BuilderNameTracker::default();
-    let storage_prefix = &MacroDefaults::get().naming.field_storage_prefix;
+    let storage_prefix = naming::FIELD_STORAGE_PREFIX;
     for field in raw_fields {
         if let Some(ident) = field.ident.as_ref()
             && field.attrs.iter().any(|attr| attr.path().is_ident("bok"))
             && let Ok(opts) = FieldOptions::parse(&field.attrs, DeriveTarget::Builder)
-            && opts.builder_field.is_some()
-            && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix.as_str())
+            && opts.builder_field.is_set()
+            && let Some(stripped) = raw_stem(ident).strip_prefix(storage_prefix)
         {
             names.storage.insert(stripped.to_owned());
         }
@@ -53,18 +55,25 @@ pub(super) fn collect_struct_fields(
         let Some(ident) = field.ident.as_ref() else {
             combine_error(
                 &mut errors,
-                Error::new(field.span(), "expected a named struct field"),
+                MacroError::InvalidUsage {
+                    message: String::from("expected a named struct field"),
+                    help: None,
+                    span: field.span(),
+                }
+                .into(),
             );
             continue;
         };
         let raw_name = raw_stem(ident);
-        if MacroDefaults::get().is_reserved_builder_field(&raw_name) {
+        if is_reserved_builder_field(&raw_name) {
             combine_error(
                 &mut errors,
-                Error::new(
-                    ident.span(),
-                    format!("field name `{raw_name}` is reserved by `bok` builders"),
-                ),
+                MacroError::InvalidUsage {
+                    message: format!("field name `{raw_name}` is reserved by `bok` builders"),
+                    help: None,
+                    span: ident.span(),
+                }
+                .into(),
             );
             continue;
         }
@@ -75,11 +84,8 @@ pub(super) fn collect_struct_fields(
                 continue;
             }
         };
-        if let Some((ref init, _)) = field_opts.builder_field {
-            let field_vis = field_opts
-                .vis
-                .as_ref()
-                .map_or_else(|| vis.clone(), |(v, _)| v.clone());
+        if let Some(init) = field_opts.builder_field.get() {
+            let field_vis = field_opts.vis.get().unwrap_or(vis).clone();
             direct_fields.push(DirectFieldSpec {
                 ident: ident.clone(),
                 ty: field.ty.clone(),
@@ -92,7 +98,7 @@ pub(super) fn collect_struct_fields(
             });
             continue;
         }
-        if field_opts.start_fn.is_some() {
+        if field_opts.start_fn.is_set() {
             start_fn_fields.push(build_start_fn_spec(
                 ident,
                 None,
@@ -151,12 +157,10 @@ pub(crate) fn build_start_fn_spec(
     let raw_name = raw_stem(ident);
     let stem = field_opts
         .rename
-        .as_ref()
-        .map_or_else(|| raw_name.clone(), |(name, _)| name.clone());
-    let vis = field_opts
-        .vis
-        .as_ref()
-        .map_or_else(|| default_vis.clone(), |(v, _)| v.clone());
+        .get()
+        .cloned()
+        .unwrap_or_else(|| raw_name.clone());
+    let vis = field_opts.vis.get().unwrap_or(default_vis).clone();
     let storage_ident = unique_storage_ident(&raw_name, &mut names.storage, ident.span());
 
     StartFnFieldSpec {
@@ -195,16 +199,19 @@ pub(crate) fn build_field_spec(
 ) -> Result<BuilderFieldSpec> {
     let policy = resolve_field_policy(ty, struct_opts, field_opts);
     let setter = resolve_setter_strategy(ty, struct_opts, field_opts)?;
-    let requirement = resolve_requirement(&setter, field_opts, policy.required);
+    let requirement = resolve_requirement(&setter, field_opts, &policy);
     let raw_name = raw_stem(ident);
     let stem = field_opts
         .rename
-        .as_ref()
-        .map_or_else(|| raw_name.clone(), |(name, _)| name.clone());
-    let vis = field_opts
-        .vis
-        .as_ref()
-        .map_or_else(|| default_vis.clone(), |(v, _)| v.clone());
+        .get()
+        .cloned()
+        .unwrap_or_else(|| raw_name.clone());
+    let prefix = field_opts
+        .prefix
+        .get()
+        .cloned()
+        .unwrap_or(PrefixPolicy::Default);
+    let vis = field_opts.vis.get().unwrap_or(default_vis).clone();
     let slot_name = unique_slot_name(&raw_name, &mut names.slots, ident.span())?;
     let slot_ident = Ident::new(&slot_name, ident.span());
     let setter_state_ident = format_ident!("Set{slot_ident}", span = ident.span());
@@ -217,6 +224,7 @@ pub(crate) fn build_field_spec(
         param_mut,
         storage_ident,
         stem,
+        prefix,
         slot_ident,
         setter_state_ident,
         ty: ty.clone(),
@@ -225,6 +233,7 @@ pub(crate) fn build_field_spec(
         cfg_attrs: cfg_attrs(attrs),
         deprecated_attrs: deprecated_attrs(attrs),
         overwrite: policy.overwrite,
+        into_policy: policy.into,
         setter,
         requirement,
         accumulators: field_opts.accumulators.clone(),
@@ -235,9 +244,9 @@ pub(crate) fn build_field_spec(
 fn resolve_requirement(
     setter: &SetterStrategy,
     field_opts: &FieldOptions,
-    required: FieldReqPolicy,
+    policy: &ResolvedPolicy,
 ) -> FieldRequirement {
-    if let Some((fallback, _)) = &field_opts.default {
+    if let Some(fallback) = field_opts.default.get() {
         return match fallback {
             DefaultFallback::TraitDefault => FieldRequirement::TraitDefault,
             DefaultFallback::Expr(expr) => FieldRequirement::DefaultExpr(expr.clone()),
@@ -246,28 +255,31 @@ fn resolve_requirement(
     if matches!(setter, SetterStrategy::Skip) {
         return FieldRequirement::TraitDefault;
     }
-    if required == FieldReqPolicy::Required {
+    if field_opts.required.is_set() || policy.required == FieldReqPolicy::Required {
         return FieldRequirement::Required;
     }
     match setter {
-        SetterStrategy::Flag { bool_setter: _ } => FieldRequirement::BoolFalse,
+        SetterStrategy::Flag => FieldRequirement::BoolFalse,
         SetterStrategy::Optional {
             inner: _,
             conversion: _,
         }
         | SetterStrategy::NestedOption(_)
-        | SetterStrategy::CustomWithOption {
-            target: _,
-            inner: _,
-        } => FieldRequirement::OptionNone,
+        | SetterStrategy::ConvOption { conv: _, inner: _ } => FieldRequirement::OptionNone,
         SetterStrategy::Skip => FieldRequirement::TraitDefault,
         SetterStrategy::Direct {
             ty: _,
             conversion: _,
         }
         | SetterStrategy::Nested(_)
-        | SetterStrategy::Iter { mode: _, shape: _ }
-        | SetterStrategy::CustomWith { target: _, ty: _ } => FieldRequirement::Required,
+        | SetterStrategy::Iter { into: _, shape: _ }
+        | SetterStrategy::Conv { conv: _, ty: _ } => {
+            if policy.default_from_on {
+                FieldRequirement::TraitDefault
+            } else {
+                FieldRequirement::Required
+            }
+        }
     }
 }
 
@@ -280,10 +292,12 @@ fn unique_slot_name(raw_field: &str, seen: &mut BTreeSet<String>, span: Span) ->
         base
     };
     if !seen.insert(candidate.clone()) {
-        return Err(Error::new(
+        return Err(MacroError::InvalidUsage {
+            message: format!("builder state slot `{candidate}` collides with another field"),
+            help: None,
             span,
-            format!("builder state slot `{candidate}` collides with another field"),
-        ));
+        }
+        .into());
     }
     Ok(candidate)
 }
@@ -293,7 +307,7 @@ pub(crate) fn unique_storage_ident(
     seen: &mut BTreeSet<String>,
     span: Span,
 ) -> Ident {
-    let prefix = &MacroDefaults::get().naming.field_storage_prefix;
+    let prefix = naming::FIELD_STORAGE_PREFIX;
     let snake = to_snake_case(raw_field);
     let base = if snake.is_empty() { String::from("field") } else { snake };
     if seen.insert(base.clone()) {

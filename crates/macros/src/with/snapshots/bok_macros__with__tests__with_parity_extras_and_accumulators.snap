@@ -50,8 +50,11 @@ impl ExtraAccums {
     }
     /// Returns `self` with `tags` updated.
     #[must_use]
-    pub fn with_tags(mut self, value: BTreeSet<String>) -> Self {
-        self.tags = value;
+    pub fn with_tags(
+        mut self,
+        value: impl ::core::convert::Into<BTreeSet<String>>,
+    ) -> Self {
+        self.tags = ::core::convert::Into::into(value);
         self
     }
     /// Appends to `tags`.

@@ -2,4 +2,4 @@
 source: crates/macros/src/defaults_derive/tests/errors.rs
 expression: err
 ---
-`file` must not be empty
+invalid `file`: must not be empty

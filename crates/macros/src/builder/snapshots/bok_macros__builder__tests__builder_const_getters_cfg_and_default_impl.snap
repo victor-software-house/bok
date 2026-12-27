@@ -339,24 +339,6 @@ impl<__BokState: const_cfg_builder::State> ConstCfgBuilder<__BokState> {
             __bok_state: ::core::marker::PhantomData,
         }
     }
-    /// Sets `tls` to `value`.
-    #[must_use]
-    pub const fn set_tls(
-        self,
-        value: bool,
-    ) -> ConstCfgBuilder<const_cfg_builder::SetTls<__BokState>>
-    where
-        __BokState::Tls: ::bok::state::CanAssign<const_cfg_builder::members::Tls>,
-    {
-        ConstCfgBuilder {
-            __bok_field_port: self.__bok_field_port,
-            __bok_field_tls: ::core::option::Option::Some(value),
-            __bok_field_tag: self.__bok_field_tag,
-            #[cfg(feature = "extra")]
-            __bok_field_extra: self.__bok_field_extra,
-            __bok_state: ::core::marker::PhantomData,
-        }
-    }
     /// Sets `tag` to `Some(...)`.
     #[must_use]
     pub const fn tag(

@@ -1,0 +1,5 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+unknown `#[bok(file)]` option on field; did you mean `field`?

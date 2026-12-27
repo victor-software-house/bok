@@ -1,0 +1,5 @@
+error: unknown `#[bok(bogus)]` option on `#[bok(on(...))]`
+ --> tests/ui/compile_fail/builder_on_invalid_option.rs:4:18
+  |
+4 | #[bok(on(String, bogus))]
+  |                  ^^^^^

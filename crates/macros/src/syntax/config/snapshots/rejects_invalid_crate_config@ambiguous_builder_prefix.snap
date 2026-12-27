@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok].builder`: ambiguous `prefix`/`no_prefix` in builder config
+help: use explicit `setter_prefix`/`no_setter_prefix` or `getter_prefix`/`no_getter_prefix`

@@ -7,6 +7,7 @@ use syn::{DeriveInput, File, parse2};
 
 use super::node::SourceFormat;
 use super::{DefaultsStructOptions, expand_from_source};
+use crate::config::CrateConfig;
 
 pub(super) fn render_inline(
     source: &str,
@@ -16,9 +17,18 @@ pub(super) fn render_inline(
 ) -> String {
     let tokens: TokenStream = source.parse().expect("valid Rust test struct");
     let parsed: DeriveInput = parse2(tokens).expect("DeriveInput parses");
-    let opts = DefaultsStructOptions::parse(&parsed.attrs).expect("attributes parse");
-    let expanded = expand_from_source(&parsed, &opts, file_rel, Span::call_site(), content, format)
-        .expect("macro expansion succeeds");
+    let config = CrateConfig::default();
+    let opts = DefaultsStructOptions::parse(&parsed.attrs, &config).expect("attributes parse");
+    let expanded = expand_from_source(
+        &parsed,
+        &opts,
+        &config,
+        file_rel,
+        Span::call_site(),
+        content,
+        format,
+    )
+    .expect("macro expansion succeeds");
     let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
     prettyplease::unparse(&file)
 }
@@ -31,13 +41,22 @@ pub(super) fn inline_error(
 ) -> String {
     let tokens: TokenStream = source.parse().expect("valid Rust test struct");
     let parsed: DeriveInput = parse2(tokens).expect("DeriveInput parses");
-    let opts = match DefaultsStructOptions::parse(&parsed.attrs) {
+    let config = CrateConfig::default();
+    let opts = match DefaultsStructOptions::parse(&parsed.attrs, &config) {
         Ok(opts) => opts,
         Err(err) => return err.to_string(),
     };
-    expand_from_source(&parsed, &opts, file_rel, Span::call_site(), content, format)
-        .expect_err("invalid input must fail expansion")
-        .to_string()
+    expand_from_source(
+        &parsed,
+        &opts,
+        &config,
+        file_rel,
+        Span::call_site(),
+        content,
+        format,
+    )
+    .expect_err("invalid input must fail expansion")
+    .to_string()
 }
 
 #[cfg(feature = "defaults-toml")]
@@ -56,7 +75,7 @@ fn expands_toml_const_defaults_with_prefix_and_duration() {
     let output = render_inline(
         indoc! {r#"
             #[derive(Defaults)]
-            #[bok(file = "defaults.toml", section = "service", const_defaults)]
+            #[bok(file = "defaults.toml", section = "service", const)]
             pub struct ServiceDefaults {
                 pub name: &'static str,
                 pub port: u16,
@@ -77,7 +96,7 @@ fn expands_toml_const_defaults_with_prefix_and_duration() {
 
 #[cfg(feature = "defaults-yaml")]
 #[test]
-fn expands_yaml_runtime_defaults_with_nested_keys_maps_and_with_closure() {
+fn expands_yaml_runtime_defaults_with_nested_keys_maps_and_map_closure() {
     let yaml = indoc! {r#"
         http:
           host: "api.example.com"
@@ -101,7 +120,7 @@ fn expands_yaml_runtime_defaults_with_nested_keys_maps_and_with_closure() {
                 pub host: String,
                 #[bok(key = "timeouts.connect")]
                 pub connect_timeout: Duration,
-                #[bok(with = |raw: u8| RetryCount(raw))]
+                #[bok(map = |raw: u8| RetryCount(raw))]
                 pub retries: RetryCount,
                 pub tags: Vec<String>,
                 pub headers: BTreeMap<String, String>,
@@ -187,7 +206,7 @@ fn expands_durations_paths_sets_and_custom_names() {
     "#};
     let rendered = render_inline(
         indoc! {r#"
-            #[bok(defaults(file = "all.toml", format = "toml", const_name = "PRESET", fn_name = "preset", no_default_impl, allow_unknown, vis = pub(crate)), with(prefix = "set_"), into)]
+            #[bok(defaults(file = "all.toml", format = "toml", const_name = "PRESET", fn_name = "preset", no_default, allow_unknown, vis = pub(crate)), with(prefix = "set_"), into)]
             pub struct AllExtras {
                 pub sep: char,
                 pub d_ns: Duration, pub d_us: Duration, pub d_ms: Duration,
@@ -218,7 +237,7 @@ fn expands_const_nested_and_explicit_const_fallback() {
     "};
     let rendered = render_inline(
         indoc! {r#"
-            #[bok(file = "nested.toml", const_defaults)]
+            #[bok(file = "nested.toml", const)]
             pub struct Parent {
                 #[bok(nested)]
                 pub child: Child,
@@ -253,7 +272,7 @@ fn expands_inline_structs_slices_maps_box_and_vec_deque() {
     let const_rendered = render_inline(
         indoc! {r#"
             #[deprecated(since = "0.0.1", note = "use NextDns")]
-            #[bok(file = "dns.toml", const_defaults, allow_unknown)]
+            #[bok(file = "dns.toml", const, allow_unknown)]
             pub struct ConstDns {
                 pub ttl: u16,
                 #[bok(inline)]

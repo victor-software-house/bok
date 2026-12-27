@@ -1,0 +1,317 @@
+#[cfg(any(feature = "getters", feature = "builder"))]
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+
+use indoc::indoc;
+use insta::assert_snapshot;
+use proc_macro2::Span;
+use rstest::{Context, rstest};
+
+use super::CrateConfig;
+#[cfg(feature = "with")]
+use crate::attr::NestedDefault;
+#[cfg(any(feature = "with", feature = "getters", feature = "builder"))]
+use crate::attr::PrefixPolicy;
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+use crate::attr::UnknownPolicy;
+#[cfg(any(feature = "with", feature = "builder"))]
+use crate::attr::{BoolPolicy, ConstMode, IntoPolicy};
+#[cfg(feature = "builder")]
+use crate::attr::{BuilderGetterDefault, DefaultImplMode, OverwritePolicy, ToBuilderMode};
+#[cfg(feature = "enum-str")]
+use crate::attr::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
+#[cfg(feature = "getters")]
+use crate::attr::{GetterReturn, MutPolicy};
+#[cfg(feature = "enum-str")]
+use crate::defaults::CaseRule;
+use crate::snapshot_case_settings;
+
+#[rstest]
+fn parses_full_metadata_and_cascades_shared_defaults(
+    #[files("tests/fixtures/full_metadata.toml")] path: PathBuf,
+) {
+    let manifest = fs::read_to_string(&path).expect("reads full_metadata fixture");
+
+    let cfg = CrateConfig::parse_metadata_str(&manifest, "Cargo.toml").unwrap();
+    assert!(cfg.config_file.is_none());
+
+    #[cfg(any(feature = "getters", feature = "builder"))]
+    assert_eq!(
+        cfg.copy_idents,
+        BTreeSet::from([String::from("Timestamp"), String::from("UserId")])
+    );
+
+    #[cfg(feature = "with")]
+    {
+        assert_eq!(cfg.with.prefix, PrefixPolicy::Custom(String::from("set_")));
+        assert_eq!(cfg.with.into, Some(IntoPolicy::Exact));
+        assert_eq!(cfg.with.bool_policy, Some(BoolPolicy::Param));
+        assert_eq!(cfg.with.const_mode, Some(ConstMode::Const));
+        assert_eq!(cfg.with.nested, Some(NestedDefault::Nested));
+    }
+
+    #[cfg(feature = "builder")]
+    {
+        assert_eq!(
+            cfg.builder.setter_prefix,
+            PrefixPolicy::Custom(String::from("set_"))
+        );
+        assert_eq!(
+            cfg.builder.getter_prefix,
+            PrefixPolicy::Custom(String::from("read_"))
+        );
+        assert_eq!(cfg.builder.into, Some(IntoPolicy::Into));
+        assert_eq!(cfg.builder.bool_policy, Some(BoolPolicy::Param));
+        assert_eq!(cfg.builder.const_mode, Some(ConstMode::Const));
+        assert_eq!(cfg.builder.overwrite, Some(OverwritePolicy::Overwritable));
+        assert_eq!(cfg.builder.getter, Some(BuilderGetterDefault::Enabled));
+        assert_eq!(cfg.builder.to_builder, Some(ToBuilderMode::Omit));
+        assert_eq!(cfg.builder.default_impl, Some(DefaultImplMode::Emit));
+    }
+
+    #[cfg(feature = "getters")]
+    {
+        assert_eq!(cfg.getters.prefix, PrefixPolicy::None);
+        assert_eq!(
+            cfg.getters.suffix,
+            PrefixPolicy::Custom(String::from("_val"))
+        );
+        assert_eq!(cfg.getters.getter_return, Some(GetterReturn::Deref));
+        assert_eq!(cfg.getters.mut_policy, Some(MutPolicy::WithMut));
+    }
+
+    #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+    {
+        assert_eq!(cfg.defaults.const_mode, Some(ConstMode::Runtime));
+        assert_eq!(cfg.defaults.default_impl, Some(DefaultImplMode::Omit));
+        assert_eq!(cfg.defaults.unknown_policy, Some(UnknownPolicy::Allow));
+    }
+
+    #[cfg(feature = "enum-str")]
+    {
+        assert_eq!(cfg.enum_str.rename_all, Some(CaseRule::Snake));
+        assert_eq!(cfg.enum_str.match_mode, Some(MatchMode::Insensitive));
+        assert_eq!(cfg.enum_str.trim_mode, Some(TrimMode::Trim));
+        assert_eq!(cfg.enum_str.receiver_mode, Some(ReceiverMode::Copy));
+        assert_eq!(cfg.enum_str.display, Some(EmitToggle::Skip));
+        assert_eq!(cfg.enum_str.from_str, Some(EmitToggle::Skip));
+    }
+}
+
+#[test]
+fn inline_metadata_overrides_external_bok_toml() {
+    let external = indoc! {r#"
+        into = "into"
+
+        [with]
+        prefix = "from_file_"
+    "#};
+    let manifest = indoc! {r#"
+        [package]
+        name = "demo"
+        version = "0.1.0"
+
+        [package.metadata.bok]
+        config = "bok.toml"
+        into = "exact"
+    "#};
+
+    let cfg = CrateConfig::parse_with_external_str(manifest, "bok.toml", external).unwrap();
+    assert_eq!(cfg.config_file.as_deref(), Some("bok.toml"));
+    #[cfg(feature = "with")]
+    {
+        assert_eq!(
+            cfg.with.prefix,
+            PrefixPolicy::Custom(String::from("from_file_"))
+        );
+        assert_eq!(cfg.with.into, Some(IntoPolicy::Exact));
+    }
+    assert!(!cfg.dep_track().is_empty());
+}
+
+#[rstest]
+#[case::unknown_root_key(indoc! {r#"
+    [package.metadata.bok]
+    intoo = "into"
+"#})]
+#[case::ambiguous_builder_prefix(indoc! {r#"
+    [package.metadata.bok.builder]
+    prefix = "set_"
+"#})]
+#[case::empty_prefix_rejected(indoc! {r#"
+    [package.metadata.bok.with]
+    prefix = ""
+"#})]
+#[case::conflicting_prefix_and_no_prefix(indoc! {r#"
+    [package.metadata.bok.with]
+    prefix = "set_"
+    no_prefix = true
+"#})]
+#[case::invalid_into_value(indoc! {r#"
+    [package.metadata.bok]
+    into = "always"
+"#})]
+#[case::invalid_bool_value(indoc! {r#"
+    [package.metadata.bok]
+    bool = "always"
+"#})]
+#[case::invalid_return_value(indoc! {r#"
+    [package.metadata.bok.getters]
+    return = "owned"
+"#})]
+#[case::invalid_crate_path(indoc! {r#"
+    [package.metadata.bok]
+    crate = "123 bad"
+"#})]
+#[case::conflicting_suffix_and_no_suffix(indoc! {r#"
+    [package.metadata.bok.getters]
+    suffix = "_val"
+    no_suffix = true
+"#})]
+#[case::unknown_with_key(indoc! {"
+    [package.metadata.bok.with]
+    bogus = true
+"})]
+#[case::unknown_getters_key(indoc! {"
+    [package.metadata.bok.getters]
+    bogus = true
+"})]
+#[case::unknown_defaults_key(indoc! {"
+    [package.metadata.bok.defaults]
+    bogus = true
+"})]
+#[case::unknown_enum_str_key(indoc! {"
+    [package.metadata.bok.enum_str]
+    bogus = true
+"})]
+#[case::invalid_rename_all_typo(indoc! {r#"
+    [package.metadata.bok.enum_str]
+    rename_all = "kebab_case"
+"#})]
+#[case::nested_external_config_rejected(indoc! {r#"
+    config = "other.toml"
+"#})]
+fn rejects_invalid_crate_config(#[context] ctx: Context, #[case] raw: &str) {
+    let err = if ctx.description == Some("nested_external_config_rejected") {
+        let minimal_manifest = indoc! {r#"
+            [package]
+            name = "demo"
+        "#};
+        CrateConfig::parse_with_external_str(minimal_manifest, "bok.toml", raw)
+            .err()
+            .expect("expected config error")
+    } else {
+        CrateConfig::parse_metadata_str(raw, "Cargo.toml")
+            .err()
+            .expect("expected config error")
+    };
+    snapshot_case_settings(&ctx).bind(|| {
+        assert_snapshot!(err.to_string());
+    });
+}
+
+#[cfg(all(
+    feature = "with",
+    feature = "getters",
+    feature = "builder",
+    feature = "enum-str"
+))]
+#[rstest]
+fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
+    #[files("tests/fixtures/end_to_end_metadata.toml")] path: PathBuf,
+) {
+    use proc_macro2::TokenStream;
+    use syn::{DeriveInput, File, parse_str, parse2};
+
+    use crate::{builder, enum_str, getters, with};
+
+    let manifest = fs::read_to_string(&path).expect("reads end_to_end_metadata fixture");
+    let cfg = CrateConfig::parse_metadata_str(&manifest, "Cargo.toml").expect("valid config");
+
+    let pretty = |tokens: TokenStream| -> String {
+        let file: File = parse2(tokens).expect("expanded Rust parses");
+        prettyplease::unparse(&file)
+    };
+
+    let struct_input: DeriveInput = parse_str(indoc! {"
+        pub struct Account {
+            pub id: UserId,
+            pub name: String,
+        }
+    "})
+    .expect("valid struct");
+
+    let with_out = pretty(with::expand_with_config(&struct_input, &cfg).expect("With expands"));
+    assert_snapshot!("config_flows_to_with", with_out);
+
+    let getters_out =
+        pretty(getters::expand_with_config(&struct_input, &cfg).expect("Getters expands"));
+    assert_snapshot!("config_flows_to_getters_with_copy_types", getters_out);
+
+    let builder_out =
+        pretty(builder::expand_derive_with_config(&struct_input, &cfg).expect("Builder expands"));
+    assert_snapshot!("config_flows_to_builder_with_copy_types", builder_out);
+
+    let fn_attr: TokenStream = "".parse().expect("empty attr");
+    let fn_item: TokenStream =
+        "pub fn fetch(id: UserId, host: String) -> usize { let _ = (id, host); 0 }"
+            .parse()
+            .expect("valid fn");
+    let fn_out = pretty(
+        builder::expand_attr_with_config(fn_attr, fn_item, &cfg).expect("fn builder expands"),
+    );
+    assert_snapshot!("config_flows_to_fn_builder", fn_out);
+
+    let enum_input: DeriveInput =
+        parse_str("pub enum AuditEvent { UserCreated, OrderPaid }").expect("valid enum");
+    let enum_out =
+        pretty(enum_str::expand_with_config(&enum_input, &cfg).expect("EnumStr expands"));
+    assert_snapshot!("config_flows_to_enum_str", enum_out);
+}
+
+#[rstest]
+fn loads_and_caches_valid_disk_config(
+    #[files("tests/fixtures/disk_config/valid/Cargo.toml")] manifest_path: PathBuf,
+) {
+    let dir = manifest_path.parent().expect("fixture dir");
+    let span = Span::call_site();
+
+    let empty_dir = dir.parent().expect("disk_config parent has no Cargo.toml");
+    let missing =
+        CrateConfig::for_manifest_dir(empty_dir, span).expect("missing Cargo.toml defaults");
+    assert!(missing.config_file.is_none());
+
+    let first = CrateConfig::for_manifest_dir(dir, span).expect("loads valid disk fixture");
+    let cached = CrateConfig::for_manifest_dir(dir, span).expect("hits cache");
+    #[cfg(feature = "with")]
+    {
+        assert_eq!(
+            first.with.prefix,
+            PrefixPolicy::Custom(String::from("first_"))
+        );
+        assert_eq!(cached.with.prefix, first.with.prefix);
+    }
+}
+
+#[rstest]
+fn reports_missing_external_disk_config(
+    #[files("tests/fixtures/disk_config/missing_external/Cargo.toml")] manifest_path: PathBuf,
+) {
+    let dir = manifest_path.parent().expect("fixture dir");
+    let missing_ext = CrateConfig::for_manifest_dir(dir, Span::call_site())
+        .err()
+        .expect("missing bok.toml errors");
+    assert_snapshot!("disk_missing_external_config", missing_ext.to_string());
+}
+
+#[rstest]
+fn reports_invalid_external_bok_toml_on_disk(
+    #[files("tests/fixtures/disk_config/invalid_external/Cargo.toml")] manifest_path: PathBuf,
+) {
+    let dir = manifest_path.parent().expect("fixture dir");
+    let broken = CrateConfig::for_manifest_dir(dir, Span::call_site())
+        .err()
+        .expect("invalid bok.toml errors");
+    assert_snapshot!("disk_invalid_external_bok_toml", broken.to_string());
+}

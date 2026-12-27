@@ -9,8 +9,8 @@ use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
 use syn::token::Async;
 use syn::{
-    Attribute, DeriveInput, Error, Expr, Generics, Ident, Lifetime, Pat, Path, Result, ReturnType,
-    Safety, Stmt, Type, Visibility, parse_str,
+    Attribute, DeriveInput, Expr, Generics, Ident, Lifetime, Pat, Path as RustPath, Result,
+    ReturnType, Safety, Stmt, Type, Visibility, parse_str,
 };
 
 use self::collect::collect_struct_fields;
@@ -20,11 +20,14 @@ pub(crate) use self::collect::{build_field_spec, build_start_fn_spec};
 use self::validate::{validate_const_builder, validate_method_collisions};
 use crate::attr::{
     BuilderDerives, BuilderGetterConfig, BuilderGetterDefault, BuilderGetterToggle, ConstMode,
-    DefaultFallback, DefaultImplMode, DeriveTarget, FieldOptions, IntoFutureMode, OverwritePolicy,
-    ParamMut, PushSpec, StructOptions, ToBuilderMode, deprecated_attrs, named_fields, raw_stem,
+    DefaultFallback, DefaultImplMode, DeriveTarget, EachSpec, FieldOptions, IntoFutureMode,
+    IntoPolicy, OverwritePolicy, ParamMut, PrefixPolicy, StructOptions, ToBuilderMode,
+    deprecated_attrs, named_fields, raw_stem,
 };
 use crate::case::to_snake_case;
-use crate::defaults::MacroDefaults;
+use crate::config::CrateConfig;
+use crate::defaults::naming;
+use crate::error::MacroError;
 use crate::setter::{Conversion, SetterStrategy};
 
 /// Rule used for one field when finalizing the builder.
@@ -162,6 +165,7 @@ pub(crate) struct BuilderFieldSpec {
     pub(crate) param_mut: ParamMut,
     pub(crate) storage_ident: Ident,
     pub(crate) stem: String,
+    pub(crate) prefix: PrefixPolicy,
     pub(crate) slot_ident: Ident,
     pub(crate) setter_state_ident: Ident,
     pub(crate) ty: Type,
@@ -170,9 +174,10 @@ pub(crate) struct BuilderFieldSpec {
     pub(crate) cfg_attrs: Vec<Attribute>,
     pub(crate) deprecated_attrs: Vec<Attribute>,
     pub(crate) overwrite: OverwritePolicy,
+    pub(crate) into_policy: IntoPolicy,
     pub(crate) setter: SetterStrategy,
     pub(crate) requirement: FieldRequirement,
-    pub(crate) accumulators: Vec<PushSpec>,
+    pub(crate) accumulators: Vec<EachSpec>,
     pub(crate) getter: Option<BuilderGetterConfig>,
 }
 
@@ -187,6 +192,12 @@ impl BuilderFieldSpec {
 
     pub(crate) fn is_overwritable(&self) -> bool {
         self.overwrite == OverwritePolicy::Overwritable
+    }
+
+    pub(crate) fn effective_prefix<'a>(&'a self, struct_prefix: &'a PrefixPolicy) -> &'a str {
+        self.prefix
+            .layer_over(struct_prefix)
+            .resolve(naming::BUILDER_PREFIX)
     }
 }
 
@@ -217,16 +228,19 @@ pub(crate) struct BuilderSpec {
     pub(crate) state_mod: Ident,
     pub(crate) start_fn: Ident,
     pub(crate) finish_fn: Ident,
-    pub(crate) prefix: String,
+    pub(crate) setter_prefix: PrefixPolicy,
+    pub(crate) getter_prefix: PrefixPolicy,
     pub(crate) vis: Visibility,
     pub(crate) cfg_attrs: Vec<Attribute>,
     pub(crate) deprecated_attrs: Vec<Attribute>,
     pub(crate) generics: Generics,
-    pub(crate) crate_path: Path,
+    pub(crate) crate_path: RustPath,
     pub(crate) const_mode: ConstMode,
     pub(crate) default_impl: DefaultImplMode,
     pub(crate) builder_derives: BuilderDerives,
     pub(crate) into_future: Option<IntoFutureMode>,
+    pub(crate) extra_copy: BTreeSet<String>,
+    pub(crate) dep_track: TokenStream,
     pub(crate) start_fn_fields: Vec<StartFnFieldSpec>,
     pub(crate) direct_fields: Vec<DirectFieldSpec>,
     pub(crate) fields: Vec<BuilderFieldSpec>,
@@ -234,15 +248,14 @@ pub(crate) struct BuilderSpec {
 
 impl BuilderSpec {
     /// Parses and validates a `#[derive(bok::Builder)]` struct.
-    pub(crate) fn from_derive(parsed: &DeriveInput) -> Result<Self> {
-        let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Builder)?;
+    pub(crate) fn from_derive(parsed: &DeriveInput, config: &CrateConfig) -> Result<Self> {
+        let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Builder, config)?;
         let raw_fields = named_fields(parsed, "Builder")?;
-        let naming = &MacroDefaults::get().naming;
         let target_name = parsed.ident.clone();
         let builder_name = struct_opts.builder_name.clone().unwrap_or_else(|| {
             format_ident!(
                 "{target_name}{}",
-                naming.builder_suffix,
+                naming::BUILDER_SUFFIX,
                 span = target_name.span()
             )
         });
@@ -250,35 +263,31 @@ impl BuilderSpec {
             let snake = to_snake_case(&raw_stem(&target_name));
             format_ident!(
                 "{snake}{}",
-                naming.state_mod_suffix,
+                naming::STATE_MOD_SUFFIX,
                 span = target_name.span()
             )
         });
         let start_fn = struct_opts
             .start_fn
             .clone()
-            .unwrap_or_else(|| Ident::new(&naming.start_fn, target_name.span()));
+            .unwrap_or_else(|| Ident::new(naming::START_FN, target_name.span()));
         let finish_fn = struct_opts
             .finish_fn
             .clone()
-            .unwrap_or_else(|| Ident::new(&naming.finish_fn, target_name.span()));
+            .unwrap_or_else(|| Ident::new(naming::FINISH_FN, target_name.span()));
         let to_builder_fn = match struct_opts.to_builder_mode {
             ToBuilderMode::Omit => None,
             ToBuilderMode::Emit => Some(
                 struct_opts
                     .to_builder_fn
                     .clone()
-                    .unwrap_or_else(|| Ident::new(&naming.to_builder_fn, target_name.span())),
+                    .unwrap_or_else(|| Ident::new(naming::TO_BUILDER_FN, target_name.span())),
             ),
         };
         let vis = struct_opts
             .vis
             .clone()
             .unwrap_or_else(|| parsed.vis.clone());
-        let prefix = struct_opts
-            .prefix
-            .resolve(&naming.builder_prefix)
-            .to_owned();
         let crate_path = resolve_crate_path(&struct_opts)?;
 
         let (start_fn_fields, direct_fields, fields) =
@@ -293,7 +302,8 @@ impl BuilderSpec {
             state_mod,
             start_fn,
             finish_fn,
-            prefix,
+            setter_prefix: struct_opts.prefix,
+            getter_prefix: struct_opts.builder_getter_prefix,
             vis,
             cfg_attrs: Vec::new(),
             deprecated_attrs: deprecated_attrs(&parsed.attrs),
@@ -303,6 +313,8 @@ impl BuilderSpec {
             default_impl: struct_opts.default_impl,
             builder_derives: struct_opts.builder_derives,
             into_future: None,
+            extra_copy: config.copy_idents.clone(),
+            dep_track: config.dep_track(),
             start_fn_fields,
             direct_fields,
             fields,
@@ -317,21 +329,27 @@ impl BuilderSpec {
     }
 
     pub(crate) fn validate_const_and_defaults(&self) -> Result<()> {
-        if self.default_impl == DefaultImplMode::DeriveFromBuilder {
+        if self.default_impl == DefaultImplMode::Emit {
             if !self.start_fn_fields.is_empty() {
-                return Err(Error::new(
-                    self.builder_name.span(),
-                    "`#[bok(default_impl)]` cannot be used when the builder has `#[bok(start_fn)]` fields",
-                ));
+                return Err(MacroError::InvalidUsage {
+                    message: String::from(
+                        "`#[bok(default)]` cannot be used when the builder has `#[bok(start_fn)]` fields",
+                    ),
+                    help: None,
+                    span: self.builder_name.span(),
+                }
+                .into());
             }
             if let Some(req) = self.fields.iter().find(|field| field.is_required()) {
-                return Err(Error::new(
-                    req.ident.span(),
-                    format!(
-                        "`#[bok(default_impl)]` requires every field to have a default or be optional; `{}` is required",
+                return Err(MacroError::InvalidUsage {
+                    message: format!(
+                        "`#[bok(default)]` requires every field to have a default or be optional; `{}` is required",
                         req.ident
                     ),
-                ));
+                    help: None,
+                    span: req.ident.span(),
+                }
+                .into());
             }
         }
         if self.const_mode.is_const() {
@@ -364,19 +382,27 @@ impl BuilderSpec {
             BuilderTarget::ImplMethod(target) => format!("`{}`", target.method_name),
         }
     }
+
+    /// Resolves the effective getter prefix for one builder getter config.
+    pub(crate) fn effective_getter_prefix<'a>(&'a self, cfg: &'a BuilderGetterConfig) -> &'a str {
+        cfg.prefix
+            .layer_over(&self.getter_prefix)
+            .resolve(naming::BUILDER_GETTER_PREFIX)
+    }
 }
 
-/// Resolves the `bok` crate path from options or `defaults.toml`.
-pub(crate) fn resolve_crate_path(opts: &StructOptions) -> Result<Path> {
+/// Resolves the `bok` crate path from options or built-in defaults.
+pub(crate) fn resolve_crate_path(opts: &StructOptions) -> Result<RustPath> {
     if let Some(path) = &opts.crate_path {
         return Ok(path.clone());
     }
-    let default_path = &MacroDefaults::get().naming.crate_path;
-    parse_str(default_path).map_err(|err| {
-        Error::new(
-            Span::call_site(),
-            format!("invalid default crate path `{default_path}`: {err}"),
-        )
+    parse_str(naming::CRATE_PATH).map_err(|err| {
+        MacroError::InvalidUsage {
+            message: format!("invalid default crate path `{}`: {err}", naming::CRATE_PATH),
+            help: None,
+            span: Span::call_site(),
+        }
+        .into()
     })
 }
 
@@ -385,9 +411,9 @@ pub(crate) fn resolve_builder_getter(
     struct_opts: &StructOptions,
     field_opts: &FieldOptions,
 ) -> Option<BuilderGetterConfig> {
-    match &field_opts.builder_getter {
-        Some((BuilderGetterToggle::Enabled(cfg), _)) => Some(cfg.clone()),
-        Some((BuilderGetterToggle::Disabled, _)) => None,
+    match field_opts.builder_getter.get() {
+        Some(BuilderGetterToggle::Enabled(cfg)) => Some(cfg.clone()),
+        Some(BuilderGetterToggle::Disabled) => None,
         None => match struct_opts.builder_getter {
             BuilderGetterDefault::Enabled => Some(BuilderGetterConfig::default()),
             BuilderGetterDefault::Disabled => None,

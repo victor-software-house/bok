@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok].with`: key `prefix` must not be empty
+help: set `no_prefix = true` to omit the affix

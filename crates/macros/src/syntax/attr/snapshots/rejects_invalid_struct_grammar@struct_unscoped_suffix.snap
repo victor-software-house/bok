@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/attr/tests.rs
+expression: err
+---
+`suffix` must be scoped to its owning derive
+help: use `#[bok(getters(suffix = "..."))]` or `#[bok(getters(no_suffix))]`

@@ -2,4 +2,4 @@
 source: crates/macros/src/with/tests.rs
 expression: err
 ---
-`nested` cannot be combined with `into` or `exact`
+`nested` cannot be combined with `into/exact`

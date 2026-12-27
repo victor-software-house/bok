@@ -37,8 +37,8 @@
   Evidence (2026-12-27 UTC): Updated [API docs][api-docs] and added the [release changeset][changeset-parity].
   Passed `lint:prose`, `lint:md`, `specs`, and `specs:budget`.
 
-[defaults-toml]: ../../../crates/macros/src/assets/defaults.toml
-[defaults-parser]: ../../../crates/macros/src/syntax/defaults/parser.rs
+[defaults-toml]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/assets/defaults.toml
+[defaults-parser]: https://github.com/victor-software-house/bok/blob/009da6b/crates/macros/src/syntax/defaults/parser.rs
 [api-docs]: ../../../docs/api.md
 [builder-parity]: ../../../crates/bok/tests/it/builder/parity.rs
 [fn-builder-parity]: ../../../crates/bok/tests/it/fn_builder/parity.rs
