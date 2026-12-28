@@ -134,21 +134,20 @@ fn expands_with_crate_config_prefix_suffix_and_derives(#[context] ctx: Context) 
 }
 
 #[rstest]
-#[case::top_first("#[bok(vis = pub, no_default, partial(vis = pub(crate), default))]")]
-#[case::scoped_first("#[bok(partial(vis = pub(crate), default), vis = pub, no_default)]")]
-fn scoped_vis_and_default_override_top_level_in_either_order(
-    #[context] ctx: Context,
-    #[case] struct_attr: &str,
-) {
-    let source = formatdoc! {"
-        #[derive(Partial)]
-        {struct_attr}
-        pub struct OrderCheck {{
-            #[bok(partial(vis = pub(crate)))]
-            pub host: String,
-        }}
-    "};
-    let output = render_expansion(&source);
+fn scoped_vis_and_default_override_top_level_in_either_order(#[context] ctx: Context) {
+    let render = |attr: &str| {
+        render_expansion(&formatdoc! {"
+            #[derive(Partial)]
+            {attr}
+            pub struct OrderCheck {{
+                #[bok(partial(vis = pub(crate)))]
+                pub host: String,
+            }}
+        "})
+    };
+    let output = render("#[bok(vis = pub, no_default, partial(vis = pub(crate), default))]");
+    let scoped_first = render("#[bok(partial(vis = pub(crate), default), vis = pub, no_default)]");
+    assert_eq!(output, scoped_first);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
