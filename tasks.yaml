@@ -1,5 +1,7 @@
 # yaml-language-server: $schema=https://raw.githubusercontent.com/victor-software-house/qctl/main/schema/tasks.schema.json
 schema_version: 6
+style:
+  timezone: "-03:00"
 prefix: BOK
 active: BOK-001
 queue:
@@ -54,5 +56,16 @@ queue:
       - BOK-003
     acceptance:
       - Published bok release installs cleanly on crates.io and downstream consumers remove redundant boilerplate
+
+  - id: BOK-005
+    title: Add EnumStr serde, Copy default, aliases, and workspace config
+    scope: codegen, crates/macros, crates/bok, docs
+    outcome: >-
+      EnumStr emits Serialize and zero-alloc Deserialize directly, defaults to Copy
+      receivers, supports aliases(...), and cascades workspace metadata config.
+    blocked_by: []
+    acceptance:
+      - mise run -c verify passes including codegen:check, serde_json round-trip tests, workspace config fixtures, and UI compile-fail tests
+    plan: openspec/changes/enum-str-serde-and-workspace-config/proposal.md
 archive: []
 horizon: []

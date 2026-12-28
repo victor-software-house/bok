@@ -239,10 +239,15 @@ fn emit_enum_preamble() -> TokenStream {
 
         use proc_macro2::Span;
         use syn::parse::{Parse, ParseStream};
-        use syn::{Result, Type};
+        use syn::{Path as RustPath, Result, Type};
 
-        use super::atoms::{CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom};
-        use crate::attr::parse::{parse_eq, parse_kw, parse_non_empty_str};
+        use super::atoms::{
+            CommonAtom, DeserializeAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom,
+            SerdeAtom, SerializeAtom, TrimAtom,
+        };
+        use crate::attr::parse::{
+            parse_eq, parse_kw, parse_non_empty_str, parse_non_empty_str_list,
+        };
         use crate::error::MacroError;
     }
 }

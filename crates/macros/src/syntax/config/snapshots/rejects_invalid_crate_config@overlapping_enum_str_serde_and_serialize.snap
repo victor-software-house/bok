@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: err.to_string()
+---
+invalid `[package.metadata.bok].enum_str`: cannot set `serde` alongside `serialize` or `deserialize` in the same `[enum_str]` table
+help: use `serde = true`/`false` for both, or set `serialize` and `deserialize` individually

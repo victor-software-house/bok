@@ -2,6 +2,7 @@
 //! `crates/macros/src/syntax/config/generated.rs`.
 
 mod emit;
+mod sections;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -27,6 +28,7 @@ enum FieldParserIr {
     EnumStr { enum_fn: String },
     Toggle { on: String, off: String },
     CaseStyle,
+    RustPath,
     PathArray,
 }
 
@@ -42,6 +44,7 @@ struct SectionIr {
     const_name: String,
     cfg_expr: String,
     reject_ambiguous_prefix: bool,
+    reject_serde_overlap: bool,
     allowed_keys: Vec<String>,
     fields: Vec<SectionFieldIr>,
 }
@@ -117,6 +120,7 @@ fn collect_root_keys(
         name,
         cfg: _,
         reject_ambiguous_prefix: _,
+        reject_serde_overlap: _,
         fields: _,
     } in sections
     {
@@ -141,6 +145,7 @@ fn lower_section(
         name,
         cfg,
         reject_ambiguous_prefix,
+        reject_serde_overlap,
         fields: schema_fields,
     } = section;
     let cfg_expr = cfgs
@@ -201,6 +206,7 @@ fn lower_section(
         name: name.clone(),
         cfg_expr,
         reject_ambiguous_prefix: *reject_ambiguous_prefix,
+        reject_serde_overlap: *reject_serde_overlap,
         allowed_keys,
         fields,
     })
@@ -270,6 +276,7 @@ fn lower_field_parser(
             })
         }
         FieldParser::CaseStyle => Ok(FieldParserIr::CaseStyle),
+        FieldParser::RustPath => Ok(FieldParserIr::RustPath),
         FieldParser::PathArray => Ok(FieldParserIr::PathArray),
     }
 }

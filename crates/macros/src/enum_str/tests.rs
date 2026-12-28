@@ -36,16 +36,42 @@ fn expand_error(source: &str) -> String {
 "#})]
 #[case::copy_receiver(indoc! {r#"
     #[derive(EnumStr)]
-    #[bok(rename_all = "lowercase", copy, no_from_str)]
+    #[bok(rename_all = "lowercase", no_copy, no_from_str)]
     pub enum Provider {
         Exa,
         DuckDuckGo,
     }
 "#})]
+#[case::serde_and_aliases(indoc! {r#"
+    #[derive(EnumStr)]
+    #[bok(trim, case_insensitive, serde)]
+    pub enum OffsetEncoding {
+        #[bok(rename = "utf-8", aliases("utf8", "u8"))]
+        Utf8,
+        #[bok(rename = "utf-16", alias = "utf16")]
+        Utf16,
+    }
+"#})]
+#[case::serialize_only_custom_serde_crate(indoc! {r#"
+    #[derive(EnumStr)]
+    #[bok(rename_all = "lowercase", serialize, serde_crate = ::serde_core)]
+    pub enum TargetOs {
+        Macos,
+        Linux,
+    }
+"#})]
+#[case::deserialize_only_no_from_str(indoc! {r#"
+    #[derive(EnumStr)]
+    #[bok(rename_all = "PascalCase", deserialize, no_from_str)]
+    pub enum CloudEnv {
+        Production,
+        Development,
+    }
+"#})]
 #[case::trim_custom_err_deprecated(indoc! {r#"
     #[deprecated(since = "0.0.1", note = "use NextMode")]
     #[derive(EnumStr)]
-    #[bok(trim, case_insensitive, err = CustomErr, rename_all = "camelCase")]
+    #[bok(trim, case_insensitive, serde, err = CustomErr, rename_all = "camelCase")]
     pub enum TrimmedMode {
         #[bok(alias = "f")]
         FastPath,
@@ -72,6 +98,13 @@ fn expands_enum_str_scenarios(#[context] ctx: Context, #[case] source: &str) {
 )]
 #[case::empty_rename(r#"pub enum Bad { #[bok(rename = "")] First }"#)]
 #[case::empty_alias(r#"pub enum Bad { #[bok(alias = "")] First }"#)]
+#[case::empty_aliases_list("pub enum Bad { #[bok(aliases())] First }")]
+#[case::empty_string_in_aliases(r#"pub enum Bad { #[bok(aliases("ok", ""))] First }"#)]
+#[case::duplicate_in_aliases(r#"pub enum Bad { #[bok(aliases("dup", "dup"))] First }"#)]
+#[case::serde_conflict_no_deserialize("#[bok(serde, no_deserialize)] pub enum Bad { First }")]
+#[case::serde_conflict_serialize("#[bok(serde, serialize)] pub enum Bad { First }")]
+#[case::no_serde_conflict_serialize("#[bok(no_serde, serialize)] pub enum Bad { First }")]
+#[case::duplicate_serde("#[bok(serde, no_serde)] pub enum Bad { First }")]
 #[case::typo_rename_all_suggests(r#"#[bok(rename_all = "snake-case")] pub enum Bad { A }"#)]
 #[case::unknown_enum_option("#[bok(bogus)] pub enum Bad { First }")]
 #[case::typo_enum_option_suggests("#[bok(no_displayx)] pub enum Bad { First }")]

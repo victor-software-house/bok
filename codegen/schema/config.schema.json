@@ -110,6 +110,11 @@
           "const": "case_style"
         },
         {
+          "description": "Single Rust path string validated with `syn::Path`.",
+          "type": "string",
+          "const": "rust_path"
+        },
+        {
           "description": "List of Rust trait paths (for example `derives = [\"Clone\", \"Debug\"]`).",
           "type": "string",
           "const": "path_array"
@@ -194,6 +199,11 @@
         },
         "reject_ambiguous_prefix": {
           "description": "Reject bare `prefix`/`no_prefix` with an explicit builder disambiguation\ndiagnostic.",
+          "type": "boolean",
+          "default": false
+        },
+        "reject_serde_overlap": {
+          "description": "Reject combining `serde` with `serialize` or `deserialize` in the same\ntable.",
           "type": "boolean",
           "default": false
         }

@@ -16,8 +16,8 @@ impl TrimmedMode {
     /// Returns the canonical string name of this variant.
     #[deprecated(since = "0.0.1", note = "use NextMode")]
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
-        match *self {
+    pub const fn as_str(self) -> &'static str {
+        match self {
             Self::FastPath => "fastPath",
             Self::SafePath => "safePath",
         }
@@ -41,13 +41,13 @@ impl TrimmedMode {
 #[expect(deprecated, reason = "generated impl for deprecated target")]
 impl ::core::convert::AsRef<str> for TrimmedMode {
     fn as_ref(&self) -> &str {
-        Self::as_str(self)
+        Self::as_str(*self)
     }
 }
 #[expect(deprecated, reason = "generated impl for deprecated target")]
 impl ::core::fmt::Display for TrimmedMode {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
     }
 }
 #[expect(deprecated, reason = "generated impl for deprecated target")]
@@ -73,5 +73,62 @@ impl ::core::str::FromStr for TrimmedMode {
                 ),
             ),
         )
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::serde::Serialize for TrimmedMode {
+    fn serialize<__BokS>(
+        &self,
+        serializer: __BokS,
+    ) -> ::core::result::Result<__BokS::Ok, __BokS::Error>
+    where
+        __BokS: ::serde::Serializer,
+    {
+        ::serde::Serializer::serialize_str(serializer, Self::as_str(*self))
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl<'__bok_de> ::serde::Deserialize<'__bok_de> for TrimmedMode {
+    fn deserialize<__BokD>(
+        deserializer: __BokD,
+    ) -> ::core::result::Result<Self, __BokD::Error>
+    where
+        __BokD: ::serde::Deserializer<'__bok_de>,
+    {
+        struct __BokVisitor;
+        impl ::serde::de::Visitor<'_> for __BokVisitor {
+            type Value = TrimmedMode;
+            fn expecting(
+                &self,
+                formatter: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                ::core::fmt::Formatter::write_str(
+                    formatter,
+                    "one of `fastPath`, `safePath`",
+                )
+            }
+            fn visit_str<__BokE>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<Self::Value, __BokE>
+            where
+                __BokE: ::serde::de::Error,
+            {
+                match <Self::Value>::parse_str(v) {
+                    ::core::option::Option::Some(value) => {
+                        ::core::result::Result::Ok(value)
+                    }
+                    ::core::option::Option::None => {
+                        ::core::result::Result::Err(
+                            <__BokE as ::serde::de::Error>::unknown_variant(
+                                v,
+                                <Self::Value>::NAMES,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_str(deserializer, __BokVisitor)
     }
 }

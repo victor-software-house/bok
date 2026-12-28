@@ -231,12 +231,21 @@ pub(crate) struct EnumStrSection {
     pub(crate) case_insensitive: Option<bool>,
     /// Trim ASCII whitespace before matching when `true`.
     pub(crate) trim: Option<bool>,
-    /// Take `self` by value in `as_str(self)` when `true`.
+    /// Take `self` by value in `as_str(self)` when `true` (default `true`).
     pub(crate) copy: Option<bool>,
     /// Emit `Display` when `true` (default `true`).
     pub(crate) display: Option<bool>,
     /// Emit `FromStr` when `true` (default `true`).
     pub(crate) from_str: Option<bool>,
+    /// Emit both `serde::Serialize` and `serde::Deserialize` when `true`
+    /// (default `false`).
+    pub(crate) serde: Option<bool>,
+    /// Emit `serde::Serialize` when `true` (default `false`).
+    pub(crate) serialize: Option<bool>,
+    /// Emit `serde::Deserialize` when `true` (default `false`).
+    pub(crate) deserialize: Option<bool>,
+    /// Custom Rust path to the `serde` crate (default `"::serde"`).
+    pub(crate) serde_crate: Option<String>,
 }
 
 /// Crate-level defaults for `#[derive(bok::Partial)]`.

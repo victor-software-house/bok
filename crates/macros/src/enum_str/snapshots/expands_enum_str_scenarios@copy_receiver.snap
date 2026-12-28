@@ -11,8 +11,8 @@ impl Provider {
     pub const ALL_NAMES: &'static [&'static str] = &["exa", "duckduckgo"];
     /// Returns the canonical string name of this variant.
     #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
+    pub const fn as_str(&self) -> &'static str {
+        match *self {
             Self::Exa => "exa",
             Self::DuckDuckGo => "duckduckgo",
         }
@@ -29,11 +29,11 @@ impl Provider {
 }
 impl ::core::convert::AsRef<str> for Provider {
     fn as_ref(&self) -> &str {
-        Self::as_str(*self)
+        Self::as_str(self)
     }
 }
 impl ::core::fmt::Display for Provider {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
+        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
     }
 }

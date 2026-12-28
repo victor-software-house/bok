@@ -1,0 +1,9 @@
+[package]
+name = "member-crate"
+version = "0.1.0"
+
+[package.metadata.bok]
+copy_types = ["MemberId"]
+
+[package.metadata.bok.enum_str]
+deserialize = false

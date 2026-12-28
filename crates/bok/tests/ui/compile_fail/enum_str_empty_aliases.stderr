@@ -1,0 +1,5 @@
+error: `aliases(...)` requires at least one non-empty string literal
+ --> tests/ui/compile_fail/enum_str_empty_aliases.rs:5:18
+  |
+5 |     #[bok(aliases())]
+  |                  ^^

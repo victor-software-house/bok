@@ -57,16 +57,31 @@ pub(crate) fn expect_deprecated_attr(deprecated: &[Attribute]) -> Option<TokenSt
     })
 }
 
-/// Emits a zero-cost `include_bytes!` rebuild hook for a crate file.
-pub(crate) fn emit_dep_track(file_rel: &str) -> TokenStream {
-    quote! {
-        const _: () = {
+/// Emits a zero-cost `include_bytes!` rebuild hook for one or more
+/// crate-relative paths.
+pub(crate) fn emit_dep_tracks(files_rel: &[String]) -> TokenStream {
+    if files_rel.is_empty() {
+        return TokenStream::new();
+    }
+    let hooks = files_rel.iter().map(|file_rel| {
+        quote! {
             const _: &[u8] = ::core::include_bytes!(
                 // ast-grep-ignore: concat-macro
                 ::core::concat!(::core::env!("CARGO_MANIFEST_DIR"), "/", #file_rel)
             );
+        }
+    });
+    quote! {
+        const _: () = {
+            #(#hooks)*
         };
     }
+}
+
+/// Emits a zero-cost `include_bytes!` rebuild hook for a single crate file.
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+pub(crate) fn emit_dep_track(file_rel: &str) -> TokenStream {
+    emit_dep_tracks(&[file_rel.to_owned()])
 }
 
 /// Extracts all `#[cfg(...)]` attributes from an item or field.

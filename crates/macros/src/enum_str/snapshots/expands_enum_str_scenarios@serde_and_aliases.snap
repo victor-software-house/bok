@@ -1,0 +1,130 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl OffsetEncoding {
+    /// All variants of `OffsetEncoding` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[Self::Utf8, Self::Utf16];
+    /// Canonical string names of every `OffsetEncoding` variant.
+    pub const NAMES: &'static [&'static str] = &["utf-8", "utf-16"];
+    /// Canonical names and aliases of every `OffsetEncoding` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &[
+        "utf-8",
+        "utf8",
+        "u8",
+        "utf-16",
+        "utf16",
+    ];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Utf8 => "utf-8",
+            Self::Utf16 => "utf-16",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        if ::bok::__private::eq_ignore_ascii_case(input, "utf-8")
+            || ::bok::__private::eq_ignore_ascii_case(input, "utf8")
+            || ::bok::__private::eq_ignore_ascii_case(input, "u8")
+        {
+            return ::core::option::Option::Some(Self::Utf8);
+        }
+        if ::bok::__private::eq_ignore_ascii_case(input, "utf-16")
+            || ::bok::__private::eq_ignore_ascii_case(input, "utf16")
+        {
+            return ::core::option::Option::Some(Self::Utf16);
+        }
+        ::core::option::Option::None
+    }
+}
+impl ::core::convert::AsRef<str> for OffsetEncoding {
+    fn as_ref(&self) -> &str {
+        Self::as_str(*self)
+    }
+}
+impl ::core::fmt::Display for OffsetEncoding {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
+    }
+}
+impl ::core::str::FromStr for OffsetEncoding {
+    type Err = ::bok::ParseEnumError;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "utf-8")
+            || ::core::primitive::str::eq_ignore_ascii_case(input, "utf8")
+            || ::core::primitive::str::eq_ignore_ascii_case(input, "u8")
+        {
+            return ::core::result::Result::Ok(Self::Utf8);
+        }
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "utf-16")
+            || ::core::primitive::str::eq_ignore_ascii_case(input, "utf16")
+        {
+            return ::core::result::Result::Ok(Self::Utf16);
+        }
+        ::core::result::Result::Err(
+            ::bok::ParseEnumError::for_input(
+                ::core::stringify!(OffsetEncoding),
+                input,
+                Self::NAMES,
+                ::bok::CaseSensitivity::Insensitive,
+            ),
+        )
+    }
+}
+impl ::serde::Serialize for OffsetEncoding {
+    fn serialize<__BokS>(
+        &self,
+        serializer: __BokS,
+    ) -> ::core::result::Result<__BokS::Ok, __BokS::Error>
+    where
+        __BokS: ::serde::Serializer,
+    {
+        ::serde::Serializer::serialize_str(serializer, Self::as_str(*self))
+    }
+}
+impl<'__bok_de> ::serde::Deserialize<'__bok_de> for OffsetEncoding {
+    fn deserialize<__BokD>(
+        deserializer: __BokD,
+    ) -> ::core::result::Result<Self, __BokD::Error>
+    where
+        __BokD: ::serde::Deserializer<'__bok_de>,
+    {
+        struct __BokVisitor;
+        impl ::serde::de::Visitor<'_> for __BokVisitor {
+            type Value = OffsetEncoding;
+            fn expecting(
+                &self,
+                formatter: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                ::core::fmt::Formatter::write_str(formatter, "one of `utf-8`, `utf-16`")
+            }
+            fn visit_str<__BokE>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<Self::Value, __BokE>
+            where
+                __BokE: ::serde::de::Error,
+            {
+                match <Self::Value>::parse_str(v) {
+                    ::core::option::Option::Some(value) => {
+                        ::core::result::Result::Ok(value)
+                    }
+                    ::core::option::Option::None => {
+                        ::core::result::Result::Err(
+                            <__BokE as ::serde::de::Error>::unknown_variant(
+                                v,
+                                <Self::Value>::NAMES,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_str(deserializer, __BokVisitor)
+    }
+}

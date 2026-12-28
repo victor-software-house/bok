@@ -27,8 +27,8 @@ impl OutputFormat {
     ];
     /// Returns the canonical string name of this variant.
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
-        match *self {
+    pub const fn as_str(self) -> &'static str {
+        match self {
             Self::Json => "json",
             Self::Yaml => "yaml",
             Self::JsonLines => "ndjson",
@@ -49,12 +49,12 @@ impl OutputFormat {
 }
 impl ::core::convert::AsRef<str> for OutputFormat {
     fn as_ref(&self) -> &str {
-        Self::as_str(self)
+        Self::as_str(*self)
     }
 }
 impl ::core::fmt::Display for OutputFormat {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
     }
 }
 impl ::core::str::FromStr for OutputFormat {

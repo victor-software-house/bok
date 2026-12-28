@@ -25,8 +25,14 @@ use syn::{Error, Result};
     feature = "defaults-yaml"
 ))]
 use syn::{Path as RustPath, parse_str};
+use toml_edit::Document;
 
-use self::generated::{extract_external_config_path, parse_crate_config_toml};
+#[cfg(test)]
+use self::generated::parse_crate_config_toml;
+use self::generated::{
+    extract_external_config_path, extract_workspace_external_config_path, parse_layered_config_toml,
+};
+use self::reader::{WorkspaceMembership, find_workspace_metadata_table, has_workspace_table};
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -54,7 +60,7 @@ use crate::attr::PrefixPolicy;
 use crate::attr::UnknownPolicy;
 #[cfg(feature = "partial")]
 use crate::attr::WrapOptionMode;
-use crate::attr::emit_dep_track;
+use crate::attr::emit_dep_tracks;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::{BoolPolicy, IntoPolicy};
 #[cfg(feature = "builder")]
@@ -121,6 +127,9 @@ pub(crate) struct EnumStrCrateConfig {
     pub(crate) receiver_mode: Option<ReceiverMode>,
     pub(crate) display: Option<EmitToggle>,
     pub(crate) from_str: Option<EmitToggle>,
+    pub(crate) serialize: Option<EmitToggle>,
+    pub(crate) deserialize: Option<EmitToggle>,
+    pub(crate) serde_crate: Option<String>,
 }
 
 /// Crate-level defaults for `#[derive(bok::Partial)]`.
@@ -134,10 +143,12 @@ pub(crate) struct PartialCrateConfig {
     pub(crate) derives: Vec<String>,
 }
 
-/// Resolved crate-level configuration loaded from `[package.metadata.bok]`.
+/// Resolved crate-level configuration loaded from `[workspace.metadata.bok]`
+/// and `[package.metadata.bok]`.
 #[derive(Clone, Default)]
 pub(crate) struct CrateConfig {
     pub(crate) config_file: Option<String>,
+    pub(crate) dep_files: Vec<String>,
     #[cfg(any(feature = "getter", feature = "builder"))]
     pub(crate) copy_idents: BTreeSet<String>,
     #[cfg(any(
@@ -167,10 +178,10 @@ struct FileStamp {
     modified: Option<SystemTime>,
 }
 
+type StampList = Vec<(PathBuf, Option<FileStamp>)>;
+
 struct CachedConfig {
-    cargo_stamp: Option<FileStamp>,
-    extra_rel: Option<String>,
-    extra_stamp: Option<FileStamp>,
+    stamps: StampList,
     outcome: StdResult<Arc<CrateConfig>, String>,
 }
 
@@ -178,8 +189,8 @@ static CACHE: LazyLock<Mutex<BTreeMap<PathBuf, CachedConfig>>> =
     LazyLock::new(|| Mutex::new(BTreeMap::new()));
 
 impl CrateConfig {
-    /// Loads and caches `[package.metadata.bok]` for the crate being
-    /// compiled (`CARGO_MANIFEST_DIR`).
+    /// Loads and caches `[workspace.metadata.bok]` and `[package.metadata.bok]`
+    /// for the crate being compiled (`CARGO_MANIFEST_DIR`).
     pub(crate) fn for_current_crate(span: Span) -> Result<Arc<Self>> {
         let Ok(manifest_dir) = env::var("CARGO_MANIFEST_DIR") else {
             return Ok(Arc::new(Self::default()));
@@ -187,35 +198,27 @@ impl CrateConfig {
         Self::for_manifest_dir(FsPath::new(&manifest_dir), span)
     }
 
-    /// Loads and caches `[package.metadata.bok]` for `manifest_dir`, checking
-    /// file metadata so edits in long-lived proc-macro servers are never stale.
+    /// Loads and caches config for `manifest_dir`, checking file metadata so
+    /// edits in long-lived proc-macro servers are never stale.
     pub(crate) fn for_manifest_dir(manifest_dir: &FsPath, span: Span) -> Result<Arc<Self>> {
-        let cargo_path = manifest_dir.join("Cargo.toml");
-        let cargo_stamp = file_stamp(&cargo_path);
-
         if let Ok(guard) = CACHE.lock()
             && let Some(entry) = guard.get(manifest_dir)
-            && entry.cargo_stamp == cargo_stamp
+            && entry
+                .stamps
+                .iter()
+                .all(|(path, stamp)| file_stamp(path) == *stamp)
         {
-            let extra_matches = entry
-                .extra_rel
-                .as_ref()
-                .is_none_or(|rel| file_stamp(&manifest_dir.join(rel)) == entry.extra_stamp);
-            if extra_matches {
-                return entry.outcome.clone().map_err(|msg| Error::new(span, msg));
-            }
+            return entry.outcome.clone().map_err(|msg| Error::new(span, msg));
         }
 
-        let (loaded, extra_rel, extra_stamp) = load_from_manifest_dir(manifest_dir, &cargo_path);
+        let (loaded, stamps) = load_from_manifest_dir(manifest_dir);
         let outcome = loaded.map(Arc::new);
 
         if let Ok(mut guard) = CACHE.lock() {
             guard.insert(
                 manifest_dir.to_path_buf(),
                 CachedConfig {
-                    cargo_stamp,
-                    extra_rel,
-                    extra_stamp,
+                    stamps,
                     outcome: outcome.clone(),
                 },
             );
@@ -224,12 +227,15 @@ impl CrateConfig {
         outcome.map_err(|msg| Error::new(span, msg))
     }
 
-    /// Emits a zero-runtime-cost `include_bytes!` rebuild hook when an external
-    /// `config = "..."` file is referenced.
+    /// Emits zero-runtime-cost `include_bytes!` rebuild hooks for every
+    /// contributing workspace or external config file.
     pub(crate) fn dep_track(&self) -> TokenStream {
+        if !self.dep_files.is_empty() {
+            return emit_dep_tracks(&self.dep_files);
+        }
         self.config_file
             .as_deref()
-            .map_or_else(TokenStream::new, emit_dep_track)
+            .map_or_else(TokenStream::new, |rel| emit_dep_tracks(&[rel.to_owned()]))
     }
 
     /// Parses the validated `crate = "..."` override into a `syn::Path`.
@@ -241,6 +247,16 @@ impl CrateConfig {
     ))]
     pub(crate) fn parsed_crate_path(&self) -> Option<RustPath> {
         self.crate_path
+            .as_deref()
+            .and_then(|raw| parse_str(raw).ok())
+    }
+
+    /// Parses the validated `[enum_str] serde_crate = "..."` override into a
+    /// `syn::Path`.
+    #[cfg(feature = "enum-str")]
+    pub(crate) fn parsed_serde_crate(&self) -> Option<RustPath> {
+        self.enum_str
+            .serde_crate
             .as_deref()
             .and_then(|raw| parse_str(raw).ok())
     }
@@ -263,6 +279,23 @@ impl CrateConfig {
             Span::call_site(),
         )
     }
+
+    #[cfg(test)]
+    pub(crate) fn parse_layered_str(
+        ws_cargo: Option<(&str, &str)>,
+        ws_ext: Option<(&str, &str)>,
+        crate_cargo: &str,
+        crate_ext: Option<(&str, &str)>,
+    ) -> Result<Self> {
+        parse_layered_config_toml(
+            ws_cargo,
+            ws_ext,
+            crate_cargo,
+            crate_ext,
+            "Cargo.toml",
+            Span::call_site(),
+        )
+    }
 }
 
 fn file_stamp(path: &FsPath) -> Option<FileStamp> {
@@ -273,50 +306,161 @@ fn file_stamp(path: &FsPath) -> Option<FileStamp> {
     })
 }
 
-fn load_from_manifest_dir(
+struct WorkspaceScope {
+    root_dir: PathBuf,
+    raw_cargo: String,
+    rel_prefix: String,
+    has_bok_table: bool,
+    same_manifest: bool,
+}
+
+fn discover_workspace(
     manifest_dir: &FsPath,
-    cargo_path: &FsPath,
-) -> (
-    StdResult<CrateConfig, String>,
-    Option<String>,
-    Option<FileStamp>,
-) {
-    let Ok(raw_cargo) = fs::read_to_string(cargo_path) else {
-        return (Ok(CrateConfig::default()), None, None);
-    };
-    let config_rel = match extract_external_config_path(&raw_cargo) {
-        Ok(rel) => rel,
-        Err(err) => return (Err(err.to_string()), None, None),
-    };
-    let (external_raw, extra_stamp) = match &config_rel {
-        Some(rel) => {
-            let ext_path = manifest_dir.join(rel);
-            // Stamp before reading so a concurrent edit never caches old
-            // contents under the newer stamp.
-            let stamp = file_stamp(&ext_path);
-            match fs::read_to_string(&ext_path) {
-                Ok(text) => (Some((rel.as_str(), text)), stamp),
-                Err(err) => {
-                    return (
-                        Err(format!(
-                            "cannot read `[package.metadata.bok]` config file `{rel}`: {err}"
-                        )),
-                        config_rel,
-                        stamp,
-                    );
+    raw_crate_cargo: &str,
+    stamps: &mut StampList,
+) -> Option<WorkspaceScope> {
+    if let Ok(doc) = Document::parse(raw_crate_cargo.to_owned())
+        && has_workspace_table(doc.as_table())
+    {
+        let has_bok_table = find_workspace_metadata_table(doc.as_table()).is_some();
+        return Some(WorkspaceScope {
+            root_dir: manifest_dir.to_path_buf(),
+            raw_cargo: raw_crate_cargo.to_owned(),
+            rel_prefix: String::new(),
+            has_bok_table,
+            same_manifest: true,
+        });
+    }
+
+    let mut current = manifest_dir.parent();
+    let mut depth = 1usize;
+    while let Some(ancestor) = current {
+        let candidate = ancestor.join("Cargo.toml");
+        let stamp = file_stamp(&candidate);
+        if stamp.is_some() {
+            stamps.push((candidate.clone(), stamp));
+            if let Ok(raw) = fs::read_to_string(&candidate)
+                && let Ok(doc) = Document::parse(raw.clone())
+                && let Some(membership) = WorkspaceMembership::from_manifest(doc.as_table())
+            {
+                let rel = manifest_dir
+                    .strip_prefix(ancestor)
+                    .ok()
+                    .and_then(|p| p.to_str())
+                    .unwrap_or("");
+                if membership.contains(rel) {
+                    let has_bok_table = find_workspace_metadata_table(doc.as_table()).is_some();
+                    return Some(WorkspaceScope {
+                        root_dir: ancestor.to_path_buf(),
+                        raw_cargo: raw,
+                        rel_prefix: "../".repeat(depth),
+                        has_bok_table,
+                        same_manifest: false,
+                    });
                 }
+                return None;
             }
         }
-        None => (None, None),
+        current = ancestor.parent();
+        depth += 1;
+    }
+    None
+}
+
+fn load_external_file(
+    base_dir: &FsPath,
+    rel: &str,
+    section_label: &str,
+    stamps: &mut StampList,
+) -> StdResult<String, String> {
+    let ext_path = base_dir.join(rel);
+    let stamp = file_stamp(&ext_path);
+    stamps.push((ext_path.clone(), stamp));
+    fs::read_to_string(&ext_path)
+        .map_err(|err| format!("cannot read `{section_label}` config file `{rel}`: {err}"))
+}
+
+fn load_from_manifest_dir(manifest_dir: &FsPath) -> (StdResult<CrateConfig, String>, StampList) {
+    let cargo_path = manifest_dir.join("Cargo.toml");
+    let cargo_stamp = file_stamp(&cargo_path);
+    let mut stamps = vec![(cargo_path.clone(), cargo_stamp)];
+
+    let Ok(raw_cargo) = fs::read_to_string(&cargo_path) else {
+        return (Ok(CrateConfig::default()), stamps);
     };
-    let parsed = parse_crate_config_toml(
-        &raw_cargo,
-        external_raw
+
+    let ws_scope = discover_workspace(manifest_dir, &raw_cargo, &mut stamps);
+    let mut dep_files = Vec::new();
+
+    let ws_ext = if let Some(ws) = &ws_scope {
+        let ws_rel = match extract_workspace_external_config_path(&ws.raw_cargo) {
+            Ok(rel) => rel,
+            Err(err) => return (Err(err.to_string()), stamps),
+        };
+        if ws.has_bok_table && !ws.same_manifest {
+            dep_files.push(format!("{}Cargo.toml", ws.rel_prefix));
+        }
+        match ws_rel {
+            Some(rel) => match load_external_file(
+                &ws.root_dir,
+                &rel,
+                "[workspace.metadata.bok]",
+                &mut stamps,
+            ) {
+                Ok(text) => {
+                    dep_files.push(format!("{}{rel}", ws.rel_prefix));
+                    Some((rel, text))
+                }
+                Err(err) => return (Err(err), stamps),
+            },
+            None => None,
+        }
+    } else {
+        None
+    };
+
+    let crate_rel = match extract_external_config_path(&raw_cargo) {
+        Ok(rel) => rel,
+        Err(err) => return (Err(err.to_string()), stamps),
+    };
+    let crate_ext = match crate_rel {
+        Some(rel) => {
+            match load_external_file(manifest_dir, &rel, "[package.metadata.bok]", &mut stamps) {
+                Ok(text) => {
+                    dep_files.push(rel.clone());
+                    Some((rel, text))
+                }
+                Err(err) => return (Err(err), stamps),
+            }
+        }
+        None => None,
+    };
+
+    let ws_cargo_label = ws_scope
+        .as_ref()
+        .map(|ws| format!("{}Cargo.toml", ws.rel_prefix));
+    let ws_cargo_arg = ws_scope
+        .as_ref()
+        .zip(ws_cargo_label.as_deref())
+        .map(|(ws, label)| (label, ws.raw_cargo.as_str()));
+
+    let parsed = parse_layered_config_toml(
+        ws_cargo_arg,
+        ws_ext
             .as_ref()
-            .map(|(rel, text)| (*rel, text.as_str())),
+            .map(|(rel, text)| (rel.as_str(), text.as_str())),
+        &raw_cargo,
+        crate_ext
+            .as_ref()
+            .map(|(rel, text)| (rel.as_str(), text.as_str())),
         "Cargo.toml",
         Span::call_site(),
     )
+    .map(|mut cfg| {
+        cfg.dep_files = dep_files;
+        cfg
+    })
     .map_err(|err| err.to_string());
-    (parsed, config_rel, extra_stamp)
+
+    (parsed, stamps)
 }

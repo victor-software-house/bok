@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/enum_str.rs
+---
+invalid type: integer `42`, expected one of `utf-8`, `utf-16`, `utf-32` at line 1 column 2

@@ -74,6 +74,7 @@ unsafe fn add_unchecked(lhs: u32, rhs: u32) -> u32 {
 struct EmptyRecord {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+#[bok(serde)]
 enum NeverSignal {}
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]

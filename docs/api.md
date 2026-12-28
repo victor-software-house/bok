@@ -20,16 +20,20 @@ All Cargo features are additive.
 | `alloc` | Via `std` | Heap helpers in `#![no_std]` builds |
 | `std` | Yes | Standard library support |
 
-## Crate-level defaults (`[package.metadata.bok]`)
+## Workspace and crate defaults (`[workspace.metadata.bok]`, `[package.metadata.bok]`)
 
-Set crate-wide defaults in `Cargo.toml` under `[package.metadata.bok]`, or point to a crate-relative file with `config = "bok.toml"`.
-Paths are tracked for rebuilds via `include_bytes!`, and absolute or `..` paths are rejected.
+Set workspace defaults in the workspace root `Cargo.toml` under `[workspace.metadata.bok]`, or crate defaults under `[package.metadata.bok]`.
+Either table can point to a relative file with `config = "bok.toml"`.
+External files and enclosing workspace manifests are tracked for rebuilds via relative `include_bytes!` hooks, and absolute or `..` paths are rejected.
 Standalone `bok.toml` files can validate against [`schemas/bok.schema.json`](../schemas/bok.schema.json).
 
-Precedence flows from broadest to narrowest: built-in defaults → external `bok.toml` root → inline `[package.metadata.bok]` root → external section → inline section → item `#[bok(...)]` → `#[bok(on(...))]` → field or variant `#[bok(...)]`.
+Workspace config applies only to crates that belong to the enclosing `[workspace]` (`members` and `exclude` are respected; excluded directories like `codegen/` or `bench/` never inherit outer workspace settings).
+Published crates should keep crate-local `[package.metadata.bok]` or `bok.toml` because `cargo package` tarballs omit workspace-root metadata.
+
+Precedence flows from broadest to narrowest: built-in defaults → workspace external `bok.toml` → workspace `[workspace.metadata.bok]` → crate external `bok.toml` → crate `[package.metadata.bok]` → item `#[bok(...)]` → `#[bok(on(...))]` → field or variant `#[bok(...)]`.
 
 ```toml
-[package.metadata.bok]
+[workspace.metadata.bok]
 config = "bok.toml" # optional external config file
 into = "smart"      # "smart" | "into" | "exact"
 bool = "flag"       # "flag" | "param"
@@ -37,14 +41,14 @@ const = false
 crate = "::bok"
 copy_types = ["TenantId", "Timestamp"]
 
-[package.metadata.bok.with]
+[workspace.metadata.bok.with]
 prefix = "with_"    # or no_prefix = true
 into = "smart"
 bool = "flag"
 const = false
 nested = false
 
-[package.metadata.bok.builder]
+[workspace.metadata.bok.builder]
 setter_prefix = "set_"  # or no_setter_prefix = true
 getter_prefix = "get_"  # or no_getter_prefix = true
 into = "smart"
@@ -55,26 +59,28 @@ getter = false
 to_builder = true
 default = false
 
-[package.metadata.bok.getter]
+[workspace.metadata.bok.getter]
 no_prefix = true    # or prefix = "get_"
 no_suffix = true    # or suffix = "_val"
 return = "smart"    # "smart" | "copy" | "ref" | "deref"
 mut = false
 
-[package.metadata.bok.defaults]
+[workspace.metadata.bok.defaults]
 const = false
 default = true
 allow_unknown = false
 
-[package.metadata.bok.enum_str]
+[workspace.metadata.bok.enum_str]
 rename_all = "kebab-case"
 case_insensitive = false
 trim = false
-copy = false
+copy = true
 display = true
 from_str = true
+serde = false           # or set serialize / deserialize individually
+serde_crate = "::serde"
 
-[package.metadata.bok.partial]
+[workspace.metadata.bok.partial]
 prefix = "Partial"  # or no_prefix = true
 no_suffix = true    # or suffix = "Patch"
 default = true
@@ -82,8 +88,8 @@ wrap_option = false
 derives = ["Clone", "Debug", "PartialEq", "Eq"]
 ```
 
-Unknown keys, empty affixes, conflicting `prefix`/`no_prefix` pairs, and bare `prefix`/`no_prefix` under `[package.metadata.bok.builder]` fail at compile time with typo suggestions.
-`copy_types` applies across both `#[derive(Getter)]` and `Builder` `#[bok(builder(getter))]` readers.
+Unknown keys, empty affixes, conflicting `prefix`/`no_prefix` pairs, bare `prefix`/`no_prefix` under `[*.builder]`, and overlapping `serde` with `serialize`/`deserialize` in the same `[*.enum_str]` table fail at compile time with typo suggestions.
+`copy_types` merges additively across workspace and crate layers for both `#[derive(Getter)]` and `Builder` `#[bok(builder(getter))]` readers.
 
 ## Shared attribute rules
 
@@ -211,9 +217,10 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 - `pub const VARIANTS: &'static [Self]` in declaration order.
 - `pub const NAMES: &'static [&'static str]` of canonical names.
 - `pub const ALL_NAMES: &'static [&'static str]` of canonical names and aliases.
-- `pub const fn as_str(&self) -> &'static str` (or `as_str(self)` with `#[bok(copy)]`).
+- `pub const fn as_str(self) -> &'static str` (or `as_str(&self)` with `#[bok(no_copy)]`).
 - `pub const fn parse_str(input: &str) -> Option<Self>` for compile-time and runtime matching.
 - `AsRef<str>`, `Display` (unless `no_display`), and `FromStr<Err = bok::ParseEnumError>` (unless `no_from_str`, or custom `err = Type`).
+- Optional `serde::Serialize` and zero-allocation `serde::Deserialize` (`#[bok(serde)]`, `#[bok(serialize)]`, `#[bok(deserialize)]`) sharing `parse_str`, `trim`, `case_insensitive`, and all aliases with zero new dependencies on `bok`.
 - Compile-time rejection of duplicate canonical names and conflicting aliases.
 
 ### Enum options (`#[bok(...)]`)
@@ -221,12 +228,16 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 | Option | Effect |
 |:--|:--|
 | `rename_all = "..."` | Case style: `kebab-case` (default), `snake_case`, `SCREAMING_SNAKE_CASE`, `SCREAMING-KEBAB-CASE`, `camelCase`, `PascalCase`, `lowercase`, `UPPERCASE` |
-| `case_insensitive` / `case_sensitive` | Toggle ASCII case-insensitive matching in `parse_str` and `FromStr` |
+| `case_insensitive` / `case_sensitive` | Toggle ASCII case-insensitive matching in `parse_str`, `FromStr`, and `Deserialize` |
 | `trim` / `no_trim` | Toggle trimming of leading and trailing ASCII whitespace |
-| `copy` / `no_copy` | Emit `as_str(self)` by value or `as_str(&self)` by reference |
+| `copy` / `no_copy` | Emit `as_str(self)` by value (default) or `as_str(&self)` by reference |
 | `err = MyError` | Convert `ParseEnumError` via `From` in `FromStr` |
 | `display` / `no_display` | Emit or skip `Display` |
 | `from_str` / `no_from_str` | Emit or skip `FromStr` |
+| `serde` / `no_serde` | Emit or skip both `serde::Serialize` and `serde::Deserialize` |
+| `serialize` / `no_serialize` | Emit or skip `serde::Serialize` |
+| `deserialize` / `no_deserialize` | Emit or skip zero-allocation `serde::Deserialize` |
+| `serde_crate = path` | Override the `::serde` path used by generated serde impls |
 | `vis = pub(crate)` | Override visibility of `VARIANTS`, `NAMES`, `ALL_NAMES`, `as_str`, and `parse_str` |
 | `crate = path` | Override the `::bok` path used for `ParseEnumError` |
 
@@ -235,7 +246,8 @@ assert_eq!(OutputFormat::NAMES, &["json", "yaml", "ndjson", "http2-stream"]);
 | Option | Effect |
 |:--|:--|
 | `rename = "wire"` | Set an exact canonical string name |
-| `alias = "alt"` | Accept an extra string in `FromStr` (repeatable) |
+| `alias = "alt"` | Accept an extra string in `parse_str`, `FromStr`, and `Deserialize` (repeatable) |
+| `aliases("a", "b")` | Accept a comma-separated list of extra strings (non-empty) |
 
 ### Structured errors and i18n (`ParseEnumError`)
 

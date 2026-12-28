@@ -84,6 +84,7 @@ fields = [
 [[sections]]
 name = "enum_str"
 cfg = "enum_str"
+reject_serde_overlap = true
 fields = [
   { key = "rename_all", parser = "case_style", field = "rename_all" },
   { key = "case_insensitive", parser = "toggle", on = "MatchMode::Insensitive", off = "MatchMode::Sensitive", field = "match_mode" },
@@ -91,6 +92,10 @@ fields = [
   { key = "copy", parser = "toggle", on = "ReceiverMode::Copy", off = "ReceiverMode::Ref", field = "receiver_mode" },
   { key = "display", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "display" },
   { key = "from_str", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "from_str" },
+  { key = "serde", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "serde" },
+  { key = "serialize", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "serialize" },
+  { key = "deserialize", parser = "toggle", on = "EmitToggle::Emit", off = "EmitToggle::Skip", field = "deserialize" },
+  { key = "serde_crate", parser = "rust_path", field = "serde_crate" },
 ]
 
 [[sections]]

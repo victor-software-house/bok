@@ -1268,3 +1268,57 @@ impl FromStrAtom {
         }
     }
 }
+/// `serde` | `no_serde` for `EnumStr`.
+#[cfg(feature = "enum-str")]
+#[derive(Clone, Copy)]
+pub(crate) struct SerdeAtom(pub(crate) EmitToggle, pub(crate) Span);
+#[cfg(feature = "enum-str")]
+impl SerdeAtom {
+    pub(crate) fn try_parse(
+        kw: &str,
+        span: Span,
+        _input: ParseStream<'_>,
+    ) -> Option<Self> {
+        match kw {
+            "serde" => Some(Self(EmitToggle::Emit, span)),
+            "no_serde" => Some(Self(EmitToggle::Skip, span)),
+            _ => None,
+        }
+    }
+}
+/// `serialize` | `no_serialize` for `EnumStr`.
+#[cfg(feature = "enum-str")]
+#[derive(Clone, Copy)]
+pub(crate) struct SerializeAtom(pub(crate) EmitToggle, pub(crate) Span);
+#[cfg(feature = "enum-str")]
+impl SerializeAtom {
+    pub(crate) fn try_parse(
+        kw: &str,
+        span: Span,
+        _input: ParseStream<'_>,
+    ) -> Option<Self> {
+        match kw {
+            "serialize" => Some(Self(EmitToggle::Emit, span)),
+            "no_serialize" => Some(Self(EmitToggle::Skip, span)),
+            _ => None,
+        }
+    }
+}
+/// `deserialize` | `no_deserialize` for `EnumStr`.
+#[cfg(feature = "enum-str")]
+#[derive(Clone, Copy)]
+pub(crate) struct DeserializeAtom(pub(crate) EmitToggle, pub(crate) Span);
+#[cfg(feature = "enum-str")]
+impl DeserializeAtom {
+    pub(crate) fn try_parse(
+        kw: &str,
+        span: Span,
+        _input: ParseStream<'_>,
+    ) -> Option<Self> {
+        match kw {
+            "deserialize" => Some(Self(EmitToggle::Emit, span)),
+            "no_deserialize" => Some(Self(EmitToggle::Skip, span)),
+            _ => None,
+        }
+    }
+}

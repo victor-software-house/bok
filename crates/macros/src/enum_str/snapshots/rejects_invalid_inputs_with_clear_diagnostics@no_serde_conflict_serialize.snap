@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+`no_serde` cannot be combined with `serialize`
+help: use `#[bok(serialize, no_deserialize)]` instead of combining `no_serde` with `serialize`

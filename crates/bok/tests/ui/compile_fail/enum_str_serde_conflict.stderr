@@ -1,0 +1,6 @@
+error: `serde` cannot be combined with `no_deserialize`
+       help: use `#[bok(serialize)]` instead of combining `serde` with `no_deserialize`
+ --> tests/ui/compile_fail/enum_str_serde_conflict.rs:4:14
+  |
+4 | #[bok(serde, no_deserialize)]
+  |              ^^^^^^^^^^^^^^

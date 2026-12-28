@@ -197,7 +197,11 @@
           "type": "boolean"
         },
         "copy": {
-          "description": "Take `self` by value in `as_str(self)` when `true`.",
+          "description": "Take `self` by value in `as_str(self)` when `true` (default `true`).",
+          "type": "boolean"
+        },
+        "deserialize": {
+          "description": "Emit `serde::Deserialize` when `true` (default `false`).",
           "type": "boolean"
         },
         "display": {
@@ -211,6 +215,18 @@
         "rename_all": {
           "description": "Default variant naming convention (`kebab-case`, `snake_case`, etc.).",
           "$ref": "#/$defs/CaseStyleChoice"
+        },
+        "serde": {
+          "description": "Emit both `serde::Serialize` and `serde::Deserialize` when `true`\n(default `false`).",
+          "type": "boolean"
+        },
+        "serde_crate": {
+          "description": "Custom Rust path to the `serde` crate (default `\"::serde\"`).",
+          "type": "string"
+        },
+        "serialize": {
+          "description": "Emit `serde::Serialize` when `true` (default `false`).",
+          "type": "boolean"
         },
         "trim": {
           "description": "Trim ASCII whitespace before matching when `true`.",
