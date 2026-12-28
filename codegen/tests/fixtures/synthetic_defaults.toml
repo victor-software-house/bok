@@ -1,0 +1,60 @@
+[leaves]
+bool = ["bool"]
+copy = ["u16", "Duration"]
+owned_string = ["String"]
+owned_path = ["PathBuf"]
+
+[containers]
+sequence = ["Vec", "BTreeSet"]
+push_seq = ["Vec"]
+push_back_seq = ["VecDeque"]
+insert_seq = ["BTreeSet"]
+map = ["BTreeMap"]
+
+[identifiers]
+reserved_bare = ["self", "Self"]
+reserved_builder_fields = ["__bok_state"]
+
+[naming]
+crate_path = "::bok"
+with_prefix = "with_"
+clear_prefix = "without_"
+maybe_prefix = "maybe_"
+builder_getter_prefix = "get_"
+getter_prefix = ""
+mut_suffix = "_mut"
+builder_prefix = ""
+builder_suffix = "Builder"
+state_mod_suffix = "_builder"
+state_param = "__BokState"
+field_storage_prefix = "__bok_field_"
+call_fn_prefix = "__bok_call_"
+start_fn = "builder"
+finish_fn = "build"
+fn_finish_fn = "call"
+to_builder_fn = "to_builder"
+defaults_const = "DEFAULTS"
+defaults_fn = "defaults"
+partial_prefix = "Partial"
+
+[[case_styles]]
+variant = "Kebab"
+name = "kebab-case"
+
+[[case_styles]]
+variant = "Snake"
+name = "snake_case"
+
+[formats]
+toml = ["toml"]
+yaml = ["yaml", "yml"]
+
+[[durations]]
+suffix = "ms"
+ctor = "from_millis"
+scale = 1
+
+[[durations]]
+suffix = "m"
+ctor = "from_secs"
+scale = 60

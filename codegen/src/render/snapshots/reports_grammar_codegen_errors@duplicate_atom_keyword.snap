@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+duplicate keyword `flag` in atom `DupAtom`

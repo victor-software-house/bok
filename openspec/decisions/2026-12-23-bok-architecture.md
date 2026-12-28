@@ -15,9 +15,9 @@
   `Getters` emits `foo()` and `foo_mut()` readers with no `get_` prefix.
   `EnumStr` emits `const fn as_str`, `const fn parse_str`, `Display`, and `FromStr`.
   `Defaults` loads compile-time defaults from TOML and YAML files.
-- **2026-12-27 Askama codegen (`codegen/`, `publish = false`):**
-  Each keyword, atom, config key, type list, default name, case rule, format alias, and time unit lives once in [`grammar.toml`][grammar-toml], [`config.toml`][config-toml], and [`defaults.toml`][defaults-toml].
-  [`bok-codegen`][codegen-toml] writes checked-in Rust with Askama and shared macros, checked by `mise run codegen:check` with no `build.rs`.
+- **2026-12-27 Pure-Rust `quote!` codegen (`codegen/`, `publish = false`):**
+  Every keyword, config key, type list, name, case rule, format alias, and unit lives in [`grammar.toml`][grammar-toml], [`config.toml`][config-toml], and [`defaults.toml`][defaults-toml].
+  [`bok-codegen`][codegen-toml] emits Rust with `quote!` and formats via `prettyplease`, checked by `mise run codegen:check`.
 - **2026-12-27 Typed grammar with full `match`:**
   Generated atoms own their keyword rules once and dispatch via `match kw` with `AttrSlot<T>` slots.
   Derives read the AST with full `match`, and inactive scopes parse through real grammar checks.

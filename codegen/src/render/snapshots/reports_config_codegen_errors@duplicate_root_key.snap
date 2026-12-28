@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+duplicate root config key `into` in config.toml

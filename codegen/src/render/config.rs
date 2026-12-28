@@ -1,11 +1,13 @@
-//! Renders `crates/macros/src/syntax/config/generated.rs` from
-//! [`ConfigSchema`].
+//! Lowers [`ConfigSchema`] and emits
+//! `crates/macros/src/syntax/config/generated.rs`.
+
+mod emit;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use askama::Template;
+use proc_macro2::TokenStream;
 
-use super::render_template;
+use self::emit::emit_config;
 use crate::error::CodegenError;
 use crate::schema::config::{
     ConfigSchema, EnumParserSchema, FieldParser, RootSchema, SectionFieldSchema, SectionSchema,
@@ -19,13 +21,18 @@ struct EnumParserIr {
     expected_prose: String,
 }
 
+enum FieldParserIr {
+    PrefixPair { no_key: String },
+    SuffixPair { no_key: String },
+    EnumStr { enum_fn: String },
+    Toggle { on: String, off: String },
+    CaseStyle,
+    PathArray,
+}
+
 struct SectionFieldIr {
     key: String,
-    no_key: String,
-    parser: FieldParser,
-    enum_fn: String,
-    on: String,
-    off: String,
+    parser: FieldParserIr,
     field: String,
     var_name: String,
 }
@@ -39,19 +46,11 @@ struct SectionIr {
     fields: Vec<SectionFieldIr>,
 }
 
-#[derive(Template)]
-#[template(path = "config_schema.rs.j2", escape = "none")]
-struct ConfigTemplate {
-    root_keys: Vec<String>,
-    enums: Vec<EnumParserIr>,
-    sections: Vec<SectionIr>,
-}
-
-/// Renders `crates/macros/src/syntax/config/generated.rs`.
+/// Emits `crates/macros/src/syntax/config/generated.rs` as a [`TokenStream`].
 pub(crate) fn render_config(
     schema: &ConfigSchema,
     cfgs: &BTreeMap<String, String>,
-) -> Result<String, CodegenError> {
+) -> Result<TokenStream, CodegenError> {
     let (enums, enum_fns) = lower_enums(&schema.enums)?;
     let root_keys = collect_root_keys(&schema.root, &schema.sections)?;
     let sections = schema
@@ -60,14 +59,7 @@ pub(crate) fn render_config(
         .map(|sec| lower_section(sec, cfgs, &enum_fns))
         .collect::<Result<Vec<_>, _>>()?;
 
-    render_template(
-        "config_schema.rs.j2",
-        ConfigTemplate {
-            root_keys,
-            enums,
-            sections,
-        },
-    )
+    emit_config(&root_keys, &enums, &sections)
 }
 
 fn lower_enums(
@@ -155,16 +147,10 @@ fn lower_section(
     let mut allowed_keys = Vec::new();
     let mut seen = BTreeSet::new();
     let mut fields = Vec::with_capacity(schema_fields.len());
-    for SectionFieldSchema {
-        key,
-        no_key,
-        parser,
-        enum_ref,
-        on,
-        off,
-        field,
-    } in schema_fields
-    {
+    for entry in schema_fields {
+        let SectionFieldSchema {
+            key, no_key, field, ..
+        } = entry;
         if !seen.insert(key.as_str()) {
             return Err(CodegenError::DuplicateEntry {
                 category: "config key",
@@ -183,18 +169,7 @@ fn lower_section(
             }
             allowed_keys.push(neg.clone());
         }
-        let enum_fn = match enum_ref {
-            Some(ref_name) => {
-                (*enum_fns
-                    .get(ref_name.as_str())
-                    .ok_or_else(|| CodegenError::UnknownEnum {
-                        section: name.clone(),
-                        name: ref_name.clone(),
-                    })?)
-                .to_owned()
-            }
-            None => String::new(),
-        };
+        let parser = lower_field_parser(name, entry, enum_fns)?;
         let var_name = match field.as_str() {
             "setter_prefix" => String::from("builder_setter_affix"),
             "getter_prefix" => String::from("getter_prefix"),
@@ -202,11 +177,7 @@ fn lower_section(
         };
         fields.push(SectionFieldIr {
             key: key.clone(),
-            no_key: no_key.clone().unwrap_or_default(),
-            parser: *parser,
-            enum_fn,
-            on: on.clone().unwrap_or_default(),
-            off: off.clone().unwrap_or_default(),
+            parser,
             field: field.clone(),
             var_name,
         });
@@ -220,6 +191,73 @@ fn lower_section(
         allowed_keys,
         fields,
     })
+}
+
+fn lower_field_parser(
+    section: &str,
+    SectionFieldSchema {
+        key,
+        no_key,
+        parser,
+        enum_ref,
+        on,
+        off,
+        ..
+    }: &SectionFieldSchema,
+    enum_fns: &BTreeMap<&str, &str>,
+) -> Result<FieldParserIr, CodegenError> {
+    let owner = || format!("{section}.{key}");
+    match parser {
+        FieldParser::PrefixPair => Ok(FieldParserIr::PrefixPair {
+            no_key: no_key.clone().ok_or_else(|| CodegenError::MissingField {
+                subject: "prefix_pair field",
+                owner: owner(),
+                field: "no_key",
+            })?,
+        }),
+        FieldParser::SuffixPair => Ok(FieldParserIr::SuffixPair {
+            no_key: no_key.clone().ok_or_else(|| CodegenError::MissingField {
+                subject: "suffix_pair field",
+                owner: owner(),
+                field: "no_key",
+            })?,
+        }),
+        FieldParser::EnumStr => {
+            let ref_name = enum_ref
+                .as_deref()
+                .ok_or_else(|| CodegenError::MissingField {
+                    subject: "enum_str field",
+                    owner: owner(),
+                    field: "enum_ref",
+                })?;
+            let enum_fn = (*enum_fns
+                .get(ref_name)
+                .ok_or_else(|| CodegenError::UnknownEnum {
+                    section: section.to_owned(),
+                    name: ref_name.to_owned(),
+                })?)
+            .to_owned();
+            Ok(FieldParserIr::EnumStr { enum_fn })
+        }
+        FieldParser::Toggle => {
+            let on_path = on.clone().ok_or_else(|| CodegenError::MissingField {
+                subject: "toggle field",
+                owner: owner(),
+                field: "on",
+            })?;
+            let off_path = off.clone().ok_or_else(|| CodegenError::MissingField {
+                subject: "toggle field",
+                owner: owner(),
+                field: "off",
+            })?;
+            Ok(FieldParserIr::Toggle {
+                on: on_path,
+                off: off_path,
+            })
+        }
+        FieldParser::CaseStyle => Ok(FieldParserIr::CaseStyle),
+        FieldParser::PathArray => Ok(FieldParserIr::PathArray),
+    }
 }
 
 fn format_expected_prose(choices: &[(String, String)]) -> String {

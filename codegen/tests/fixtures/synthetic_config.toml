@@ -1,0 +1,44 @@
+[[enums]]
+name = "into"
+fn_name = "parse_into"
+target = "IntoPolicy"
+
+[[enums.choices]]
+key = "smart"
+variant = "Smart"
+
+[[enums.choices]]
+key = "exact"
+variant = "Exact"
+
+[root]
+keys = ["config", "into"]
+
+[[sections]]
+name = "builder"
+cfg = "builder"
+reject_ambiguous_prefix = true
+
+[[sections.fields]]
+key = "setter_prefix"
+no_key = "no_setter_prefix"
+parser = "prefix_pair"
+field = "setter_prefix"
+
+[[sections.fields]]
+key = "into"
+parser = "enum_str"
+enum_ref = "into"
+field = "into"
+
+[[sections.fields]]
+key = "default"
+parser = "toggle"
+on = "DefaultImplMode::Emit"
+off = "DefaultImplMode::Omit"
+field = "default_impl"
+
+[[sections.fields]]
+key = "derives"
+parser = "path_array"
+field = "derives"

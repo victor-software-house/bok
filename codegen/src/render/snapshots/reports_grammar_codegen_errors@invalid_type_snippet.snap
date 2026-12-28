@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+parse type `fn( ->` for BadTy: cannot parse string into token stream

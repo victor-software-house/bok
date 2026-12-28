@@ -1,11 +1,15 @@
-//! Renders and formats generated Rust files.
+//! Emits and formats generated Rust modules via `quote!` and `prettyplease`.
 
 mod config;
 mod defaults;
 mod grammar;
+#[cfg(test)]
+mod tests;
+mod tokens;
 
-use askama::Template;
 use indoc::indoc;
+use proc_macro2::TokenStream;
+use syn::{File, parse2};
 
 pub(crate) use self::config::render_config;
 pub(crate) use self::defaults::render_defaults;
@@ -17,22 +21,13 @@ const GENERATED_HEADER: &str = indoc! {"
 
 "};
 
-/// Renders one Askama template and tags the template name on error.
-pub(crate) fn render_template<T: Template>(
-    template: &'static str,
-    tmpl: T,
-) -> Result<String, CodegenError> {
-    tmpl.render()
-        .map_err(|source| CodegenError::Render { template, source })
-}
-
-/// Parses Rust code with `syn` and formats it with `prettyplease`.
-pub(crate) fn format_rust(rel_path: &str, raw_source: &str) -> Result<String, CodegenError> {
-    let syntax_tree =
-        syn::parse_file(raw_source).map_err(|source| CodegenError::ParseGenerated {
-            path: rel_path.to_owned(),
-            source,
-        })?;
+/// Parses a generated [`TokenStream`] into a [`File`] and formats it with
+/// `prettyplease`.
+pub(crate) fn format_tokens(rel_path: &str, tokens: TokenStream) -> Result<String, CodegenError> {
+    let syntax_tree: File = parse2(tokens).map_err(|source| CodegenError::ParseGenerated {
+        path: rel_path.to_owned(),
+        source,
+    })?;
     let pretty = prettyplease::unparse(&syntax_tree);
     let mut formatted = String::with_capacity(GENERATED_HEADER.len() + pretty.len());
     formatted.push_str(GENERATED_HEADER);

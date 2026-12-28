@@ -235,7 +235,11 @@ pub(super) fn lower_grammar(
         expected_keywords: state.expected_keywords,
         variants: state.variants,
         scopes: state.scopes,
-        scopes_use_span: def.scopes.iter().any(|scope| scope.allow_bare),
+        scopes_span: if def.scopes.iter().any(|scope| scope.allow_bare) {
+            SpanBinding::Guarded
+        } else {
+            SpanBinding::Unused
+        },
         atom_chunks: chunk_atoms(state.atom_refs),
         extra_chunks: chunk_extras(state.extras),
         reject_nested_scopes: def.reject_nested_scopes.clone(),

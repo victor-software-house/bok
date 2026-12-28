@@ -13,7 +13,7 @@ It also left twin view checks, twin keyword lists beside `match` blocks, and ~80
 Each keyword, atom, scope, config key, type list, default name, case rule, format alias, and time unit lives once under [`codegen/schema/`][grammar-toml].
 
 - [`bok-codegen`][codegen-toml] (`publish = false`) reads [`grammar.toml`][grammar-toml], [`config.toml`][config-toml], and [`defaults.toml`][defaults-toml].
-  It renders Askama templates under [`codegen/templates/`][atoms-tpl] with shared macros in [`_macros.rs.j2`][macros-tpl], formats the code with nightly `rustfmt`, and writes checked-in Rust under `crates/macros/src/syntax/{attr,config,defaults}/generated*`.
+  It originally rendered Askama templates and now emits `TokenStream`s with `quote!` under [`codegen/src/render/`][render-rs], formats the code in-process via `syn` and `prettyplease`, and writes checked-in Rust under `crates/macros/src/syntax/{attr,config,defaults}/generated*`.
 - There is no `build.rs` `OUT_DIR` `include!`, no shipped codegen crate, and no runtime bytes.
 - `mise run codegen:check` runs in `verify` and fails if generated code drifts from the schemas.
 - Generated files build cleanly under every single feature and `--all-features` with zero warnings, zero `#[allow]`, and zero `#[expect]`.
@@ -70,8 +70,7 @@ Messages stay short and lowercase, add close-match hints via [`suggest.rs`][sugg
 [grammar-toml]: ../../../codegen/schema/grammar.toml
 [config-toml]: ../../../codegen/schema/config.toml
 [defaults-toml]: ../../../codegen/schema/defaults.toml
-[atoms-tpl]: ../../../codegen/templates/atoms.rs.j2
-[macros-tpl]: ../../../codegen/templates/_macros.rs.j2
+[render-rs]: ../../../codegen/src/render.rs
 [atoms-rs]: ../../../crates/macros/src/syntax/attr/generated/atoms.rs
 [struct-grammar]: ../../../crates/macros/src/syntax/attr/generated/struct_grammar.rs
 [field-grammar]: ../../../crates/macros/src/syntax/attr/generated/field_grammar.rs

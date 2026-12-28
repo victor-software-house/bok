@@ -1,15 +1,21 @@
-//! Renders generated `bok-macros` grammar modules from `grammar.toml`.
+//! Lowers `grammar.toml` and emits `bok-macros` grammar modules with `quote!`.
 
 mod atoms;
+mod emit_atoms;
+mod emit_grammars;
+mod emit_placeholder;
 mod grammars;
+mod preamble;
 
 use std::collections::BTreeMap;
 
-use askama::Template;
+use proc_macro2::{Ident, TokenStream};
+use quote::{format_ident, quote};
 
 use self::atoms::lower_atom;
+use self::emit_atoms::emit_atoms;
+use self::emit_grammars::emit_grammar_module;
 use self::grammars::lower_grammar;
-use super::render_template;
 use crate::error::CodegenError;
 use crate::schema::grammar::{GrammarModule, GrammarSchema};
 
@@ -20,10 +26,6 @@ enum Fallibility {
 }
 
 impl Fallibility {
-    const fn is_fallible(self) -> bool {
-        matches!(self, Self::Fallible)
-    }
-
     fn from_expr(expr: &str) -> Self {
         if expr.contains('?') { Self::Fallible } else { Self::Infallible }
     }
@@ -34,10 +36,58 @@ impl Fallibility {
             (Self::Infallible, Self::Infallible) => Self::Infallible,
         }
     }
+
+    fn opt_ret_ty(self) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Result<Option<Self>> },
+            Self::Infallible => quote! { Option<Self> },
+        }
+    }
+
+    fn bool_ret_ty(self) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Result<bool> },
+            Self::Infallible => quote! { bool },
+        }
+    }
+
+    fn try_op(self) -> Option<TokenStream> {
+        match self {
+            Self::Fallible => Some(quote! { ? }),
+            Self::Infallible => None,
+        }
+    }
+
+    fn wrap_ok(self, expr: &TokenStream) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Ok(#expr) },
+            Self::Infallible => expr.clone(),
+        }
+    }
+
+    fn wrap_some(self, expr: &TokenStream) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Ok(Some(#expr)) },
+            Self::Infallible => quote! { Some(#expr) },
+        }
+    }
+
+    fn wrap_none(self) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Ok(None) },
+            Self::Infallible => quote! { None },
+        }
+    }
+
+    fn wrap_bool(self, val: &TokenStream) -> TokenStream {
+        match self {
+            Self::Fallible => quote! { Ok(#val) },
+            Self::Infallible => val.clone(),
+        }
+    }
 }
 
 /// How one keyword arm parses and builds its AST value.
-/// All Rust syntax for bindings and constructors lives in Askama templates.
 enum ArmLowering {
     /// Keyword with only `span`.
     UnitSpan,
@@ -119,7 +169,7 @@ struct GroupedDiscardIr {
 
 struct AtomSkipIr {
     fn_name: String,
-    uses_span: bool,
+    span_binding: SpanBinding,
     bare_keywords: Vec<String>,
     grouped_parse_arms: Vec<GroupedDiscardIr>,
 }
@@ -130,16 +180,10 @@ struct AtomDefIr {
     cfg_expr: String,
     copy: bool,
     shape: AtomShapeIr,
-    uses_input: bool,
+    input_binding: InputBinding,
     fallibility: Fallibility,
     parse_arms: Vec<AtomArmIr>,
     skip: Option<AtomSkipIr>,
-}
-
-impl AtomDefIr {
-    const fn is_fallible(&self) -> bool {
-        self.fallibility.is_fallible()
-    }
 }
 
 struct GrammarVariantIr {
@@ -167,22 +211,10 @@ struct AtomRefIr {
     fallibility: Fallibility,
 }
 
-impl AtomRefIr {
-    const fn is_fallible(&self) -> bool {
-        self.fallibility.is_fallible()
-    }
-}
-
 struct AtomChunkIr {
     index: usize,
     fallibility: Fallibility,
     refs: Vec<AtomRefIr>,
-}
-
-impl AtomChunkIr {
-    const fn is_fallible(&self) -> bool {
-        self.fallibility.is_fallible()
-    }
 }
 
 struct ExtraArmIr {
@@ -205,12 +237,18 @@ enum SpanBinding {
 }
 
 impl SpanBinding {
-    const fn is_used(self) -> bool {
-        matches!(self, Self::Used | Self::Guarded)
+    fn ident(self) -> Ident {
+        match self {
+            Self::Unused => format_ident!("_span"),
+            Self::Used | Self::Guarded => format_ident!("span"),
+        }
     }
 
-    const fn needs_guard(self) -> bool {
-        matches!(self, Self::Guarded)
+    fn guard_stmt(self) -> Option<TokenStream> {
+        match self {
+            Self::Guarded => Some(quote! { let _ = span; }),
+            Self::Unused | Self::Used => None,
+        }
     }
 }
 
@@ -222,8 +260,11 @@ enum InputBinding {
 }
 
 impl InputBinding {
-    const fn is_used(self) -> bool {
-        matches!(self, Self::Used)
+    fn ident(self) -> Ident {
+        match self {
+            Self::Unused => format_ident!("_input"),
+            Self::Used => format_ident!("input"),
+        }
     }
 }
 
@@ -239,21 +280,9 @@ struct ExtraChunkIr {
     placeholder_grouped_arms: Vec<GroupedDiscardIr>,
 }
 
-impl ExtraChunkIr {
-    const fn is_fallible(&self) -> bool {
-        self.fallibility.is_fallible()
-    }
-}
-
 struct UnscopedRejectIr {
     keywords: Vec<String>,
     help: String,
-}
-
-impl UnscopedRejectIr {
-    fn help_has_quotes(&self) -> bool {
-        self.help.contains('"')
-    }
 }
 
 struct GrammarIr {
@@ -267,7 +296,7 @@ struct GrammarIr {
     expected_keywords: Vec<String>,
     variants: Vec<GrammarVariantIr>,
     scopes: Vec<ScopeArmIr>,
-    scopes_use_span: bool,
+    scopes_span: SpanBinding,
     atom_chunks: Vec<AtomChunkIr>,
     extra_chunks: Vec<ExtraChunkIr>,
     reject_nested_scopes: Vec<String>,
@@ -289,40 +318,10 @@ impl GrammarIr {
     }
 }
 
-#[derive(Template)]
-#[template(path = "atoms.rs.j2", escape = "none")]
-struct AtomsTemplate {
-    atoms: Vec<AtomDefIr>,
-}
-
-#[derive(Template)]
-#[template(path = "struct_grammar.rs.j2", escape = "none")]
-struct StructGrammarTemplate {
-    grammars: Vec<GrammarIr>,
-}
-
-#[derive(Template)]
-#[template(path = "field_grammar.rs.j2", escape = "none")]
-struct FieldGrammarTemplate {
-    grammars: Vec<GrammarIr>,
-}
-
-#[derive(Template)]
-#[template(path = "enum_grammar.rs.j2", escape = "none")]
-struct EnumGrammarTemplate {
-    grammars: Vec<GrammarIr>,
-}
-
-#[derive(Template)]
-#[template(path = "sub_grammars.rs.j2", escape = "none")]
-struct SubGrammarsTemplate {
-    grammars: Vec<GrammarIr>,
-}
-
-/// Renders each grammar module keyed by repo path.
+/// Emits each grammar module keyed by repo-relative path.
 pub(crate) fn render_grammars(
     schema: &GrammarSchema,
-) -> Result<BTreeMap<String, String>, CodegenError> {
+) -> Result<BTreeMap<String, TokenStream>, CodegenError> {
     let mut atom_by_name = BTreeMap::new();
     let mut atom_fallibility = BTreeMap::new();
     let mut atom_irs = Vec::with_capacity(schema.atoms.len());
@@ -346,39 +345,20 @@ pub(crate) fn render_grammars(
     }
 
     let mut outputs = BTreeMap::new();
-    let atoms_src = render_template("atoms.rs.j2", AtomsTemplate { atoms: atom_irs })?;
     outputs.insert(
         String::from("crates/macros/src/syntax/attr/generated/atoms.rs"),
-        atoms_src,
+        emit_atoms(&atom_irs)?,
     );
 
     for (module, grammars) in by_module {
-        let rendered = render_module(module, grammars)?;
         let stem = module.file_stem();
         outputs.insert(
             format!("crates/macros/src/syntax/attr/generated/{stem}.rs"),
-            rendered,
+            emit_grammar_module(module, &grammars)?,
         );
     }
 
     Ok(outputs)
-}
-
-fn render_module(module: GrammarModule, grammars: Vec<GrammarIr>) -> Result<String, CodegenError> {
-    match module {
-        GrammarModule::StructGrammar => {
-            render_template("struct_grammar.rs.j2", StructGrammarTemplate { grammars })
-        }
-        GrammarModule::FieldGrammar => {
-            render_template("field_grammar.rs.j2", FieldGrammarTemplate { grammars })
-        }
-        GrammarModule::EnumGrammar => {
-            render_template("enum_grammar.rs.j2", EnumGrammarTemplate { grammars })
-        }
-        GrammarModule::SubGrammars => {
-            render_template("sub_grammars.rs.j2", SubGrammarsTemplate { grammars })
-        }
-    }
 }
 
 fn resolve_cfg(

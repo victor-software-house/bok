@@ -9,10 +9,11 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::{env, fs};
 
+use proc_macro2::TokenStream;
 use schemars::JsonSchema;
 
 use crate::error::{CodegenError, StaleFiles};
-use crate::render::{format_rust, render_config, render_defaults, render_grammars};
+use crate::render::{format_tokens, render_config, render_defaults, render_grammars};
 use crate::schema::bok::BokConfig;
 use crate::schema::config::ConfigSchema;
 use crate::schema::defaults::DefaultsSchema;
@@ -52,8 +53,8 @@ fn parse_mode() -> Result<RunMode, CodegenError> {
     }
 }
 
-fn rust_entry(rel_path: &str, raw_source: &str) -> Result<(String, String), CodegenError> {
-    Ok((rel_path.to_owned(), format_rust(rel_path, raw_source)?))
+fn rust_entry(rel_path: &str, tokens: TokenStream) -> Result<(String, String), CodegenError> {
+    Ok((rel_path.to_owned(), format_tokens(rel_path, tokens)?))
 }
 
 fn schema_entry<T: JsonSchema>(rel_path: &'static str) -> Result<(String, String), CodegenError> {
@@ -67,18 +68,18 @@ fn build_outputs(schema_dir: &Path) -> Result<BTreeMap<String, String>, CodegenE
     defaults.validate()?;
 
     let mut files = BTreeMap::new();
-    for (rel_path, raw_source) in render_grammars(&grammar)? {
-        let (path, formatted) = rust_entry(&rel_path, &raw_source)?;
+    for (rel_path, tokens) in render_grammars(&grammar)? {
+        let (path, formatted) = rust_entry(&rel_path, tokens)?;
         files.insert(path, formatted);
     }
     files.extend([
         rust_entry(
             "crates/macros/src/syntax/config/generated.rs",
-            &render_config(&config, &grammar.cfgs)?,
+            render_config(&config, &grammar.cfgs)?,
         )?,
         rust_entry(
             "crates/macros/src/syntax/defaults/generated.rs",
-            &render_defaults(&defaults)?,
+            render_defaults(&defaults)?,
         )?,
         schema_entry::<GrammarSchema>("codegen/schema/grammar.schema.json")?,
         schema_entry::<ConfigSchema>("codegen/schema/config.schema.json")?,
