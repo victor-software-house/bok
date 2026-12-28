@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+wrapper atom `MissingInner` requires `inner_ty`

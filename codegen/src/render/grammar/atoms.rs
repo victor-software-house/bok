@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     ArmLowering, AtomArmIr, AtomDefIr, AtomEnumVariantIr, AtomShapeIr, AtomSkipIr, Fallibility,
-    GroupedDiscardIr, expr_uses_span, resolve_cfg, to_lower_snake,
+    GroupedDiscardIr, InputBinding, SpanBinding, expr_uses_span, resolve_cfg, to_lower_snake,
 };
 use crate::error::CodegenError;
 use crate::schema::grammar::{AtomSchema, AtomShape, AtomVariantSchema, ExtraEntrySchema};
@@ -52,16 +52,25 @@ pub(super) fn lower_atom(
         });
     }
 
-    let uses_input = parse_arms.iter().any(|arm| arm.lowering.uses_input());
+    let input_binding = if parse_arms.iter().any(|arm| arm.lowering.uses_input()) {
+        InputBinding::Used
+    } else {
+        InputBinding::Unused
+    };
     let skip = (!matches!(cfg.as_str(), "any_derive" | "all_struct" | "enum_str")).then(|| {
         let grouped_parse_arms = group_discards(skip_discards);
-        let uses_span = grouped_parse_arms
+        let span_binding = if grouped_parse_arms
             .iter()
-            .any(|group| expr_uses_span(&group.expr));
+            .any(|group| expr_uses_span(&group.expr))
+        {
+            SpanBinding::Used
+        } else {
+            SpanBinding::Unused
+        };
         let lower_name = to_lower_snake(name);
         AtomSkipIr {
             fn_name: format!("skip_{lower_name}"),
-            uses_span,
+            span_binding,
             bare_keywords: skip_bare,
             grouped_parse_arms,
         }
@@ -73,7 +82,7 @@ pub(super) fn lower_atom(
         cfg_expr,
         copy: *copy,
         shape,
-        uses_input,
+        input_binding,
         fallibility,
         parse_arms,
         skip,

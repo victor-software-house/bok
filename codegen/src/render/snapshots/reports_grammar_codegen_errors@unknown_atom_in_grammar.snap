@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+grammar `BadAttr` references unknown atom `NoSuchAtom`

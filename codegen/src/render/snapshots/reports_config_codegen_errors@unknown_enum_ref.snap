@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+unknown enum_ref `missing_enum` in config section `with`

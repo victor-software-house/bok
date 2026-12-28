@@ -4,13 +4,26 @@ sources = [
   "codegen/Cargo.*",
   "codegen/schema/*.toml",
   "codegen/src/**",
-  "codegen/templates/**",
 ]
 outputs = { auto = true }
 run = "cargo run --locked --manifest-path codegen/Cargo.toml"
 env = { CARGO_TARGET_DIR = "codegen/target" }
 
-["codegen:check"]
+["codegen:drift"]
 description = "Fail when generated bok-macros sources or JSON Schemas are out of date"
 run = "cargo run --locked --manifest-path codegen/Cargo.toml -- --check"
 env = { CARGO_TARGET_DIR = "codegen/target" }
+
+["codegen:lint"]
+description = "Lint bok-codegen with Clippy"
+run = "cargo clippy --locked --manifest-path codegen/Cargo.toml --all-targets -- -D warnings"
+env = { CARGO_TARGET_DIR = "codegen/target" }
+
+["codegen:test"]
+description = "Run bok-codegen unit and snapshot tests"
+run = "cargo test --locked --manifest-path codegen/Cargo.toml"
+env = { CARGO_TARGET_DIR = "codegen/target" }
+
+["codegen:check"]
+description = "Verify bok-codegen drift, lints, and tests"
+depends = ["codegen:drift", "codegen:lint", "codegen:test"]

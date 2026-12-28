@@ -4,7 +4,6 @@ use std::fmt::{self, Display, Formatter};
 use std::io;
 use std::path::PathBuf;
 
-use askama::Error as AskamaError;
 use serde_json::Error as JsonError;
 use syn::Error as SynError;
 use thiserror::Error;
@@ -66,14 +65,16 @@ pub(crate) enum CodegenError {
         owner: String,
         field: &'static str,
     },
-    /// Askama template rendering failed.
-    #[error("render template `{template}`: {source}")]
-    Render {
-        template: &'static str,
+    /// Schema-provided Rust syntax fragment failed to parse via `syn`.
+    #[error("parse {syntax} `{snippet}` for {context}: {source}")]
+    ParseSnippet {
+        syntax: &'static str,
+        context: String,
+        snippet: String,
         #[source]
-        source: AskamaError,
+        source: SynError,
     },
-    /// Rendered Rust source failed to parse via `syn` before formatting.
+    /// Generated Rust token stream failed to parse via `syn` before formatting.
     #[error("parse generated Rust `{path}`: {source}")]
     ParseGenerated {
         path: String,

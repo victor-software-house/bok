@@ -1,0 +1,67 @@
+[cfgs]
+any_derive = 'any(feature = "with", feature = "builder")'
+with = 'feature = "with"'
+builder = 'feature = "builder"'
+
+[[atoms]]
+name = "FlagAtom"
+doc = "Synthetic wrapper atom."
+cfg = "with"
+shape = "wrapper"
+inner_ty = "BoolPolicy"
+copy = true
+
+[[atoms.variants]]
+keyword = "flag"
+expr = "BoolPolicy::Flag"
+
+[[atoms]]
+name = "VisAtom"
+doc = "Synthetic enum atom."
+cfg = "any_derive"
+shape = "enum"
+
+[[atoms.variants]]
+keyword = "vis"
+variant = "Vis"
+payload = "Visibility"
+parse = "parse_eq::<Visibility>(input)?"
+
+[[atoms.variants]]
+keyword = "bare"
+variant = "Bare"
+
+[[grammars]]
+name = "DemoAttr"
+doc = "Synthetic struct grammar with active scope and placeholder."
+module = "struct_grammar"
+cfg = "any_derive"
+owner = "builder"
+target = "demo"
+reject_ambiguous_builder_affix = true
+reject_nested_scopes = ["with"]
+
+[[grammars.scopes]]
+keyword = "with"
+variant = "WithScope"
+inner = "WithScopeAttr"
+owner = "with"
+
+[[grammars.atoms]]
+variant = "Vis"
+atom = "VisAtom"
+
+[[grammars.atoms]]
+variant = "Flag"
+atom = "FlagAtom"
+
+[[grammars.extras]]
+keyword = "label"
+variant = "Label"
+payload = "String"
+parse = 'parse_non_empty_str(input, "label")?'
+returns_span = true
+
+[[grammars.reject_unscoped]]
+keywords = ["skip"]
+help = "use `#[bok(builder(skip))]` or `#[bok(with(skip))]`"

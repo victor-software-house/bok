@@ -1,0 +1,4 @@
+---
+source: src/render/tests.rs
+---
+parse cfg predicate `feature === "with"` for BadCfg: unexpected token
