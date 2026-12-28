@@ -1,0 +1,13 @@
+[package]
+name = "edge-root"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+exclude = ["blocked"]
+
+[dependencies]
+path-dep = { path = "path_dep" }
+
+[workspace.metadata.bok.enum_str]
+rename_all = "kebab-case"

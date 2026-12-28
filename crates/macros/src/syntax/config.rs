@@ -6,6 +6,7 @@ mod generated;
 pub(crate) mod reader;
 #[cfg(test)]
 mod tests;
+mod workspace;
 
 use std::collections::BTreeMap;
 #[cfg(any(feature = "getter", feature = "builder"))]
@@ -25,14 +26,13 @@ use syn::{Error, Result};
     feature = "defaults-yaml"
 ))]
 use syn::{Path as RustPath, parse_str};
-use toml_edit::Document;
 
 #[cfg(test)]
 use self::generated::parse_crate_config_toml;
 use self::generated::{
     extract_external_config_path, extract_workspace_external_config_path, parse_layered_config_toml,
 };
-use self::reader::{WorkspaceMembership, find_workspace_metadata_table, has_workspace_table};
+use self::workspace::discover_workspace;
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -172,7 +172,7 @@ pub(crate) struct CrateConfig {
     pub(crate) partial: PartialCrateConfig,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FileStamp {
     len: u64,
     modified: Option<SystemTime>,
@@ -306,67 +306,6 @@ fn file_stamp(path: &FsPath) -> Option<FileStamp> {
     })
 }
 
-struct WorkspaceScope {
-    root_dir: PathBuf,
-    raw_cargo: String,
-    rel_prefix: String,
-    has_bok_table: bool,
-    same_manifest: bool,
-}
-
-fn discover_workspace(
-    manifest_dir: &FsPath,
-    raw_crate_cargo: &str,
-    stamps: &mut StampList,
-) -> Option<WorkspaceScope> {
-    if let Ok(doc) = Document::parse(raw_crate_cargo.to_owned())
-        && has_workspace_table(doc.as_table())
-    {
-        let has_bok_table = find_workspace_metadata_table(doc.as_table()).is_some();
-        return Some(WorkspaceScope {
-            root_dir: manifest_dir.to_path_buf(),
-            raw_cargo: raw_crate_cargo.to_owned(),
-            rel_prefix: String::new(),
-            has_bok_table,
-            same_manifest: true,
-        });
-    }
-
-    let mut current = manifest_dir.parent();
-    let mut depth = 1usize;
-    while let Some(ancestor) = current {
-        let candidate = ancestor.join("Cargo.toml");
-        let stamp = file_stamp(&candidate);
-        if stamp.is_some() {
-            stamps.push((candidate.clone(), stamp));
-            if let Ok(raw) = fs::read_to_string(&candidate)
-                && let Ok(doc) = Document::parse(raw.clone())
-                && let Some(membership) = WorkspaceMembership::from_manifest(doc.as_table())
-            {
-                let rel = manifest_dir
-                    .strip_prefix(ancestor)
-                    .ok()
-                    .and_then(|p| p.to_str())
-                    .unwrap_or("");
-                if membership.contains(rel) {
-                    let has_bok_table = find_workspace_metadata_table(doc.as_table()).is_some();
-                    return Some(WorkspaceScope {
-                        root_dir: ancestor.to_path_buf(),
-                        raw_cargo: raw,
-                        rel_prefix: "../".repeat(depth),
-                        has_bok_table,
-                        same_manifest: false,
-                    });
-                }
-                return None;
-            }
-        }
-        current = ancestor.parent();
-        depth += 1;
-    }
-    None
-}
-
 fn load_external_file(
     base_dir: &FsPath,
     rel: &str,
@@ -397,8 +336,11 @@ fn load_from_manifest_dir(manifest_dir: &FsPath) -> (StdResult<CrateConfig, Stri
             Ok(rel) => rel,
             Err(err) => return (Err(err.to_string()), stamps),
         };
-        if ws.has_bok_table && !ws.same_manifest {
-            dep_files.push(format!("{}Cargo.toml", ws.rel_prefix));
+        if ws.has_bok_table
+            && !ws.same_manifest
+            && let Some(prefix) = &ws.rel_prefix
+        {
+            dep_files.push(format!("{prefix}Cargo.toml"));
         }
         match ws_rel {
             Some(rel) => match load_external_file(
@@ -408,7 +350,9 @@ fn load_from_manifest_dir(manifest_dir: &FsPath) -> (StdResult<CrateConfig, Stri
                 &mut stamps,
             ) {
                 Ok(text) => {
-                    dep_files.push(format!("{}{rel}", ws.rel_prefix));
+                    if let Some(prefix) = &ws.rel_prefix {
+                        dep_files.push(format!("{prefix}{rel}"));
+                    }
                     Some((rel, text))
                 }
                 Err(err) => return (Err(err), stamps),
@@ -436,9 +380,12 @@ fn load_from_manifest_dir(manifest_dir: &FsPath) -> (StdResult<CrateConfig, Stri
         None => None,
     };
 
-    let ws_cargo_label = ws_scope
-        .as_ref()
-        .map(|ws| format!("{}Cargo.toml", ws.rel_prefix));
+    let ws_cargo_label = ws_scope.as_ref().map(|ws| {
+        ws.rel_prefix.as_deref().map_or_else(
+            || ws.root_dir.join("Cargo.toml").display().to_string(),
+            |prefix| format!("{prefix}Cargo.toml"),
+        )
+    });
     let ws_cargo_arg = ws_scope
         .as_ref()
         .zip(ws_cargo_label.as_deref())
