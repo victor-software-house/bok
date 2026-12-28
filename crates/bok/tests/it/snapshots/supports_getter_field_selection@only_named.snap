@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/getter.rs
+---
+id=42 url=https://example.com/r/42 tag=v1.0.0 draft=false

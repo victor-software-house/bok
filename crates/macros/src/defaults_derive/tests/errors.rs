@@ -321,7 +321,7 @@ fn rejects_unrecognized_file_extensions(#[context] ctx: Context, #[case] path: &
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
 }
 
-#[test]
+#[rstest]
 fn rejects_missing_file_attribute() {
     let tokens: TokenStream = "pub struct Bad { pub port: u16 }"
         .parse()

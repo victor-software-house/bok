@@ -1,0 +1,66 @@
+---
+source: crates/bok/tests/it/with.rs
+---
+(
+    AppConfig {
+        http: HttpConfig {
+            timeout: 10s,
+            allow_private_hosts: true,
+            user_agent: Some(
+                "bok/0.1",
+            ),
+            host: "example.com",
+            ports: [
+                80,
+                443,
+            ],
+            tags: {
+                "fast",
+                "typed",
+            },
+            headers: {
+                "accept": "application/json",
+                "x-client": "bok",
+            },
+            skipped: 0,
+        },
+        tls: None,
+        shutdown_grace: 0ns,
+        endpoint: "",
+        type: "",
+        environment: "",
+    },
+    AppConfig {
+        http: HttpConfig {
+            timeout: 10s,
+            allow_private_hosts: false,
+            user_agent: None,
+            host: "example.com",
+            ports: [
+                80,
+                443,
+            ],
+            tags: {
+                "fast",
+                "typed",
+            },
+            headers: {
+                "accept": "application/json",
+                "x-client": "bok",
+            },
+            skipped: 0,
+        },
+        tls: Some(
+            TlsConfig {
+                ca_bundle: Some(
+                    "/etc/ssl/cert.pem",
+                ),
+                allow_insecure: true,
+            },
+        ),
+        shutdown_grace: 30s,
+        endpoint: "localhost:8080",
+        type: "service",
+        environment: "staging",
+    },
+)

@@ -1,0 +1,21 @@
+---
+source: crates/bok/tests/it/defaults.rs
+---
+ServiceDefaults {
+    name: "bok-service",
+    port: 8080,
+    enabled: true,
+    delimiter: ',',
+    timeout: 15s,
+    max_conns: 64,
+    allowed_hosts: [
+        "localhost",
+        "127.0.0.1",
+    ],
+    ports: [
+        80,
+        443,
+    ],
+    ratio: 0.75,
+    optional_tag: None,
+}

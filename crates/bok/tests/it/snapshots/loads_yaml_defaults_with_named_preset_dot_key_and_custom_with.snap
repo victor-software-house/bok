@@ -1,0 +1,21 @@
+---
+source: crates/bok/tests/it/defaults.rs
+---
+YamlHttpDefaults {
+    host: "yaml.example.com",
+    port: Port(
+        9090,
+    ),
+    enabled: true,
+    timeout: 120s,
+    label: "yaml-preset",
+    tags: [
+        "yaml",
+        "zero-runtime",
+    ],
+    headers: {
+        "accept": "application/yaml",
+    },
+    optional_banner: None,
+    read_timeout: 500ms,
+}

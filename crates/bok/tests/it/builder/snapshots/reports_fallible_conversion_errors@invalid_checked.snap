@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+invalid digit found in string

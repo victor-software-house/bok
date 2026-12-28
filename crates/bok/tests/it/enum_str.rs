@@ -1,8 +1,10 @@
 use core::str::FromStr;
 
 use bok::{CaseSensitivity, EnumStr, ParseEnumError, UserEnumFormatter};
-use insta::assert_snapshot;
-use rstest::rstest;
+use insta::{assert_debug_snapshot, assert_snapshot};
+use rstest::{Context, rstest};
+
+use crate::common::case_settings;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
 enum OutputFormat {
@@ -68,10 +70,38 @@ enum CopyProvider {
     DuckDuckGo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CustomParseErr(String);
+
+impl From<ParseEnumError> for CustomParseErr {
+    fn from(err: ParseEnumError) -> Self {
+        Self(err.to_string())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+#[bok(trim, case_insensitive, err = CustomParseErr)]
+enum TrimmedMode {
+    #[bok(alias = "f")]
+    Fast,
+    #[bok(alias = "s")]
+    Safe,
+}
+
+#[deprecated(since = "0.0.1", note = "use TrimmedMode instead")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
+enum DeprecatedEnumTarget {
+    Alpha,
+    Beta,
+}
+
 const CONST_JSON: &str = OutputFormat::Json.as_str();
 const CONST_COPY: &str = CopyProvider::DuckDuckGo.as_str();
+const CONST_SENSITIVE: Option<OutputFormat> = OutputFormat::parse_str("yml");
+const CONST_INSENSITIVE: Option<TrimmedMode> = TrimmedMode::parse_str("  FAST\t");
+const CONST_MISS: Option<TrimmedMode> = TrimmedMode::parse_str("slow");
 
-#[test]
+#[rstest]
 fn exposes_const_as_str_variants_names_and_display() {
     assert_eq!(CONST_JSON, "json");
     assert_eq!(
@@ -87,8 +117,17 @@ fn exposes_const_as_str_variants_names_and_display() {
         OutputFormat::NAMES,
         &["json", "yaml", "ndjson", "http2-stream"]
     );
-    assert_eq!(OutputFormat::Http2Stream.to_string(), "http2-stream");
-    assert_eq!(OutputFormat::JsonLines.as_ref(), "ndjson");
+    assert_eq!(
+        OutputFormat::ALL_NAMES,
+        &["json", "yaml", "yml", "YAML", "ndjson", "http2-stream"]
+    );
+    assert_eq!(
+        (
+            OutputFormat::Http2Stream.to_string(),
+            OutputFormat::JsonLines.as_ref()
+        ),
+        (String::from("http2-stream"), "ndjson")
+    );
 }
 
 #[rstest]
@@ -131,109 +170,86 @@ fn parses_default_kebab_case_and_aliases(
     assert_eq!(OutputFormat::from_str(input), expected);
 }
 
-#[test]
-fn formats_parse_error_and_handles_case_insensitive_non_copy_enums() {
-    let err = OutputFormat::from_str("toml").expect_err("unknown format must fail");
-    assert_snapshot!(
+#[rstest]
+#[case::unknown("toml", None)]
+#[case::typo("jsno", Some("json"))]
+fn formats_parse_error_with_default_and_user_formatters(
+    #[context] ctx: Context,
+    #[case] input: &str,
+    #[case] expected_hint: Option<&str>,
+) {
+    let err = OutputFormat::from_str(input).expect_err("invalid format must fail");
+    assert_eq!(err.suggestion(), expected_hint);
+    let rendered = (
         err.to_string(),
-        @r#"invalid OutputFormat "toml"; expected one of: json, yaml, ndjson, http2-stream"#
+        err.display_with(&UserEnumFormatter).to_string(),
     );
-    assert_eq!(err.suggestion(), None);
-
-    let typo = OutputFormat::from_str("jsno").expect_err("typo must fail");
-    assert_eq!(typo.suggestion(), Some("json"));
-    assert_snapshot!(
-        typo.to_string(),
-        @r#"invalid OutputFormat "jsno"; did you mean `json`?; expected one of: json, yaml, ndjson, http2-stream"#
-    );
-    assert_snapshot!(
-        typo.display_with(&UserEnumFormatter).to_string(),
-        @r#"unknown value "jsno"; did you mean "json"?; expected one of: json, yaml, ndjson, http2-stream"#
-    );
-
-    assert_eq!(LogLevel::from_str("HTTP_TRACE"), Ok(LogLevel::HTTPTrace));
-    assert_eq!(LogLevel::from_str("WARN"), Ok(LogLevel::Warning));
-    assert_eq!(LogLevel::from_str("io_error"), Ok(LogLevel::IoError));
-    assert_eq!(LogLevel::HTTPTrace.as_str(), "http_trace");
-    assert_eq!(LogLevel::Warning.to_string(), "warning");
+    case_settings(&ctx).bind(|| assert_debug_snapshot!(rendered));
 }
 
-#[test]
-fn supports_all_rename_all_styles_and_trait_opt_outs() {
-    assert_eq!(EnvKey::ApiToken.as_str(), "API_TOKEN");
-    assert_eq!(EnvKey::MaxRetries.to_string(), "MAX_RETRIES");
-    assert_eq!(WireMode::FastPath.as_str(), "fastPath");
+#[rstest]
+#[case::upper_snake("HTTP_TRACE", LogLevel::HTTPTrace, "http_trace")]
+#[case::alias_upper("WARN", LogLevel::Warning, "warning")]
+#[case::lower("io_error", LogLevel::IoError, "io_error")]
+fn parses_case_insensitive_non_copy_enums(
+    #[case] raw: &str,
+    #[case] expected: LogLevel,
+    #[case] canonical: &str,
+) {
+    let parsed = LogLevel::from_str(raw).expect("valid log level");
+    assert_eq!(parsed, expected);
+    assert_eq!(
+        (parsed.as_str(), parsed.to_string().as_str()),
+        (canonical, canonical)
+    );
+}
+
+#[rstest]
+#[case::screaming_snake(EnvKey::ApiToken.as_str(), "API_TOKEN")]
+#[case::screaming_snake_display(EnvKey::MaxRetries.to_string(), "MAX_RETRIES")]
+#[case::camel(WireMode::FastPath.as_str(), "fastPath")]
+#[case::pascal(PascalMode::DarkBlue.as_str(), "DarkBlue")]
+#[case::screaming_kebab(HeaderMode::ContentLength.as_str(), "CONTENT-LENGTH")]
+#[case::lowercase(LowerMode::DarkBlue.as_str(), "darkblue")]
+#[case::uppercase(UpperMode::DarkBlue.as_str(), "DARKBLUE")]
+#[case::copy_const(CONST_COPY, "duckduckgo")]
+#[case::copy_display(CopyProvider::Exa.to_string(), "exa")]
+#[case::copy_as_ref(CopyProvider::DuckDuckGo.as_ref(), "duckduckgo")]
+fn supports_all_rename_all_styles_and_trait_opt_outs(
+    #[case] actual: impl AsRef<str>,
+    #[case] expected: &str,
+) {
+    assert_eq!(actual.as_ref(), expected);
     assert_eq!(WireMode::from_str("directIo"), Ok(WireMode::DirectIo));
-    assert_eq!(PascalMode::DarkBlue.as_str(), "DarkBlue");
-    assert_eq!(HeaderMode::ContentLength.as_str(), "CONTENT-LENGTH");
-    assert_eq!(LowerMode::DarkBlue.as_str(), "darkblue");
-    assert_eq!(UpperMode::DarkBlue.as_str(), "DARKBLUE");
-    assert_eq!(CONST_COPY, "duckduckgo");
     let by_value: fn(CopyProvider) -> &'static str = CopyProvider::as_str;
     assert_eq!(by_value(CopyProvider::Exa), "exa");
-    assert_eq!(by_value(CopyProvider::DuckDuckGo), "duckduckgo");
-    assert_eq!(CopyProvider::Exa.to_string(), "exa");
-    assert_eq!(CopyProvider::DuckDuckGo.as_ref(), "duckduckgo");
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct CustomParseErr(String);
-
-impl From<ParseEnumError> for CustomParseErr {
-    fn from(err: ParseEnumError) -> Self {
-        Self(err.to_string())
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
-#[bok(trim, case_insensitive, err = CustomParseErr)]
-enum TrimmedMode {
-    #[bok(alias = "f")]
-    Fast,
-    #[bok(alias = "s")]
-    Safe,
-}
-
-const CONST_SENSITIVE: Option<OutputFormat> = OutputFormat::parse_str("yml");
-const CONST_INSENSITIVE: Option<TrimmedMode> = TrimmedMode::parse_str("  FAST\t");
-const CONST_MISS: Option<TrimmedMode> = TrimmedMode::parse_str("slow");
-
-#[deprecated(since = "0.0.1", note = "use TrimmedMode instead")]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
-enum DeprecatedEnumTarget {
-    Alpha,
-    Beta,
-}
-
-#[test]
-fn supports_all_names_const_parse_str_trim_and_custom_error() {
-    assert_eq!(
-        OutputFormat::ALL_NAMES,
-        &["json", "yaml", "yml", "YAML", "ndjson", "http2-stream"]
-    );
+#[rstest]
+#[case::whitespace_fast("  FAST\t", Some(TrimmedMode::Fast))]
+#[case::upper_alias("F", Some(TrimmedMode::Fast))]
+#[case::spaced_alias("  f  ", Some(TrimmedMode::Fast))]
+#[case::tabbed_safe(" \tSafe\t ", Some(TrimmedMode::Safe))]
+#[case::short_miss("sl", None)]
+#[case::unknown_miss("slow", None)]
+#[case::non_ascii_ws("\u{a0}fast", None)]
+fn parses_const_and_trimmed_modes(#[case] raw: &str, #[case] expected: Option<TrimmedMode>) {
     assert_eq!(CONST_SENSITIVE, Some(OutputFormat::Yaml));
     assert_eq!(CONST_INSENSITIVE, Some(TrimmedMode::Fast));
     assert_eq!(CONST_MISS, None);
-    assert_eq!(TrimmedMode::parse_str("  FAST\t"), Some(TrimmedMode::Fast));
-    assert_eq!(TrimmedMode::parse_str("F"), Some(TrimmedMode::Fast));
-    assert_eq!(TrimmedMode::parse_str("sl"), None);
-    assert_eq!(TrimmedMode::parse_str("slow"), None);
-    assert_eq!(TrimmedMode::parse_str("\u{a0}fast"), None);
-    assert_eq!(TrimmedMode::from_str("  f  "), Ok(TrimmedMode::Fast));
-    assert_eq!(TrimmedMode::from_str(" \tSafe\t "), Ok(TrimmedMode::Safe));
-    let nbsp_err = TrimmedMode::from_str("\u{a0}fast").expect_err("non-ASCII whitespace rejected");
-    assert_snapshot!(
-        nbsp_err.0,
-        @r#"invalid TrimmedMode "\u{a0}fast"; did you mean `fast`?; expected one of: fast, safe"#
-    );
-    let err = TrimmedMode::from_str("  slow  ").expect_err("unknown trimmed mode");
-    assert_snapshot!(
-        err.0,
-        @r#"invalid TrimmedMode "slow"; expected one of: fast, safe"#
-    );
+    assert_eq!(TrimmedMode::parse_str(raw), expected);
+    assert_eq!(TrimmedMode::from_str(raw).ok(), expected);
 }
 
-#[test]
+#[rstest]
+#[case::non_ascii_ws("\u{a0}fast")]
+#[case::trimmed_unknown("  slow  ")]
+fn formats_trimmed_custom_parse_errors(#[context] ctx: Context, #[case] raw: &str) {
+    let err = TrimmedMode::from_str(raw).expect_err("invalid mode must fail");
+    case_settings(&ctx).bind(|| assert_snapshot!(err.0));
+}
+
+#[rstest]
 #[expect(deprecated, reason = "exercises EnumStr on a deprecated enum")]
 fn compiles_cleanly_for_deprecated_enum_str() {
     assert_eq!(

@@ -13,6 +13,7 @@
 use core::str::FromStr;
 
 use bok::{Builder, EnumStr, Getter, With};
+use rstest::rstest;
 
 /// Strictly linted builder struct.
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
@@ -126,7 +127,7 @@ pub(crate) struct StrictPartialFieldDeprecated {
     pub(crate) port: u16,
 }
 
-#[test]
+#[rstest]
 fn passes_strict_compiler_and_clippy_lints_for_every_macro() {
     let builder = StrictBuilderRecord::builder("api.example.com")
         .port(443)

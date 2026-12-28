@@ -1,0 +1,17 @@
+---
+source: crates/bok/tests/it/builder.rs
+---
+(
+    GenericFrame {
+        label: "second",
+        tag: "ok",
+        active: false,
+        fixed: [
+            0,
+            0,
+        ],
+    },
+    CustomNamed {
+        type: "http",
+    },
+)

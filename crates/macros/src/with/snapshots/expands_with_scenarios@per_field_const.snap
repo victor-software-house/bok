@@ -1,0 +1,24 @@
+---
+source: crates/macros/src/with/tests.rs
+expression: output
+---
+impl MixedConstWith {
+    /// Returns `self` with `label` updated.
+    #[must_use]
+    pub fn with_label(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.label = ::core::convert::Into::into(value);
+        self
+    }
+    /// Returns `self` with `mask` updated.
+    #[must_use]
+    pub const fn with_mask(mut self, value: char) -> Self {
+        self.mask = value;
+        self
+    }
+    /// Returns `self` with `port` updated.
+    #[must_use]
+    pub const fn port(mut self, value: u16) -> Self {
+        self.port = value;
+        self
+    }
+}

@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/enum_str.rs
+---
+invalid TrimmedMode "\u{a0}fast"; did you mean `fast`?; expected one of: fast, safe

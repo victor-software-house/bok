@@ -2,7 +2,11 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::ParseIntError;
 
 use bok::Builder;
-use insta::assert_snapshot;
+use insta::internals::SettingsBindDropGuard;
+use insta::{assert_debug_snapshot, assert_snapshot};
+use rstest::{Context, rstest};
+
+use crate::common::{case_settings, it_snapshots};
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
 #[bok(
@@ -36,8 +40,10 @@ struct Request {
     version: u8,
 }
 
-#[test]
-fn supports_start_fn_required_on_rules_getters_derives_and_accumulators() {
+#[rstest]
+fn supports_start_fn_required_on_rules_getters_derives_and_accumulators(
+    _it_snapshots: SettingsBindDropGuard,
+) {
     let base = Request::builder("POST", "https://api.example.com")
         .trace_id(Some(String::from("tr-1")))
         .confirm()
@@ -47,27 +53,30 @@ fn supports_start_fn_required_on_rules_getters_derives_and_accumulators() {
         .add_tag("prod")
         .header("x-env", "live");
 
-    assert_eq!(base.get_method(), "POST");
-    assert_eq!(base.get_url(), "https://api.example.com");
-    assert_eq!(base.read_timeout(), 2500);
-    assert_eq!(base.get_version(), None);
-    assert_eq!(base.get_tags(), &["v1", "prod"]);
+    assert_eq!(
+        (
+            base.get_method(),
+            base.get_url(),
+            base.read_timeout(),
+            base.get_version(),
+            base.get_tags(),
+        ),
+        (
+            "POST",
+            "https://api.example.com",
+            2500,
+            None,
+            &[String::from("v1"), String::from("prod")][..],
+        )
+    );
 
     let cloned = base.clone();
     assert_eq!(base, cloned);
     assert_snapshot!("builder_value_debug_output", format!("{base:?}"));
 
     let req = base.dry_run().build();
-    assert_eq!(req.method, "POST");
-    assert_eq!(req.trace_id.as_deref(), Some("tr-1"));
-    assert!(req.confirm);
-    assert!(req.dry_run);
-    assert_eq!(req.version, 1);
-    assert_eq!(req.tags, vec!["v1", "prod"]);
-
     let alt = cloned.without_dry_run().version(2).build();
-    assert!(!alt.dry_run);
-    assert_eq!(alt.version, 2);
+    assert_debug_snapshot!((req, alt));
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Builder)]
@@ -93,17 +102,13 @@ const CONST_ENDPOINT: ConstEndpoint = {
 
 const CONST_REBUILT: ConstEndpoint = CONST_ENDPOINT.to_builder().port(9443).without_tls().build();
 
-#[test]
-fn evaluates_const_builder_and_to_builder_at_compile_time() {
+#[rstest]
+fn evaluates_const_builder_and_to_builder_at_compile_time(_it_snapshots: SettingsBindDropGuard) {
     const {
         assert!(CONST_ENDPOINT.tls, "const builder enables tls");
         assert!(!CONST_REBUILT.tls, "to_builder clears tls");
     }
-    assert_eq!(CONST_ENDPOINT.host, "const.example.com");
-    assert_eq!(CONST_ENDPOINT.port, 8443);
-    assert_eq!(CONST_ENDPOINT.retries, 3);
-    assert_eq!(CONST_ENDPOINT.label, Some("edge"));
-    assert_eq!(CONST_REBUILT.port, 9443);
+    assert_debug_snapshot!((CONST_ENDPOINT, CONST_REBUILT));
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
@@ -123,22 +128,13 @@ struct AllOptionalViaOn {
     retries: u8,
 }
 
-#[test]
-fn generates_default_impl_and_on_wildcard_default_fields() {
+#[rstest]
+fn generates_default_impl_and_on_wildcard_default_fields(_it_snapshots: SettingsBindDropGuard) {
     let def = DefaultedConfig::default();
-    assert_eq!(def.port, 8080);
-    assert!(!def.verbose);
-    assert_eq!(def.tag, None);
-
     let toggled = DefaultedConfig::builder().verbose().build();
-    assert!(toggled.verbose);
     let untoggled = DefaultedConfig::builder().without_verbose().build();
-    assert!(!untoggled.verbose);
-
     let all_opt = AllOptionalViaOn::builder().port(9000).build();
-    assert_eq!(all_opt.host, "");
-    assert_eq!(all_opt.port, 9000);
-    assert_eq!(all_opt.retries, 0);
+    assert_debug_snapshot!((def, toggled, untoggled, all_opt));
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Builder)]
@@ -163,8 +159,10 @@ struct ConversionCases {
     seen: BTreeSet<String>,
 }
 
-#[test]
-fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
+#[rstest]
+fn supports_d1_conversions_fallible_map_and_unified_each_accumulators(
+    _it_snapshots: SettingsBindDropGuard,
+) {
     let shared = String::from("shared");
     let built = ConversionCases::builder()
         .ports([10_u16, 20])
@@ -183,20 +181,6 @@ fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
         .add_set(String::from("b"))
         .build();
 
-    assert_eq!(built.ports, vec![10, 20]);
-    assert_eq!(built.label, "ok");
-    assert_eq!(built.small, 7);
-    assert_eq!(built.parsed_port, 443);
-    assert_eq!(built.cloned, "shared");
-    assert_eq!(built.checked, Some(9090));
-    assert_eq!(built.stored_result, Ok(1234));
-    assert_eq!(built.queue, VecDeque::from([1, 2]));
-    assert_eq!(
-        built.seen,
-        BTreeSet::from([String::from("a"), String::from("b")])
-    );
-
-    // Primary setter stays exact when `each` uses `into`.
     let exact_queue = ConversionCases::builder()
         .ports([])
         .label("ok")
@@ -209,28 +193,41 @@ fn supports_d1_conversions_fallible_map_and_unified_each_accumulators() {
         .queue(VecDeque::new())
         .seen(BTreeSet::new())
         .build();
-    assert!(exact_queue.queue.is_empty());
-    assert!(exact_queue.seen.is_empty());
 
-    let overflow_err = ConversionCases::builder()
-        .small(999_u16)
-        .expect_err("999 overflows u8");
-    assert_snapshot!(
-        overflow_err.to_string(),
-        @"number too large to fit in target type"
-    );
-    let parse_err = ConversionCases::builder()
-        .parsed_port("not-a-port")
-        .expect_err("invalid port string");
-    assert_snapshot!(parse_err.to_string(), @"invalid digit found in string");
-    let opt_err = ConversionCases::builder()
-        .checked("bad")
-        .expect_err("invalid checked port string");
-    assert_snapshot!(opt_err.to_string(), @"invalid digit found in string");
+    assert_debug_snapshot!((built, exact_queue));
+}
+
+#[derive(Clone, Copy)]
+enum ConversionFailure {
+    SmallOverflow,
+    InvalidPort,
+    InvalidChecked,
+}
+
+#[rstest]
+#[case::small_overflow(ConversionFailure::SmallOverflow)]
+#[case::invalid_port(ConversionFailure::InvalidPort)]
+#[case::invalid_checked(ConversionFailure::InvalidChecked)]
+fn reports_fallible_conversion_errors(#[context] ctx: Context, #[case] failure: ConversionFailure) {
+    let rendered = match failure {
+        ConversionFailure::SmallOverflow => ConversionCases::builder()
+            .small(999_u16)
+            .expect_err("999 overflows u8")
+            .to_string(),
+        ConversionFailure::InvalidPort => ConversionCases::builder()
+            .parsed_port("not-a-port")
+            .expect_err("invalid port string")
+            .to_string(),
+        ConversionFailure::InvalidChecked => ConversionCases::builder()
+            .checked("bad")
+            .expect_err("invalid checked port string")
+            .to_string(),
+    };
+    case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }
 
 #[cfg(feature = "getter")]
-#[test]
+#[rstest]
 fn supports_distinct_scoped_prefixes_across_getter_and_builder() {
     use bok::Getter;
 
@@ -246,11 +243,9 @@ fn supports_distinct_scoped_prefixes_across_getter_and_builder() {
     }
 
     let pending = DualPrefixed::builder().set_port(8080).put_bare_tag(3);
-    assert_eq!(pending.read_port(), 8080);
-    assert_eq!(pending.bare_tag(), 3);
+    assert_eq!((pending.read_port(), pending.bare_tag()), (8080, 3));
     let built = pending.build();
-    assert_eq!(built.get_port(), 8080);
-    assert_eq!(built.get_bare_tag(), 3);
+    assert_eq!((built.get_port(), built.get_bare_tag()), (8080, 3));
 }
 
 #[deprecated(since = "0.0.1", note = "use Request instead")]
@@ -261,10 +256,12 @@ struct DeprecatedBuilderTarget {
     level: u8,
 }
 
-#[test]
+#[rstest]
 #[expect(deprecated, reason = "exercises Builder on a deprecated struct")]
 fn compiles_cleanly_for_deprecated_builder_struct() {
     let val = DeprecatedBuilderTarget::builder().level(4).build();
-    assert_eq!(val.level, 4);
-    assert_eq!(DeprecatedBuilderTarget::default().level, 1);
+    assert_eq!(
+        (val.level, DeprecatedBuilderTarget::default().level),
+        (4, 1)
+    );
 }

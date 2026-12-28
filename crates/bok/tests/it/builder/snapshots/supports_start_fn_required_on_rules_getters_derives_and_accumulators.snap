@@ -1,0 +1,43 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+(
+    Request {
+        method: "POST",
+        url: "https://api.example.com",
+        trace_id: Some(
+            "tr-1",
+        ),
+        confirm: true,
+        timeout_ms: 2500,
+        secret: "tok",
+        tags: [
+            "v1",
+            "prod",
+        ],
+        headers: {
+            "x-env": "live",
+        },
+        dry_run: true,
+        version: 1,
+    },
+    Request {
+        method: "POST",
+        url: "https://api.example.com",
+        trace_id: Some(
+            "tr-1",
+        ),
+        confirm: true,
+        timeout_ms: 2500,
+        secret: "tok",
+        tags: [
+            "v1",
+            "prod",
+        ],
+        headers: {
+            "x-env": "live",
+        },
+        dry_run: false,
+        version: 2,
+    },
+)

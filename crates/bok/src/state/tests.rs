@@ -6,7 +6,6 @@ use alloc::string::String;
 #[cfg(feature = "alloc")]
 use core::fmt;
 
-#[cfg(feature = "alloc")]
 use rstest::rstest;
 
 use super::{
@@ -31,7 +30,7 @@ where
     alloc::format!("{:?}", fmt::from_fn(|f| S::fmt_slot_debug::<T>(storage, f)))
 }
 
-#[test]
+#[rstest]
 fn typestate_markers_satisfy_bounds_and_slot_conversions() {
     const UNWRAPPED: u16 = const_unwrap(Some(8080));
 

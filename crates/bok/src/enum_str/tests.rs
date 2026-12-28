@@ -30,7 +30,7 @@ impl ParseEnumFormatter for CatalogFormatter<'_> {
 
 const fn assert_send_sync_copy<T: Send + Sync + Copy + Unpin>() {}
 
-#[test]
+#[rstest]
 fn captures_structured_metadata_truncation_and_custom_formatters() {
     assert_send_sync_copy::<ParseEnumError>();
     assert_send_sync_copy::<ParseEnumReason>();

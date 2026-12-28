@@ -3,8 +3,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bok::Builder;
-use insta::assert_snapshot;
-use rstest::rstest;
+use insta::internals::SettingsBindDropGuard;
+use insta::{assert_debug_snapshot, assert_snapshot};
+use rstest::{fixture, rstest};
+
+use crate::common::it_snapshots;
 
 struct NonDebugToken(u32);
 
@@ -71,9 +74,9 @@ struct CustomNamed {
     r#type: String,
 }
 
-#[test]
-fn builds_struct_and_round_trips_through_to_builder() {
-    let base = ClientConfig::builder()
+#[fixture]
+fn base_client_config() -> ClientConfig {
+    ClientConfig::builder()
         .host("api.example.com")
         .port(443)
         .ca_bundle("/etc/ssl/cert.pem")
@@ -84,27 +87,21 @@ fn builds_struct_and_round_trips_through_to_builder() {
         .headers([("accept", "application/json")])
         .tags([80_u16, 443_u16])
         .timeout(15)
-        .build();
+        .build()
+}
 
-    assert_eq!(base.host, "api.example.com");
-    assert_eq!(base.port, 443);
-    assert!(base.allow_private_hosts);
-    assert_eq!(base.user_agent.as_deref(), Some("bok/0.1"));
-    assert_eq!(base.ca_bundle, PathBuf::from("/etc/ssl/cert.pem"));
-    assert_eq!(base.retries, 3);
-    assert_eq!(base.tls.min_version, "1.3");
-    assert!(
-        base.backup_tls
-            .as_ref()
-            .is_some_and(|tls| tls.allow_insecure)
+#[rstest]
+fn builds_struct_and_round_trips_through_to_builder(
+    _it_snapshots: SettingsBindDropGuard,
+    base_client_config: ClientConfig,
+) {
+    assert_eq!(
+        base_client_config.clone().to_builder().build(),
+        base_client_config
     );
-    assert_eq!(base.timeout, Duration::from_secs(15));
-    assert_eq!(base.internal_id, 77);
 
-    let unchanged = base.clone().to_builder().build();
-    assert_eq!(unchanged, base);
-
-    let updated = base
+    let updated = base_client_config
+        .clone()
         .to_builder()
         .host("staging.example.com")
         .without_allow_private_hosts()
@@ -114,15 +111,7 @@ fn builds_struct_and_round_trips_through_to_builder() {
         .retries(9)
         .build();
 
-    assert_eq!(updated.host, "staging.example.com");
-    assert_eq!(updated.port, 443);
-    assert!(!updated.allow_private_hosts);
-    assert_eq!(updated.user_agent, None);
-    assert!(updated.tls.allow_insecure);
-    assert_eq!(updated.tls.min_version, "1.3");
-    assert_eq!(updated.backup_tls, None);
-    assert_eq!(updated.retries, 9);
-    assert_eq!(updated.internal_id, 77);
+    assert_debug_snapshot!((base_client_config, updated));
 }
 
 #[rstest]
@@ -144,7 +133,7 @@ fn supports_maybe_setter_on_builder_and_to_builder(
     assert_eq!(rebuilt.user_agent.as_deref(), expected);
 }
 
-#[test]
+#[rstest]
 fn formats_debug_without_requiring_field_debug_bounds() {
     let partial = HandleHolder::builder().name("session");
     assert_snapshot!(
@@ -153,8 +142,7 @@ fn formats_debug_without_requiring_field_debug_bounds() {
     );
 
     let holder = partial.token(NonDebugToken(9)).build();
-    assert_eq!(holder.name, "session");
-    assert_eq!(holder.token.0, 9);
+    assert_eq!((holder.name.as_str(), holder.token.0), ("session", 9));
 
     let preset = holder.to_builder();
     assert_snapshot!(
@@ -163,8 +151,10 @@ fn formats_debug_without_requiring_field_debug_bounds() {
     );
 }
 
-#[test]
-fn supports_generics_lifetimes_const_params_overwritable_and_custom_names() {
+#[rstest]
+fn supports_generics_lifetimes_const_params_overwritable_and_custom_names(
+    _it_snapshots: SettingsBindDropGuard,
+) {
     let frame = GenericFrame::<u8, 2>::builder()
         .label("first")
         .label("second")
@@ -172,19 +162,13 @@ fn supports_generics_lifetimes_const_params_overwritable_and_custom_names() {
         .active(true)
         .active(false)
         .build();
-
-    assert_eq!(frame.label, "second");
-    assert_eq!(frame.tag, "ok");
-    assert!(!frame.active);
-    assert_eq!(frame.fixed, [0, 0]);
-
     let custom: CustomNamed = CustomNamed::start().kind("http").finish();
-    assert_eq!(custom.r#type, "http");
+    assert_debug_snapshot!((frame, custom));
 }
 
 #[cfg(all(feature = "defaults-toml", feature = "with", feature = "getter"))]
-#[test]
-fn composes_defaults_with_getter_and_builder_on_one_struct() {
+#[rstest]
+fn composes_defaults_with_getter_and_builder_on_one_struct(_it_snapshots: SettingsBindDropGuard) {
     use core::num::NonZeroU16;
 
     use bok::{Defaults, Getter, With};
@@ -215,14 +199,15 @@ fn composes_defaults_with_getter_and_builder_on_one_struct() {
         .port(9443)
         .optional_tag("canary")
         .build();
-
-    assert_eq!(rebuilt.name(), "bok-service");
-    assert_eq!(rebuilt.port(), 9443);
-    assert!(rebuilt.enabled());
-    assert_eq!(rebuilt.optional_tag(), Some("canary"));
+    assert_debug_snapshot!((
+        rebuilt.name(),
+        rebuilt.port(),
+        rebuilt.enabled(),
+        rebuilt.optional_tag()
+    ));
 }
 
-#[test]
+#[rstest]
 fn handles_generic_param_s_state_field_and_custom_prefix() {
     #[derive(Debug, PartialEq, Eq, Builder)]
     #[bok(builder(setter_prefix = "set_"))]
@@ -247,8 +232,7 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
         store,
         _state: initial_state,
     } = cache;
-    assert_eq!(store, "mem");
-    assert_eq!(initial_state, 7);
+    assert_eq!((store, initial_state), ("mem", 7));
 
     let updated = Cache {
         store: "mem",
@@ -264,14 +248,12 @@ fn handles_generic_param_s_state_field_and_custom_prefix() {
     assert_eq!(next_state, 9);
 
     let concrete_s = S::builder().count(11).build();
-    assert_eq!(concrete_s.count, 11);
-
     let wrapped_s = WrapS::builder().inner(concrete_s).build();
     assert_eq!(wrapped_s.inner.count, 11);
 }
 
 #[cfg(feature = "with")]
-#[test]
+#[rstest]
 fn scoped_with_prefix_does_not_rename_builder_setters() {
     use bok::With;
 
@@ -284,11 +266,13 @@ fn scoped_with_prefix_does_not_rename_builder_setters() {
 
     let built = Dual::builder().host("api.example.com").port(443).build();
     let updated = built.set_port(8443);
-    assert_eq!(updated.host, "api.example.com");
-    assert_eq!(updated.port, 8443);
+    assert_eq!(
+        (updated.host.as_str(), updated.port),
+        ("api.example.com", 8443)
+    );
 }
 
-#[test]
+#[rstest]
 fn avoids_storage_field_collisions_for_similar_snake_case_names() {
     #[derive(Debug, PartialEq, Eq, Builder)]
     struct Pairs {
@@ -297,11 +281,10 @@ fn avoids_storage_field_collisions_for_similar_snake_case_names() {
     }
 
     let pairs = Pairs::builder().a_b(1).ab(2).build();
-    assert_eq!(pairs.a_b, 1);
-    assert_eq!(pairs.ab, 2);
+    assert_eq!((pairs.a_b, pairs.ab), (1, 2));
 }
 
-#[test]
+#[rstest]
 fn supports_direct_builder_fields_with_custom_helpers_and_to_builder() {
     type Transform = Box<dyn Fn(&str) -> String>;
 
@@ -343,28 +326,30 @@ fn supports_direct_builder_fields_with_custom_helpers_and_to_builder() {
     );
 
     let built = partial.target("api").build();
-    assert_eq!(built.target, "api");
+    assert_eq!((built.transforms[0])("ok"), "OK");
+    assert_eq!(built.tags, vec!["default-tag", "canary"]);
     assert_eq!(
         built.envs,
         vec![(String::from("RUST_LOG"), String::from("debug"))]
     );
-    assert_eq!(built.tags, vec!["default-tag", "canary"]);
-    assert_eq!(built.transforms.len(), 1);
-    assert_eq!((built.transforms[0])("ok"), "OK");
 
     let rebuilt = built
         .to_builder()
         .env("MODE", "strict")
         .target("prod")
         .build();
-    assert_eq!(rebuilt.target, "prod");
-    assert_eq!(rebuilt.envs.len(), 2);
-    assert_eq!(rebuilt.tags, vec!["default-tag", "canary"]);
-    assert_eq!(rebuilt.transforms.len(), 1);
+    assert_eq!(
+        (
+            rebuilt.target.as_str(),
+            rebuilt.envs.len(),
+            rebuilt.transforms.len()
+        ),
+        ("prod", 2, 1)
+    );
 }
 
 #[cfg(all(feature = "with", feature = "getter"))]
-#[test]
+#[rstest]
 fn composes_direct_builder_fields_with_scoped_with_and_getter_options() {
     use bok::{Getter, With};
 
@@ -376,14 +361,14 @@ fn composes_direct_builder_fields_with_scoped_with_and_getter_options() {
     }
 
     let cfg = Composed::builder().host("api.example.com").build();
-    assert_eq!(cfg.labels, Vec::<String>::new());
     assert_eq!(cfg.host(), "api.example.com");
+    assert_eq!(cfg.labels, Vec::<String>::new());
 
     let updated = cfg.with_labels(["alpha", "beta"]);
     assert_eq!(updated.labels, vec!["alpha", "beta"]);
 }
 
-#[test]
+#[rstest]
 fn supports_builder_field_selection_only_and_except() {
     #[derive(Debug, PartialEq, Eq, Builder)]
     #[bok(builder(only(host, port)))]
@@ -399,10 +384,15 @@ fn supports_builder_field_selection_only_and_except() {
         .host("api.example.com")
         .port(443)
         .build();
-    assert_eq!(built.host, "api.example.com");
-    assert_eq!(built.port, 443);
-    assert_eq!(built.version, 9);
-    assert_eq!(built.internal, 0);
+    assert_eq!(
+        (
+            built.host.as_str(),
+            built.port,
+            built.version,
+            built.internal
+        ),
+        ("api.example.com", 443, 9, 0)
+    );
 }
 
 mod parity;

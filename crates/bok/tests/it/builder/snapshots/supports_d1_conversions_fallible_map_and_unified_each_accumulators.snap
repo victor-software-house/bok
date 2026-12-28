@@ -1,0 +1,42 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+(
+    ConversionCases {
+        ports: [
+            10,
+            20,
+        ],
+        label: "ok",
+        small: 7,
+        parsed_port: 443,
+        cloned: "shared",
+        checked: Some(
+            9090,
+        ),
+        stored_result: Ok(
+            1234,
+        ),
+        queue: [
+            1,
+            2,
+        ],
+        seen: {
+            "a",
+            "b",
+        },
+    },
+    ConversionCases {
+        ports: [],
+        label: "ok",
+        small: 1,
+        parsed_port: 80,
+        cloned: "shared",
+        checked: None,
+        stored_result: Ok(
+            1,
+        ),
+        queue: [],
+        seen: {},
+    },
+)

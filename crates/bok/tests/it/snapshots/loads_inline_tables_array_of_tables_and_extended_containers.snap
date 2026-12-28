@@ -1,0 +1,55 @@
+---
+source: crates/bok/tests/it/defaults.rs
+---
+(
+    ConstInlineDnsDefaults {
+        ttl_secs: 300,
+        upstream: ConstUpstream {
+            host: "dns.example.com",
+            port: 853,
+        },
+        overrides: [
+            StaticOverride {
+                mask: "*.internal",
+                ip: "192.0.2.53",
+            },
+            StaticOverride {
+                mask: "*.staging",
+                ip: "198.51.100.53",
+            },
+        ],
+    },
+    RuntimeInlineDnsDefaults {
+        ttl_secs: 300,
+        fallback: "1.1.1.1",
+        queue: [
+            "primary",
+            "secondary",
+        ],
+        upstream: RouteEntry {
+            host: "dns.example.com",
+            port: 853,
+        },
+        overrides: [
+            StaticOverride {
+                mask: "*.internal",
+                ip: "192.0.2.53",
+            },
+            StaticOverride {
+                mask: "*.staging",
+                ip: "198.51.100.53",
+            },
+        ],
+        routes: {
+            "api": RouteEntry {
+                host: "api.internal",
+                port: 8443,
+            },
+            "web": RouteEntry {
+                host: "web.internal",
+                port: 443,
+            },
+        },
+        missing_optional_route: None,
+    },
+)

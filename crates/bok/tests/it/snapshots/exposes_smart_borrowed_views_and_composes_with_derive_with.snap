@@ -1,0 +1,45 @@
+---
+source: crates/bok/tests/it/getter.rs
+---
+(
+    (
+        15s,
+        "api.example.com",
+        "/etc/ssl/cert.pem",
+        [
+            80,
+            443,
+        ],
+        "primary",
+        Backoff,
+        "raw.example.com",
+        "boxed",
+    ),
+    (
+        Some(
+            "bok/0.1",
+        ),
+        Some(
+            "/etc/ssl/client.pem",
+        ),
+        Some(
+            [
+                8080,
+            ],
+        ),
+        Some(
+            3,
+        ),
+        Some(
+            {
+                "k": "v",
+            },
+        ),
+        {
+            "accept": "application/json",
+            "x-trace": "abc",
+        },
+        "http",
+        99,
+    ),
+)

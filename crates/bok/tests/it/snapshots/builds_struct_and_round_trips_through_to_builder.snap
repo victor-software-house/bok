@@ -1,0 +1,56 @@
+---
+source: crates/bok/tests/it/builder.rs
+---
+(
+    ClientConfig {
+        host: "api.example.com",
+        port: 443,
+        allow_private_hosts: true,
+        user_agent: Some(
+            "bok/0.1",
+        ),
+        ca_bundle: "/etc/ssl/cert.pem",
+        retries: 3,
+        tls: TlsConfig {
+            allow_insecure: false,
+            min_version: "1.3",
+        },
+        backup_tls: Some(
+            TlsConfig {
+                allow_insecure: true,
+                min_version: "",
+            },
+        ),
+        headers: {
+            "accept": "application/json",
+        },
+        tags: {
+            80,
+            443,
+        },
+        timeout: 15s,
+        internal_id: 77,
+    },
+    ClientConfig {
+        host: "staging.example.com",
+        port: 443,
+        allow_private_hosts: false,
+        user_agent: None,
+        ca_bundle: "/etc/ssl/cert.pem",
+        retries: 9,
+        tls: TlsConfig {
+            allow_insecure: true,
+            min_version: "1.3",
+        },
+        backup_tls: None,
+        headers: {
+            "accept": "application/json",
+        },
+        tags: {
+            80,
+            443,
+        },
+        timeout: 15s,
+        internal_id: 77,
+    },
+)

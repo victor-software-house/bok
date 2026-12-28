@@ -1,14 +1,16 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
 use indoc::indoc;
 use insta::assert_snapshot;
-use proc_macro2::TokenStream;
+use proc_macro2::{Span, TokenStream};
 use quote::ToTokens;
 use rstest::{Context, rstest};
 use syn::{File, Visibility, parse_str, parse2};
 
 use super::expand_derive;
+use super::spec::unique_storage_ident;
 use super::state_mod::child_vis;
 use crate::snapshot_case_settings;
 
@@ -26,176 +28,149 @@ fn expand_error(source: &str) -> String {
         .to_string()
 }
 
-#[test]
-fn expands_basic_builder_with_smart_defaults_and_to_builder() {
-    let output = render_expansion(indoc! {r"
-        #[derive(Builder)]
-        pub struct ClientConfig {
-            /// Target hostname.
-            pub host: String,
-            pub port: u16,
-            pub allow_private_hosts: bool,
-            pub user_agent: Option<String>,
-            #[bok(default = 3_u8)]
-            pub retries: u8,
-            #[bok(nested)]
-            pub tls: TlsConfig,
-            #[bok(iter)]
-            pub headers: BTreeMap<String, String>,
-            #[bok(builder(skip))]
-            pub internal_id: usize,
-        }
-    "});
-    assert_snapshot!("builder_basic_and_to_builder", output);
-}
-
-#[test]
-fn expands_generics_lifetimes_const_params_and_overrides() {
-    let output = render_expansion(indoc! {r"
-        #[derive(Builder)]
-        #[bok(overwritable, exact, bool_param)]
-        pub(crate) struct Frame<'a, T: Clone, const N: usize>
-        where
-            T: Send,
-        {
-            pub label: &'a str,
-            #[bok(into)]
-            pub tag: String,
-            pub active: bool,
-            #[bok(map = |a: u16, b: u16| (a, b))]
-            pub range: (u16, u16),
-            #[bok(iter)]
-            pub items: Vec<T>,
-            #[bok(nested)]
-            pub extra: Option<Extra>,
-            #[bok(default)]
-            pub fixed: [u8; N],
-        }
-    "});
-    assert_snapshot!("builder_generics_lifetimes_const_and_overrides", output);
+#[rstest]
+#[case::basic_and_to_builder(indoc! {"
+    #[derive(Builder)]
+    pub struct ClientConfig {
+        /// Target hostname.
+        pub host: String,
+        pub port: u16,
+        pub allow_private_hosts: bool,
+        pub user_agent: Option<String>,
+        #[bok(default = 3_u8)]
+        pub retries: u8,
+        #[bok(nested)]
+        pub tls: TlsConfig,
+        #[bok(iter)]
+        pub headers: BTreeMap<String, String>,
+        #[bok(builder(skip))]
+        pub internal_id: usize,
+    }
+"})]
+#[case::generics_lifetimes_const_and_overrides(indoc! {"
+    #[derive(Builder)]
+    #[bok(overwritable, exact, bool_param)]
+    pub(crate) struct Frame<'a, T: Clone, const N: usize>
+    where
+        T: Send,
+    {
+        pub label: &'a str,
+        #[bok(into)]
+        pub tag: String,
+        pub active: bool,
+        #[bok(map = |a: u16, b: u16| (a, b))]
+        pub range: (u16, u16),
+        #[bok(iter)]
+        pub items: Vec<T>,
+        #[bok(nested)]
+        pub extra: Option<Extra>,
+        #[bok(default)]
+        pub fixed: [u8; N],
+    }
+"})]
+#[case::parity_features(indoc! {r#"
+    #[derive(Builder)]
+    #[bok(derive(Clone, Debug, PartialEq, Eq), on(String, into), builder(getter))]
+    pub struct Request {
+        #[bok(start_fn)]
+        pub method: String,
+        #[bok(required)]
+        pub trace_id: Option<String>,
+        #[bok(each(name = "add_tag", into))]
+        pub tags: Vec<String>,
+        pub dry_run: bool,
+    }
+"#})]
+#[case::optional_getter_view_shapes(indoc! {"
+    #[derive(Builder)]
+    #[bok(builder(getter))]
+    pub struct Views {
+        pub label: Option<String>,
+        pub path: Option<PathBuf>,
+        pub bytes: Option<Vec<u8>>,
+        pub count: Option<u8>,
+        #[bok(builder(getter(deref)))]
+        pub boxed: Option<Box<str>>,
+        pub custom: Option<Custom>,
+        #[bok(default)]
+        pub timeout: Duration,
+        #[bok(default, builder(getter(deref)))]
+        pub title: Box<str>,
+    }
+"})]
+#[case::const_getters_cfg_and_default_impl(indoc! {r#"
+    #[deprecated(since = "0.0.1", note = "use NextConst")]
+    #[derive(Builder)]
+    #[bok(const, builder(getter), default, derive(Clone, Debug, PartialEq, Eq))]
+    pub struct ConstCfg {
+        #[bok(default = 80_u16)]
+        pub port: u16,
+        pub tls: bool,
+        pub tag: Option<&'static str>,
+        #[cfg(feature = "extra")]
+        #[bok(default = 1_u8)]
+        pub extra: u8,
+    }
+"#})]
+#[case::getter_modes_and_on_patterns(indoc! {r#"
+    #[derive(Builder)]
+    #[bok(builder(getter), on(&str, exact), on([u8], exact), on((u8, u16), exact))]
+    pub struct GetterModes<'a> {
+        #[bok(field)]
+        pub local_buf: Vec<String>,
+        #[bok(builder(getter(name = "read_label", ref)))]
+        pub label: &'a str,
+        #[bok(builder(getter(copy)))]
+        pub mode: CustomCopy,
+        #[bok(builder(getter(deref)))]
+        pub boxed: Box<str>,
+        #[bok(builder(getter(ref)))]
+        pub raw_opt: Option<String>,
+        #[bok(builder(no_getter))]
+        pub hidden: u8,
+    }
+"#})]
+#[case::on_patterns_and_opt_getters(indoc! {"
+    #[derive(Builder)]
+    #[bok(
+        builder(getter),
+        on([u8; 2], exact),
+        on(Option<_>, overwritable),
+        on(Vec<_>, iter, into),
+        on(_, default)
+    )]
+    pub struct OnPatternModes {
+        pub opt_vec: Option<Vec<u8>>,
+        pub opt_path: Option<PathBuf>,
+        pub opt_num: Option<u16>,
+        pub items: Vec<String>,
+        pub bytes: [u8; 2],
+    }
+"})]
+#[case::selection_only_named(indoc! {"
+    #[derive(Builder)]
+    #[bok(builder(only(host, port)))]
+    pub struct SelectedBuilder {
+        pub host: String,
+        pub port: u16,
+        pub internal_id: usize,
+        #[bok(default = 7_u8)]
+        pub version: u8,
+    }
+"})]
+fn expands_builder_scenarios(#[context] ctx: Context, #[case] source: &str) {
+    let output = render_expansion(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
 #[rstest]
 fn expands_custom_names_no_to_builder_and_scoped_options(
+    #[context] ctx: Context,
     #[files("tests/fixtures/builder_custom_names.rs")] path: PathBuf,
 ) {
     let src = fs::read_to_string(&path).expect("reads builder_custom_names fixture");
     let output = render_expansion(&src);
-    assert_snapshot!("builder_custom_names_no_to_builder_and_scoped", output);
-}
-
-#[test]
-fn expands_start_fn_getters_derives_on_rules_const_and_default_impl() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(Builder)]
-        #[bok(derive(Clone, Debug, PartialEq, Eq), on(String, into), builder(getter))]
-        pub struct Request {
-            #[bok(start_fn)]
-            pub method: String,
-            #[bok(required)]
-            pub trace_id: Option<String>,
-            #[bok(each(name = "add_tag", into))]
-            pub tags: Vec<String>,
-            pub dry_run: bool,
-        }
-    "#});
-    assert_snapshot!("builder_parity_features", output);
-}
-
-#[test]
-fn expands_optional_builder_getters_for_all_view_shapes() {
-    let output = render_expansion(indoc! {"
-        #[derive(Builder)]
-        #[bok(builder(getter))]
-        pub struct Views {
-            pub label: Option<String>,
-            pub path: Option<PathBuf>,
-            pub bytes: Option<Vec<u8>>,
-            pub count: Option<u8>,
-            #[bok(builder(getter(deref)))]
-            pub boxed: Option<Box<str>>,
-            pub custom: Option<Custom>,
-            #[bok(default)]
-            pub timeout: Duration,
-            #[bok(default, builder(getter(deref)))]
-            pub title: Box<str>,
-        }
-    "});
-    assert_snapshot!("builder_optional_getter_view_shapes", output);
-}
-
-#[test]
-fn expands_const_builder_getter_variants_cfg_and_type_patterns() {
-    let const_out = render_expansion(indoc! {r#"
-        #[deprecated(since = "0.0.1", note = "use NextConst")]
-        #[derive(Builder)]
-        #[bok(const, builder(getter), default, derive(Clone, Debug, PartialEq, Eq))]
-        pub struct ConstCfg {
-            #[bok(default = 80_u16)]
-            pub port: u16,
-            pub tls: bool,
-            pub tag: Option<&'static str>,
-            #[cfg(feature = "extra")]
-            #[bok(default = 1_u8)]
-            pub extra: u8,
-        }
-    "#});
-    assert_snapshot!("builder_const_getters_cfg_and_default_impl", const_out);
-
-    let getters_out = render_expansion(indoc! {r#"
-        #[derive(Builder)]
-        #[bok(builder(getter), on(&str, exact), on([u8], exact), on((u8, u16), exact))]
-        pub struct GetterModes<'a> {
-            #[bok(field)]
-            pub local_buf: Vec<String>,
-            #[bok(builder(getter(name = "read_label", ref)))]
-            pub label: &'a str,
-            #[bok(builder(getter(copy)))]
-            pub mode: CustomCopy,
-            #[bok(builder(getter(deref)))]
-            pub boxed: Box<str>,
-            #[bok(builder(getter(ref)))]
-            pub raw_opt: Option<String>,
-            #[bok(builder(no_getter))]
-            pub hidden: u8,
-        }
-    "#});
-    assert_snapshot!("builder_getter_modes_and_on_patterns", getters_out);
-
-    let on_out = render_expansion(indoc! {r"
-        #[derive(Builder)]
-        #[bok(
-            builder(getter),
-            on([u8; 2], exact),
-            on(Option<_>, overwritable),
-            on(Vec<_>, iter, into),
-            on(_, default)
-        )]
-        pub struct OnPatternModes {
-            pub opt_vec: Option<Vec<u8>>,
-            pub opt_path: Option<PathBuf>,
-            pub opt_num: Option<u16>,
-            pub items: Vec<String>,
-            pub bytes: [u8; 2],
-        }
-    "});
-    assert_snapshot!("builder_on_patterns_and_opt_getters", on_out);
-}
-
-#[test]
-fn expands_builder_field_selection() {
-    let only_named = render_expansion(indoc! {"
-        #[derive(Builder)]
-        #[bok(builder(only(host, port)))]
-        pub struct SelectedBuilder {
-            pub host: String,
-            pub port: u16,
-            pub internal_id: usize,
-            #[bok(default = 7_u8)]
-            pub version: u8,
-        }
-    "});
-    assert_snapshot!("builder_selection_only_named", only_named);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
 #[rstest]
@@ -295,12 +270,6 @@ fn rejects_invalid_inputs_with_clear_diagnostics(#[context] ctx: Context, #[case
 )]
 #[case::underscores_only(&["__", "field"], &["__bok_field_field", "__bok_field_field_2"])]
 fn generates_unique_snake_case_storage_idents(#[case] inputs: &[&str], #[case] expected: &[&str]) {
-    use std::collections::BTreeSet;
-
-    use proc_macro2::Span;
-
-    use super::spec::unique_storage_ident;
-
     let mut seen = BTreeSet::new();
     let actual: Vec<String> = inputs
         .iter()

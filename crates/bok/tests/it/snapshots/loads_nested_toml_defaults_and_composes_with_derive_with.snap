@@ -1,0 +1,43 @@
+---
+source: crates/bok/tests/it/defaults.rs
+---
+(
+    HttpDefaults {
+        host: "api.example.com",
+        ca_bundle: "/etc/ssl/cert.pem",
+        connect_timeout: 250ms,
+        tags: {
+            "fast",
+            "typed",
+        },
+        headers: {
+            "accept": "application/json",
+            "x-client": "bok",
+        },
+        tls: TlsDefaults {
+            allow_insecure: false,
+            min_version: "1.3",
+        },
+        retries: 5,
+        runtime_counter: 0,
+    },
+    HttpDefaults {
+        host: "staging.example.com",
+        ca_bundle: "/etc/ssl/cert.pem",
+        connect_timeout: 250ms,
+        tags: {
+            "fast",
+            "typed",
+        },
+        headers: {
+            "accept": "application/json",
+            "x-client": "bok",
+        },
+        tls: TlsDefaults {
+            allow_insecure: true,
+            min_version: "1.3",
+        },
+        retries: 5,
+        runtime_counter: 0,
+    },
+)

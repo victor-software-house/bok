@@ -1,6 +1,8 @@
 use std::pin::Pin;
 use std::rc::Rc;
 
+use rstest::rstest;
+
 use super::{block_on, block_on_local};
 
 #[bok::builder]
@@ -86,10 +88,9 @@ fn deprecated_fn(x: u8) -> u8 {
     x + 1
 }
 
-#[test]
-fn supports_const_fn_into_future_impl_trait_patterns_receivers_and_trait_impl() {
-    assert_eq!(CONST_SUM_RESULT, 30);
-    assert_eq!(const_sum(3).delta(4).call(), 7);
+#[rstest]
+fn supports_const_fn_into_future_impl_trait_and_custom_receivers() {
+    assert_eq!((CONST_SUM_RESULT, const_sum(3).delta(4).call()), (30, 7));
 
     let msg = block_on(async { greet_send("Hello").name("bok").await });
     assert_eq!(msg, "Hello, bok!");
@@ -106,25 +107,28 @@ fn supports_const_fn_into_future_impl_trait_patterns_receivers_and_trait_impl() 
 
     let boxed = Box::new(BoxedTarget { amount: 10 });
     let (returned_box, sum) = boxed.consume_boxed().add(5).call();
-    assert_eq!(sum, 15);
-    assert_eq!(returned_box.amount, 10);
+    assert_eq!((sum, returned_box.amount), (15, 10));
 
     let mut pinned = BoxedTarget { amount: 20 };
-    assert_eq!(Pin::new(&mut pinned).add_pinned().delta(7).call(), 27);
-    assert_eq!(pinned.amount, 27);
-
-    let friendly = Friendly { prefix: "Hi" };
-    assert_eq!(
-        friendly.greet().target("world").excited().call(),
-        "Hi, world!"
-    );
-    assert_eq!(
-        friendly.greet().target("world").without_excited().call(),
-        "Hi, world."
-    );
+    let total = Pin::new(&mut pinned).add_pinned().delta(7).call();
+    assert_eq!((total, pinned.amount), (27, 27));
 }
 
-#[test]
+#[rstest]
+#[case::excited(true, "Hi, world!")]
+#[case::calm(false, "Hi, world.")]
+fn supports_trait_impl_builder_methods(#[case] excited: bool, #[case] expected: &str) {
+    let friendly = Friendly { prefix: "Hi" };
+    let builder = friendly.greet().target("world");
+    let rendered = if excited {
+        builder.excited().call()
+    } else {
+        builder.without_excited().call()
+    };
+    assert_eq!(rendered, expected);
+}
+
+#[rstest]
 #[expect(
     deprecated,
     reason = "exercises #[bok::builder] on a deprecated free fn"
