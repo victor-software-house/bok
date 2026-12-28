@@ -89,14 +89,30 @@ fn parses_full_metadata_and_cascades_shared_defaults(
     }
 
     #[cfg(feature = "enum-str")]
-    {
-        assert_eq!(cfg.enum_str.rename_all, Some(CaseRule::Snake));
-        assert_eq!(cfg.enum_str.match_mode, Some(MatchMode::Insensitive));
-        assert_eq!(cfg.enum_str.trim_mode, Some(TrimMode::Trim));
-        assert_eq!(cfg.enum_str.receiver_mode, Some(ReceiverMode::Copy));
-        assert_eq!(cfg.enum_str.display, Some(EmitToggle::Skip));
-        assert_eq!(cfg.enum_str.from_str, Some(EmitToggle::Skip));
-    }
+    assert_eq!(
+        (
+            cfg.enum_str.rename_all,
+            cfg.enum_str.match_mode,
+            cfg.enum_str.trim_mode,
+            cfg.enum_str.receiver_mode,
+            cfg.enum_str.display,
+            cfg.enum_str.from_str,
+            cfg.enum_str.serialize,
+            cfg.enum_str.deserialize,
+            cfg.enum_str.serde_crate.as_deref(),
+        ),
+        (
+            Some(CaseRule::Snake),
+            Some(MatchMode::Insensitive),
+            Some(TrimMode::Trim),
+            Some(ReceiverMode::Ref),
+            Some(EmitToggle::Skip),
+            Some(EmitToggle::Skip),
+            Some(EmitToggle::Emit),
+            Some(EmitToggle::Skip),
+            Some("::custom_serde"),
+        )
+    );
 }
 
 #[rstest]
@@ -244,6 +260,15 @@ fn external_section_overrides_manifest_root_shared_keys() {
     [package.metadata.bok.enum_str]
     rename_all = "kebab_case"
 "#})]
+#[case::overlapping_enum_str_serde_and_serialize(indoc! {"
+    [package.metadata.bok.enum_str]
+    serde = true
+    serialize = false
+"})]
+#[case::invalid_serde_crate_path(indoc! {r#"
+    [package.metadata.bok.enum_str]
+    serde_crate = "123 bad"
+"#})]
 #[case::nested_external_config_rejected(indoc! {r#"
     config = "other.toml"
 "#})]
@@ -382,6 +407,91 @@ fn reports_missing_external_disk_config(
     assert_snapshot!(
         missing_ext.to_string(),
         @"cannot read `[package.metadata.bok]` config file `bok.toml`: No such file or directory (os error 2)"
+    );
+}
+
+#[rstest]
+fn cascades_workspace_metadata_into_members_and_skips_excluded(
+    #[files("tests/fixtures/disk_config/workspace/crates/member/Cargo.toml")] member_path: PathBuf,
+    #[files("tests/fixtures/disk_config/workspace/excluded/Cargo.toml")] excluded_path: PathBuf,
+) {
+    let span = Span::call_site();
+    let member = CrateConfig::for_manifest_dir(member_path.parent().expect("member dir"), span)
+        .expect("loads member config");
+    assert_eq!(member.dep_files, vec!["../../Cargo.toml", "../../bok.toml"]);
+    assert!(!member.dep_track().is_empty());
+    #[cfg(any(feature = "getter", feature = "builder"))]
+    assert_eq!(
+        member.copy_idents,
+        BTreeSet::from([String::from("WorkspaceId"), String::from("MemberId")])
+    );
+    #[cfg(feature = "enum-str")]
+    assert_eq!(
+        (
+            member.enum_str.rename_all,
+            member.enum_str.trim_mode,
+            member.enum_str.serialize,
+            member.enum_str.deserialize,
+            member.enum_str.serde_crate.as_deref(),
+        ),
+        (
+            Some(CaseRule::Snake),
+            Some(TrimMode::Trim),
+            Some(EmitToggle::Emit),
+            Some(EmitToggle::Skip),
+            Some("::serde_core"),
+        )
+    );
+    let excluded =
+        CrateConfig::for_manifest_dir(excluded_path.parent().expect("excluded dir"), span)
+            .expect("loads excluded config");
+    assert_eq!(excluded.dep_files, Vec::<String>::new());
+    #[cfg(feature = "enum-str")]
+    assert_eq!(
+        (excluded.enum_str.rename_all, excluded.enum_str.serialize),
+        (None, None)
+    );
+}
+
+#[rstest]
+fn layered_workspace_and_crate_scopes_preserve_precedence() {
+    let ws = indoc! {r#"
+        [workspace]
+        members = ["crates/*"]
+        [workspace.metadata.bok]
+        into = "into"
+        const = true
+        [workspace.metadata.bok.enum_str]
+        rename_all = "lowercase"
+        serde = true
+    "#};
+    let member = indoc! {r#"
+        [package]
+        name = "demo"
+        [package.metadata.bok]
+        const = false
+        [package.metadata.bok.enum_str]
+        deserialize = false
+    "#};
+    let cfg = CrateConfig::parse_layered_str(Some(("../../Cargo.toml", ws)), None, member, None)
+        .expect("layered config");
+    #[cfg(feature = "with")]
+    assert_eq!(
+        (cfg.with.into, cfg.with.const_mode),
+        (Some(IntoPolicy::Into), Some(ConstMode::Runtime))
+    );
+    #[cfg(feature = "enum-str")]
+    assert_eq!(
+        (
+            cfg.enum_str.rename_all,
+            cfg.enum_str.serialize,
+            cfg.enum_str.deserialize
+        ),
+        (
+            Some(CaseRule::Lower),
+            Some(EmitToggle::Emit),
+            Some(EmitToggle::Skip)
+        )
     );
 }
 

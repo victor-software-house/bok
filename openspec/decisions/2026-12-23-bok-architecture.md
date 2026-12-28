@@ -45,6 +45,10 @@
 - **2026-12-27 Companion `#[derive(bok::Partial)]` overlays:**
   The `partial` feature emits a companion `Partial<Name>` struct with `is_empty`, `apply_to`, and `merge`.
   It keeps `Option<T>` flat by default, supports `wrap_option` and `nested`, and reads `[package.metadata.bok.partial]` from the shared TOML schemas.
+- **2026-12-28 `EnumStr` serde, `Copy` default, `aliases(...)`, and workspace config:**
+  `EnumStr` defaults `as_str` to `Copy`, keeps `no_copy` as an opt-out, and accepts `aliases("a", "b")`.
+  `#[bok(serde)]`, `serialize`, `deserialize`, and `serde_crate` emit `Serialize` and zero-alloc `Deserialize` with no runtime deps on `bok`.
+  Config cascades `[workspace.metadata.bok]` (respecting `members` and `exclude`) before `[package.metadata.bok]`.
 
 [bok-repo]: https://github.com/victor-software-house/bok
 [bok-crate]: ../../crates/bok/Cargo.toml

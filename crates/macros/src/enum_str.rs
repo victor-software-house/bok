@@ -14,8 +14,11 @@ use syn::{
     Visibility, parse_quote, parse_str,
 };
 
-use self::emit::{emit_from_str, emit_inherent};
-use crate::attr::atoms::{CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom};
+use self::emit::{emit_deserialize, emit_from_str, emit_inherent, emit_serialize};
+use crate::attr::atoms::{
+    CommonAtom, DeserializeAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, SerdeAtom,
+    SerializeAtom, TrimAtom,
+};
 use crate::attr::enum_grammar::{EnumAttr, VariantAttr};
 use crate::attr::{
     AttrSlot, EmitToggle, MatchMode, ReceiverMode, TrimMode, deprecated_attrs,
@@ -73,9 +76,12 @@ pub(super) struct EnumOptions {
     pub(super) receiver_mode: ReceiverMode,
     display: EmitToggle,
     from_str: EmitToggle,
+    serialize: EmitToggle,
+    deserialize: EmitToggle,
     pub(super) custom_err: Option<Type>,
     vis: Option<Visibility>,
     pub(super) crate_path: RustPath,
+    pub(super) serde_crate: RustPath,
 }
 
 impl EnumOptions {
@@ -83,16 +89,22 @@ impl EnumOptions {
         let crate_path = config.parsed_crate_path().unwrap_or_else(|| {
             parse_str(naming::CRATE_PATH).unwrap_or_else(|_| parse_quote!(::bok))
         });
+        let serde_crate = config
+            .parsed_serde_crate()
+            .unwrap_or_else(|| parse_quote!(::serde));
         Self {
             rename_all: config.enum_str.rename_all.unwrap_or_default(),
             match_mode: config.enum_str.match_mode.unwrap_or_default(),
             trim_mode: config.enum_str.trim_mode.unwrap_or_default(),
             receiver_mode: config.enum_str.receiver_mode.unwrap_or_default(),
-            display: config.enum_str.display.unwrap_or_default(),
-            from_str: config.enum_str.from_str.unwrap_or_default(),
+            display: config.enum_str.display.unwrap_or(EmitToggle::Emit),
+            from_str: config.enum_str.from_str.unwrap_or(EmitToggle::Emit),
+            serialize: config.enum_str.serialize.unwrap_or(EmitToggle::Skip),
+            deserialize: config.enum_str.deserialize.unwrap_or(EmitToggle::Skip),
             custom_err: None,
             vis: None,
             crate_path,
+            serde_crate,
         }
     }
 
@@ -104,9 +116,13 @@ impl EnumOptions {
         let mut receiver_mode: AttrSlot<ReceiverMode> = AttrSlot::default();
         let mut display: AttrSlot<EmitToggle> = AttrSlot::default();
         let mut from_str: AttrSlot<EmitToggle> = AttrSlot::default();
+        let mut serde: AttrSlot<EmitToggle> = AttrSlot::default();
+        let mut serialize: AttrSlot<EmitToggle> = AttrSlot::default();
+        let mut deserialize: AttrSlot<EmitToggle> = AttrSlot::default();
         let mut custom_err: AttrSlot<Type> = AttrSlot::default();
         let mut vis: AttrSlot<Visibility> = AttrSlot::default();
         let mut crate_path: AttrSlot<RustPath> = AttrSlot::default();
+        let mut serde_crate: AttrSlot<RustPath> = AttrSlot::default();
 
         for clause in parse_bok_attrs::<EnumAttr>(attrs)? {
             match clause {
@@ -132,9 +148,23 @@ impl EnumOptions {
                 EnumAttr::FromStr(FromStrAtom(toggle, span)) => {
                     from_str.set(toggle, span, "from_str/no_from_str")?;
                 }
+                EnumAttr::Serde(SerdeAtom(toggle, span)) => {
+                    serde.set(toggle, span, "serde/no_serde")?;
+                }
+                EnumAttr::Serialize(SerializeAtom(toggle, span)) => {
+                    serialize.set(toggle, span, "serialize/no_serialize")?;
+                }
+                EnumAttr::Deserialize(DeserializeAtom(toggle, span)) => {
+                    deserialize.set(toggle, span, "deserialize/no_deserialize")?;
+                }
                 EnumAttr::ErrorTy(ty, span) => custom_err.set(*ty, span, "err")?,
+                EnumAttr::SerdeCrate(path, span) => {
+                    serde_crate.set(path, span, "serde_crate")?;
+                }
             }
         }
+
+        validate_serde_flags(&serde, &serialize, &deserialize)?;
 
         options.rename_all = rename_all.unwrap_or(options.rename_all);
         options.match_mode = match_mode.unwrap_or(options.match_mode);
@@ -142,6 +172,12 @@ impl EnumOptions {
         options.receiver_mode = receiver_mode.unwrap_or(options.receiver_mode);
         options.display = display.unwrap_or(options.display);
         options.from_str = from_str.unwrap_or(options.from_str);
+        if let Some(toggle) = serde.copied() {
+            options.serialize = toggle;
+            options.deserialize = toggle;
+        }
+        options.serialize = serialize.unwrap_or(options.serialize);
+        options.deserialize = deserialize.unwrap_or(options.deserialize);
         if let Some(ty) = custom_err.get() {
             options.custom_err = Some(ty.clone());
         }
@@ -151,8 +187,78 @@ impl EnumOptions {
         if let Some(path) = crate_path.get() {
             options.crate_path = path.clone();
         }
+        if let Some(path) = serde_crate.get() {
+            options.serde_crate = path.clone();
+        }
         Ok(options)
     }
+}
+
+fn validate_serde_flags(
+    serde: &AttrSlot<EmitToggle>,
+    serialize: &AttrSlot<EmitToggle>,
+    deserialize: &AttrSlot<EmitToggle>,
+) -> Result<()> {
+    let Some((serde_mode, _)) = serde.pair() else {
+        return Ok(());
+    };
+    let serde_kw = match serde_mode {
+        EmitToggle::Emit => "serde",
+        EmitToggle::Skip => "no_serde",
+    };
+    if let Some((ser_mode, span)) = serialize.pair() {
+        let other_kw = match ser_mode {
+            EmitToggle::Emit => "serialize",
+            EmitToggle::Skip => "no_serialize",
+        };
+        let help = match (serde_mode, ser_mode) {
+            (EmitToggle::Emit, EmitToggle::Skip) => {
+                "use `#[bok(deserialize)]` instead of combining `serde` with `no_serialize`"
+            }
+            (EmitToggle::Emit, EmitToggle::Emit) => {
+                "`serde` already enables both `serialize` and `deserialize`"
+            }
+            (EmitToggle::Skip, EmitToggle::Emit) => {
+                "use `#[bok(serialize, no_deserialize)]` instead of combining `no_serde` with `serialize`"
+            }
+            (EmitToggle::Skip, EmitToggle::Skip) => {
+                "`no_serde` already disables both `serialize` and `deserialize`"
+            }
+        };
+        return Err(MacroError::InvalidUsage {
+            message: format!("`{serde_kw}` cannot be combined with `{other_kw}`"),
+            help: Some(help),
+            span,
+        }
+        .into());
+    }
+    if let Some((de_mode, span)) = deserialize.pair() {
+        let other_kw = match de_mode {
+            EmitToggle::Emit => "deserialize",
+            EmitToggle::Skip => "no_deserialize",
+        };
+        let help = match (serde_mode, de_mode) {
+            (EmitToggle::Emit, EmitToggle::Skip) => {
+                "use `#[bok(serialize)]` instead of combining `serde` with `no_deserialize`"
+            }
+            (EmitToggle::Emit, EmitToggle::Emit) => {
+                "`serde` already enables both `serialize` and `deserialize`"
+            }
+            (EmitToggle::Skip, EmitToggle::Emit) => {
+                "use `#[bok(no_serialize, deserialize)]` instead of combining `no_serde` with `deserialize`"
+            }
+            (EmitToggle::Skip, EmitToggle::Skip) => {
+                "`no_serde` already disables both `serialize` and `deserialize`"
+            }
+        };
+        return Err(MacroError::InvalidUsage {
+            message: format!("`{serde_kw}` cannot be combined with `{other_kw}`"),
+            help: Some(help),
+            span,
+        }
+        .into());
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -168,6 +274,7 @@ impl VariantOptions {
             match clause {
                 VariantAttr::Rename(text, span) => options.rename.set(text, span, "rename")?,
                 VariantAttr::Alias(text, span) => options.aliases.push((text, span)),
+                VariantAttr::Aliases(list) => options.aliases.extend(list),
             }
         }
         Ok(options)
@@ -208,9 +315,13 @@ pub(crate) fn expand_with_config(
     let dep_track = config.dep_track();
 
     let inherent = emit_inherent(name, vis, &options, &variants, &deprecated);
-    let as_ref_body = match options.receiver_mode {
-        ReceiverMode::Ref => quote! { Self::as_str(self) },
-        ReceiverMode::Copy => quote! { Self::as_str(*self) },
+    let as_ref_body = if variants.is_empty() {
+        quote! { match *self {} }
+    } else {
+        match options.receiver_mode {
+            ReceiverMode::Ref => quote! { Self::as_str(self) },
+            ReceiverMode::Copy => quote! { Self::as_str(*self) },
+        }
     };
     let as_ref = quote! {
         #expect_dep
@@ -221,18 +332,36 @@ pub(crate) fn expand_with_config(
         }
     };
     let display = match options.display {
-        EmitToggle::Emit => quote! {
-            #expect_dep
-            impl ::core::fmt::Display for #name {
-                fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-                    ::core::fmt::Formatter::write_str(f, #as_ref_body)
+        EmitToggle::Emit => {
+            let display_body = if variants.is_empty() {
+                quote! {
+                    let _ = f;
+                    match *self {}
+                }
+            } else {
+                quote! { ::core::fmt::Formatter::write_str(f, #as_ref_body) }
+            };
+            quote! {
+                #expect_dep
+                impl ::core::fmt::Display for #name {
+                    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                        #display_body
+                    }
                 }
             }
-        },
+        }
         EmitToggle::Skip => TokenStream::new(),
     };
     let from_str = match options.from_str {
         EmitToggle::Emit => emit_from_str(name, &options, &variants, &deprecated),
+        EmitToggle::Skip => TokenStream::new(),
+    };
+    let serialize = match options.serialize {
+        EmitToggle::Emit => emit_serialize(name, &options, &as_ref_body, &variants, &deprecated),
+        EmitToggle::Skip => TokenStream::new(),
+    };
+    let deserialize = match options.deserialize {
+        EmitToggle::Emit => emit_deserialize(name, &options, &variants, &deprecated),
         EmitToggle::Skip => TokenStream::new(),
     };
 
@@ -242,6 +371,8 @@ pub(crate) fn expand_with_config(
         #as_ref
         #display
         #from_str
+        #serialize
+        #deserialize
     })
 }
 

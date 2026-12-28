@@ -232,3 +232,103 @@ pub(super) fn emit_from_str(
         }
     }
 }
+
+pub(super) fn emit_serialize(
+    name: &Ident,
+    options: &EnumOptions,
+    as_ref_body: &TokenStream,
+    variants: &[ParsedVariant<'_>],
+    deprecated: &[Attribute],
+) -> TokenStream {
+    let serde_crate = &options.serde_crate;
+    let expect_dep = expect_deprecated_attr(deprecated);
+    let body = if variants.is_empty() {
+        quote! {
+            let _ = serializer;
+            match *self {}
+        }
+    } else {
+        quote! { #serde_crate::Serializer::serialize_str(serializer, #as_ref_body) }
+    };
+    quote! {
+        #expect_dep
+        impl #serde_crate::Serialize for #name {
+            fn serialize<__BokS>(
+                &self,
+                serializer: __BokS,
+            ) -> ::core::result::Result<__BokS::Ok, __BokS::Error>
+            where
+                __BokS: #serde_crate::Serializer,
+            {
+                #body
+            }
+        }
+    }
+}
+
+pub(super) fn emit_deserialize(
+    name: &Ident,
+    options: &EnumOptions,
+    variants: &[ParsedVariant<'_>],
+    deprecated: &[Attribute],
+) -> TokenStream {
+    let serde_crate = &options.serde_crate;
+    let expect_dep = expect_deprecated_attr(deprecated);
+    let expecting_msg = format_expecting_variants(variants);
+
+    quote! {
+        #expect_dep
+        impl<'__bok_de> #serde_crate::Deserialize<'__bok_de> for #name {
+            fn deserialize<__BokD>(
+                deserializer: __BokD,
+            ) -> ::core::result::Result<Self, __BokD::Error>
+            where
+                __BokD: #serde_crate::Deserializer<'__bok_de>,
+            {
+                struct __BokVisitor;
+
+                impl #serde_crate::de::Visitor<'_> for __BokVisitor {
+                    type Value = #name;
+
+                    fn expecting(
+                        &self,
+                        formatter: &mut ::core::fmt::Formatter<'_>,
+                    ) -> ::core::fmt::Result {
+                        ::core::fmt::Formatter::write_str(formatter, #expecting_msg)
+                    }
+
+                    fn visit_str<__BokE>(
+                        self,
+                        v: &str,
+                    ) -> ::core::result::Result<Self::Value, __BokE>
+                    where
+                        __BokE: #serde_crate::de::Error,
+                    {
+                        match <Self::Value>::parse_str(v) {
+                            ::core::option::Option::Some(value) => ::core::result::Result::Ok(value),
+                            ::core::option::Option::None => ::core::result::Result::Err(
+                                <__BokE as #serde_crate::de::Error>::unknown_variant(
+                                    v,
+                                    <Self::Value>::NAMES,
+                                ),
+                            ),
+                        }
+                    }
+                }
+
+                #serde_crate::Deserializer::deserialize_str(deserializer, __BokVisitor)
+            }
+        }
+    }
+}
+
+fn format_expecting_variants(variants: &[ParsedVariant<'_>]) -> String {
+    match variants {
+        [] => String::from("no valid variant"),
+        [only] => format!("variant `{}`", only.canonical),
+        many => {
+            let names: Vec<String> = many.iter().map(|v| format!("`{}`", v.canonical)).collect();
+            format!("one of {}", names.join(", "))
+        }
+    }
+}

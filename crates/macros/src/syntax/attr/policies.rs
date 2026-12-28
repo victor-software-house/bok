@@ -203,8 +203,8 @@ pub(crate) enum TrimMode {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum ReceiverMode {
     #[default]
-    Ref,
     Copy,
+    Ref,
 }
 
 /// Controls optional trait impl emission on `EnumStr`.

@@ -1,0 +1,5 @@
+copy_types = ["WorkspaceId"]
+
+[enum_str]
+rename_all = "snake_case"
+trim = true

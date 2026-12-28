@@ -21,6 +21,8 @@ pub(crate) enum FieldParser {
     /// Case convention name validated against `defaults.toml`
     /// `[[case_styles]]`.
     CaseStyle,
+    /// Single Rust path string validated with `syn::Path`.
+    RustPath,
     /// List of Rust trait paths (for example `derives = ["Clone", "Debug"]`).
     PathArray,
 }
@@ -85,6 +87,10 @@ pub(crate) struct SectionSchema {
     /// diagnostic.
     #[serde(default)]
     pub(crate) reject_ambiguous_prefix: bool,
+    /// Reject combining `serde` with `serialize` or `deserialize` in the same
+    /// table.
+    #[serde(default)]
+    pub(crate) reject_serde_overlap: bool,
     /// Keys allowed inside this section.
     pub(crate) fields: Vec<SectionFieldSchema>,
 }

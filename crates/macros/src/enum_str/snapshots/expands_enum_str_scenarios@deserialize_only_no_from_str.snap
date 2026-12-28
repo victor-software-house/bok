@@ -1,0 +1,83 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl CloudEnv {
+    /// All variants of `CloudEnv` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[Self::Production, Self::Development];
+    /// Canonical string names of every `CloudEnv` variant.
+    pub const NAMES: &'static [&'static str] = &["Production", "Development"];
+    /// Canonical names and aliases of every `CloudEnv` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &["Production", "Development"];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Production => "Production",
+            Self::Development => "Development",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        match ::core::primitive::str::as_bytes(input) {
+            b"Production" => ::core::option::Option::Some(Self::Production),
+            b"Development" => ::core::option::Option::Some(Self::Development),
+            _ => ::core::option::Option::None,
+        }
+    }
+}
+impl ::core::convert::AsRef<str> for CloudEnv {
+    fn as_ref(&self) -> &str {
+        Self::as_str(*self)
+    }
+}
+impl ::core::fmt::Display for CloudEnv {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
+    }
+}
+impl<'__bok_de> ::serde::Deserialize<'__bok_de> for CloudEnv {
+    fn deserialize<__BokD>(
+        deserializer: __BokD,
+    ) -> ::core::result::Result<Self, __BokD::Error>
+    where
+        __BokD: ::serde::Deserializer<'__bok_de>,
+    {
+        struct __BokVisitor;
+        impl ::serde::de::Visitor<'_> for __BokVisitor {
+            type Value = CloudEnv;
+            fn expecting(
+                &self,
+                formatter: &mut ::core::fmt::Formatter<'_>,
+            ) -> ::core::fmt::Result {
+                ::core::fmt::Formatter::write_str(
+                    formatter,
+                    "one of `Production`, `Development`",
+                )
+            }
+            fn visit_str<__BokE>(
+                self,
+                v: &str,
+            ) -> ::core::result::Result<Self::Value, __BokE>
+            where
+                __BokE: ::serde::de::Error,
+            {
+                match <Self::Value>::parse_str(v) {
+                    ::core::option::Option::Some(value) => {
+                        ::core::result::Result::Ok(value)
+                    }
+                    ::core::option::Option::None => {
+                        ::core::result::Result::Err(
+                            <__BokE as ::serde::de::Error>::unknown_variant(
+                                v,
+                                <Self::Value>::NAMES,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ::serde::Deserializer::deserialize_str(deserializer, __BokVisitor)
+    }
+}

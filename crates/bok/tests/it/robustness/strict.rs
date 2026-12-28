@@ -57,10 +57,10 @@ pub(crate) struct StrictGetterRecord {
 
 /// Strictly linted string enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, EnumStr)]
-#[bok(trim, case_insensitive)]
+#[bok(trim, case_insensitive, serde)]
 pub(crate) enum StrictMode {
     /// Fast path.
-    #[bok(alias = "f")]
+    #[bok(aliases("f", "quick"))]
     Fast,
     /// Safe path.
     Safe,

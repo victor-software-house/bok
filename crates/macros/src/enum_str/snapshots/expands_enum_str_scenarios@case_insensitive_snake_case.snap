@@ -15,8 +15,8 @@ impl LogLevel {
     ];
     /// Returns the canonical string name of this variant.
     #[must_use]
-    pub(crate) const fn as_str(&self) -> &'static str {
-        match *self {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
             Self::Warning => "warning",
             Self::HTTPTrace => "http_trace",
         }
@@ -37,7 +37,7 @@ impl LogLevel {
 }
 impl ::core::convert::AsRef<str> for LogLevel {
     fn as_ref(&self) -> &str {
-        Self::as_str(self)
+        Self::as_str(*self)
     }
 }
 impl ::core::str::FromStr for LogLevel {

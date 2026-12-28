@@ -263,3 +263,18 @@ pub(crate) fn find_metadata_table(root: &Table) -> Option<&Table> {
         .and_then(|meta| meta.get("bok"))
         .and_then(Item::as_table)
 }
+
+/// Walks `Cargo.toml` to `[workspace.metadata.bok]` if present.
+pub(crate) fn find_workspace_metadata_table(root: &Table) -> Option<&Table> {
+    root.get("workspace")
+        .and_then(Item::as_table)
+        .and_then(|ws| ws.get("metadata"))
+        .and_then(Item::as_table)
+        .and_then(|meta| meta.get("bok"))
+        .and_then(Item::as_table)
+}
+
+/// Returns `true` when `Cargo.toml` declares a `[workspace]` table.
+pub(crate) fn has_workspace_table(root: &Table) -> bool {
+    root.get("workspace").and_then(Item::as_table).is_some()
+}

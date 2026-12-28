@@ -36,6 +36,8 @@ dependencies = [
  "bok-macros",
  "insta",
  "rstest",
+ "serde",
+ "serde_json",
  "trybuild",
 ]
 

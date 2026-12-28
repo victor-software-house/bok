@@ -11,8 +11,8 @@ impl EmptySignal {
     pub const ALL_NAMES: &'static [&'static str] = &[];
     /// Returns the canonical string name of this variant.
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
-        match *self {}
+    pub const fn as_str(self) -> &'static str {
+        match self {}
     }
     /// Parses a string into a variant at compile time or run time.
     #[must_use]
@@ -23,12 +23,13 @@ impl EmptySignal {
 }
 impl ::core::convert::AsRef<str> for EmptySignal {
     fn as_ref(&self) -> &str {
-        Self::as_str(self)
+        match *self {}
     }
 }
 impl ::core::fmt::Display for EmptySignal {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+        let _ = f;
+        match *self {}
     }
 }
 impl ::core::str::FromStr for EmptySignal {

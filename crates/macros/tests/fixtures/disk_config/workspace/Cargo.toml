@@ -1,0 +1,12 @@
+[workspace]
+members = ["crates/*"]
+exclude = ["excluded"]
+resolver = "3"
+
+[workspace.metadata.bok]
+config = "bok.toml"
+const = true
+
+[workspace.metadata.bok.enum_str]
+serde = true
+serde_crate = "::serde_core"

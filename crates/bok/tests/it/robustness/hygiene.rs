@@ -83,9 +83,9 @@ struct HygieneRecord<'a> {
 }
 
 #[derive(CoreClone, CoreCopy, CoreDebug, CorePartialEq, CoreEq, BokEnumStr)]
-#[bok(case_insensitive, trim)]
+#[bok(case_insensitive, trim, serde)]
 enum HygieneSignal {
-    #[bok(alias = "ok")]
+    #[bok(aliases("ok", "up"))]
     Ready,
     Stopped,
 }

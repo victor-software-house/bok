@@ -3,11 +3,14 @@
 //! Lexical AST grammar for `#[derive(bok::EnumStr)]` enum and variant attributes.
 use proc_macro2::Span;
 use syn::parse::{Parse, ParseStream};
-use syn::{Result, Type};
+use syn::{Path as RustPath, Result, Type};
 use super::atoms::{
-    CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom,
+    CommonAtom, DeserializeAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom,
+    SerdeAtom, SerializeAtom, TrimAtom,
 };
-use crate::attr::parse::{parse_eq, parse_kw, parse_non_empty_str};
+use crate::attr::parse::{
+    parse_eq, parse_kw, parse_non_empty_str, parse_non_empty_str_list,
+};
 use crate::error::MacroError;
 #[cfg(feature = "enum-str")]
 const ENUM_ATTR_EXPECTED: &[&str] = &[
@@ -23,8 +26,15 @@ const ENUM_ATTR_EXPECTED: &[&str] = &[
     "no_display",
     "from_str",
     "no_from_str",
+    "serde",
+    "no_serde",
+    "serialize",
+    "no_serialize",
+    "deserialize",
+    "no_deserialize",
     "rename_all",
     "err",
+    "serde_crate",
 ];
 /// Top-level `#[bok(...)]` AST on a `#[derive(bok::EnumStr)]` enum.
 #[cfg(feature = "enum-str")]
@@ -36,8 +46,12 @@ pub(crate) enum EnumAttr {
     Receiver(ReceiverAtom),
     Display(DisplayAtom),
     FromStr(FromStrAtom),
+    Serde(SerdeAtom),
+    Serialize(SerializeAtom),
+    Deserialize(DeserializeAtom),
     RenameAll(String, Span),
     ErrorTy(Box<Type>, Span),
+    SerdeCrate(RustPath, Span),
 }
 #[cfg(feature = "enum-str")]
 impl EnumAttr {
@@ -76,6 +90,18 @@ impl EnumAttr {
                 let atom = FromStrAtom::try_parse(kw, span, input);
                 atom.map(Self::FromStr)
             }
+            "serde" | "no_serde" => {
+                let atom = SerdeAtom::try_parse(kw, span, input);
+                atom.map(Self::Serde)
+            }
+            "serialize" | "no_serialize" => {
+                let atom = SerializeAtom::try_parse(kw, span, input);
+                atom.map(Self::Serialize)
+            }
+            "deserialize" | "no_deserialize" => {
+                let atom = DeserializeAtom::try_parse(kw, span, input);
+                atom.map(Self::Deserialize)
+            }
             _ => None,
         }
     }
@@ -92,6 +118,10 @@ impl EnumAttr {
             "err" => {
                 let parsed = parse_eq::<Type>(input)?;
                 Ok(Some(Self::ErrorTy(Box::new(parsed), span)))
+            }
+            "serde_crate" => {
+                let parsed = parse_eq::<RustPath>(input)?;
+                Ok(Some(Self::SerdeCrate(parsed, span)))
             }
             _ => Ok(None),
         }
@@ -125,13 +155,14 @@ impl Parse for EnumAttr {
     }
 }
 #[cfg(feature = "enum-str")]
-const VARIANT_ATTR_EXPECTED: &[&str] = &["rename", "alias"];
+const VARIANT_ATTR_EXPECTED: &[&str] = &["rename", "alias", "aliases"];
 /// Variant-level `#[bok(...)]` AST on a `#[derive(bok::EnumStr)]` variant.
 #[cfg(feature = "enum-str")]
 #[derive(Clone)]
 pub(crate) enum VariantAttr {
     Rename(String, Span),
     Alias(String, Span),
+    Aliases(Vec<(String, Span)>),
 }
 #[cfg(feature = "enum-str")]
 impl VariantAttr {
@@ -148,6 +179,10 @@ impl VariantAttr {
             "alias" => {
                 let (parsed, parsed_span) = parse_non_empty_str(input, "alias")?;
                 Ok(Some(Self::Alias(parsed, parsed_span)))
+            }
+            "aliases" => {
+                let parsed = parse_non_empty_str_list(input, "aliases")?;
+                Ok(Some(Self::Aliases(parsed)))
             }
             _ => Ok(None),
         }

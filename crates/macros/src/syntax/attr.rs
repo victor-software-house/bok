@@ -73,6 +73,8 @@ pub(crate) use self::meta::affixed_ident;
 pub(crate) use self::meta::cfg_attrs;
 #[cfg(feature = "builder")]
 pub(crate) use self::meta::cfg_pred;
+#[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
+pub(crate) use self::meta::emit_dep_track;
 #[cfg(any(
     feature = "with",
     feature = "getter",
@@ -92,7 +94,7 @@ pub(crate) use self::meta::prefixed_ident;
     feature = "defaults-yaml"
 ))]
 pub(crate) use self::meta::raw_stem;
-pub(crate) use self::meta::{deprecated_attrs, emit_dep_track, expect_deprecated_attr};
+pub(crate) use self::meta::{deprecated_attrs, emit_dep_tracks, expect_deprecated_attr};
 #[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::meta::{doc_paragraph, field_docs};
 #[cfg(any(

@@ -348,6 +348,42 @@ variants = [
   { keyword = "no_from_str", expr = "EmitToggle::Skip" },
 ]
 
+[[atoms]]
+name = "SerdeAtom"
+doc = "`serde` | `no_serde` for `EnumStr`."
+cfg = "enum_str"
+shape = "wrapper"
+inner_ty = "EmitToggle"
+copy = true
+variants = [
+  { keyword = "serde", expr = "EmitToggle::Emit" },
+  { keyword = "no_serde", expr = "EmitToggle::Skip" },
+]
+
+[[atoms]]
+name = "SerializeAtom"
+doc = "`serialize` | `no_serialize` for `EnumStr`."
+cfg = "enum_str"
+shape = "wrapper"
+inner_ty = "EmitToggle"
+copy = true
+variants = [
+  { keyword = "serialize", expr = "EmitToggle::Emit" },
+  { keyword = "no_serialize", expr = "EmitToggle::Skip" },
+]
+
+[[atoms]]
+name = "DeserializeAtom"
+doc = "`deserialize` | `no_deserialize` for `EnumStr`."
+cfg = "enum_str"
+shape = "wrapper"
+inner_ty = "EmitToggle"
+copy = true
+variants = [
+  { keyword = "deserialize", expr = "EmitToggle::Emit" },
+  { keyword = "no_deserialize", expr = "EmitToggle::Skip" },
+]
+
 # =============================================================================
 # Struct and function-builder grammars
 # =============================================================================
@@ -720,10 +756,14 @@ atoms = [
   { variant = "Receiver", atom = "ReceiverAtom" },
   { variant = "Display", atom = "DisplayAtom" },
   { variant = "FromStr", atom = "FromStrAtom" },
+  { variant = "Serde", atom = "SerdeAtom" },
+  { variant = "Serialize", atom = "SerializeAtom" },
+  { variant = "Deserialize", atom = "DeserializeAtom" },
 ]
 extras = [
   { keyword = "rename_all", variant = "RenameAll", payload = "String", parse = 'parse_non_empty_str(input, "rename_all")?', returns_span = true },
   { keyword = "err", variant = "ErrorTy", payload = "Type", parse = "parse_eq::<Type>(input)?", boxed = true },
+  { keyword = "serde_crate", variant = "SerdeCrate", payload = "RustPath", parse = "parse_eq::<RustPath>(input)?" },
 ]
 
 [[grammars]]
@@ -736,6 +776,7 @@ target = "variant"
 extras = [
   { keyword = "rename", variant = "Rename", payload = "String", parse = 'parse_non_empty_str(input, "rename")?', returns_span = true },
   { keyword = "alias", variant = "Alias", payload = "String", parse = 'parse_non_empty_str(input, "alias")?', returns_span = true },
+  { keyword = "aliases", variant = "Aliases", payload = "Vec<(String, Span)>", parse = 'parse_non_empty_str_list(input, "aliases")?', no_span = true },
 ]
 
 # =============================================================================

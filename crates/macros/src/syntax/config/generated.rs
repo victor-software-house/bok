@@ -3,10 +3,13 @@
 //! Generated `[package.metadata.bok]` and external `bok.toml` decoders.
 use std::result::Result as StdResult;
 use proc_macro2::Span;
-use syn::{Path as RustPath, Result, parse_str};
+use syn::{Error, Path as RustPath, Result, parse_str};
 use toml_edit::Document;
 use super::CrateConfig;
-use super::reader::{TableReader, find_metadata_table, is_valid_prefix, is_valid_suffix};
+use super::reader::{
+    TableReader, find_metadata_table, find_workspace_metadata_table, is_valid_prefix,
+    is_valid_suffix,
+};
 use crate::attr::{
     BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle,
     GetterReturn, IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy,
@@ -58,6 +61,10 @@ const ENUM_STR_KEYS: &[&str] = &[
     "copy",
     "display",
     "from_str",
+    "serde",
+    "serialize",
+    "deserialize",
+    "serde_crate",
 ];
 const PARTIAL_KEYS: &[&str] = &[
     "prefix",
@@ -82,49 +89,96 @@ struct RootSettings {
     copy_idents: Vec<String>,
 }
 pub(super) fn extract_external_config_path(raw_cargo: &str) -> Result<Option<String>> {
+    extract_config_path(raw_cargo, find_metadata_table, "[package.metadata.bok]")
+}
+pub(super) fn extract_workspace_external_config_path(
+    raw_cargo: &str,
+) -> Result<Option<String>> {
+    extract_config_path(
+        raw_cargo,
+        find_workspace_metadata_table,
+        "[workspace.metadata.bok]",
+    )
+}
+fn extract_config_path(
+    raw_cargo: &str,
+    finder: fn(&toml_edit::Table) -> Option<&toml_edit::Table>,
+    section: &'static str,
+) -> Result<Option<String>> {
     let Ok(doc) = Document::parse(raw_cargo.to_owned()) else {
         return Ok(None);
     };
-    let Some(table) = find_metadata_table(doc.as_table()) else {
+    let Some(table) = finder(doc.as_table()) else {
         return Ok(None);
     };
-    let reader = TableReader::new(table, "[package.metadata.bok]", Span::call_site());
+    let reader = TableReader::new(table, section, Span::call_site());
     Ok(reader.relative_config_path("config")?.map(str::to_owned))
 }
+#[cfg(test)]
 pub(super) fn parse_crate_config_toml(
     raw_cargo: &str,
     external: Option<(&str, &str)>,
     cargo_label: &str,
     span: Span,
 ) -> Result<CrateConfig> {
-    let ext_doc = external
-        .map(|(ext_label, ext_raw)| {
-            Document::parse(ext_raw.to_owned())
-                .map(|doc| (ext_label, doc))
-                .map_err(|err| {
-                    syn::Error::from(MacroError::InvalidConfig {
-                        section: ext_label.to_owned(),
-                        detail: format!("failed to parse TOML: {err}"),
-                        help: None,
-                        span,
-                    })
-                })
-        })
-        .transpose()?;
-    let cargo_doc = Document::parse(raw_cargo.to_owned())
+    parse_layered_config_toml(None, None, raw_cargo, external, cargo_label, span)
+}
+pub(super) fn parse_layered_config_toml(
+    workspace_cargo: Option<(&str, &str)>,
+    workspace_external: Option<(&str, &str)>,
+    raw_cargo: &str,
+    external: Option<(&str, &str)>,
+    cargo_label: &str,
+    span: Span,
+) -> Result<CrateConfig> {
+    let mut config = CrateConfig {
+        config_file: external.map(|(label, _)| label.to_owned()),
+        ..CrateConfig::default()
+    };
+    if let Some((ws_label, ws_raw)) = workspace_cargo {
+        let ws_doc = parse_toml_doc(ws_raw, ws_label, span)?;
+        let ws_table = find_workspace_metadata_table(ws_doc.as_table());
+        apply_scope(
+            workspace_external,
+            ws_table,
+            "[workspace.metadata.bok]",
+            span,
+            &mut config,
+        )?;
+    }
+    let cargo_doc = parse_toml_doc(raw_cargo, cargo_label, span)?;
+    let crate_table = find_metadata_table(cargo_doc.as_table());
+    apply_scope(external, crate_table, "[package.metadata.bok]", span, &mut config)?;
+    Ok(config)
+}
+fn parse_toml_doc(raw: &str, label: &str, span: Span) -> Result<Document<String>> {
+    Document::parse(raw.to_owned())
         .map_err(|err| {
-            MacroError::InvalidConfig {
-                section: cargo_label.to_owned(),
+            Error::from(MacroError::InvalidConfig {
+                section: label.to_owned(),
                 detail: format!("failed to parse TOML: {err}"),
                 help: None,
                 span,
-            }
-        })?;
+            })
+        })
+}
+fn apply_scope(
+    external: Option<(&str, &str)>,
+    manifest_table: Option<&toml_edit::Table>,
+    manifest_section: &'static str,
+    span: Span,
+    config: &mut CrateConfig,
+) -> Result<()> {
+    let ext_doc = external
+        .map(|(ext_label, ext_raw)| {
+            parse_toml_doc(ext_raw, ext_label, span).map(|doc| (ext_label, doc))
+        })
+        .transpose()?;
     let ext_reader = ext_doc
         .as_ref()
         .map(|(label, doc)| TableReader::new(doc.as_table(), *label, span));
-    let manifest_reader = find_metadata_table(cargo_doc.as_table())
-        .map(|table| TableReader::new(table, "[package.metadata.bok]", span));
+    let manifest_reader = manifest_table
+        .map(|table| TableReader::new(table, manifest_section, span));
     let ext_root = ext_reader
         .as_ref()
         .map(|reader| read_root_settings(reader, ConfigSource::External))
@@ -135,10 +189,6 @@ pub(super) fn parse_crate_config_toml(
         .map(|reader| read_root_settings(reader, ConfigSource::Manifest))
         .transpose()?
         .unwrap_or_default();
-    let mut config = CrateConfig {
-        config_file: ext_doc.as_ref().map(|(label, _)| (*label).to_owned()),
-        ..CrateConfig::default()
-    };
     let merged_crate_path = manifest_root.crate_path.or(ext_root.crate_path);
     #[cfg(
         any(
@@ -149,7 +199,7 @@ pub(super) fn parse_crate_config_toml(
         )
     )]
     {
-        config.crate_path = merged_crate_path;
+        config.crate_path = merged_crate_path.or_else(|| config.crate_path.take());
     }
     #[cfg(
         not(
@@ -173,15 +223,15 @@ pub(super) fn parse_crate_config_toml(
         manifest_root.into.or(ext_root.into),
         manifest_root.bool_policy.or(ext_root.bool_policy),
         manifest_root.const_mode.or(ext_root.const_mode),
-        &mut config,
+        config,
     );
     if let Some(reader) = &ext_reader {
-        apply_sections(reader, &mut config)?;
+        apply_sections(reader, config)?;
     }
     if let Some(reader) = &manifest_reader {
-        apply_sections(reader, &mut config)?;
+        apply_sections(reader, config)?;
     }
-    Ok(config)
+    Ok(())
 }
 fn read_root_settings(
     reader: &TableReader<'_>,
@@ -273,19 +323,19 @@ fn cascade_shared(
 ) {
     #[cfg(feature = "with")]
     {
-        config.with.into = into;
-        config.with.bool_policy = bool_policy;
-        config.with.const_mode = const_mode;
+        config.with.into = into.or(config.with.into);
+        config.with.bool_policy = bool_policy.or(config.with.bool_policy);
+        config.with.const_mode = const_mode.or(config.with.const_mode);
     }
     #[cfg(feature = "builder")]
     {
-        config.builder.into = into;
-        config.builder.bool_policy = bool_policy;
-        config.builder.const_mode = const_mode;
+        config.builder.into = into.or(config.builder.into);
+        config.builder.bool_policy = bool_policy.or(config.builder.bool_policy);
+        config.builder.const_mode = const_mode.or(config.builder.const_mode);
     }
     #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
     {
-        config.defaults.const_mode = const_mode;
+        config.defaults.const_mode = const_mode.or(config.defaults.const_mode);
     }
     let _ = (into, bool_policy, const_mode);
 }
@@ -458,6 +508,21 @@ fn apply_enum_str(
     #[cfg(not(feature = "enum-str"))]
     _config: &CrateConfig,
 ) -> Result<()> {
+    if reader.contains("serde")
+        && (reader.contains("serialize") || reader.contains("deserialize"))
+    {
+        return Err(
+            reader
+                .error(
+                    "cannot set `serde` alongside `serialize` or `deserialize` in the same `[enum_str]` table",
+                    Some(
+                        String::from(
+                            "use `serde = true`/`false` for both, or set `serialize` and `deserialize` individually",
+                        ),
+                    ),
+                ),
+        );
+    }
     reader.reject_unknown(ENUM_STR_KEYS)?;
     let parsed_rename_all = reader.str_map("rename_all", parse_case_style)?;
     let parsed_match_mode = reader
@@ -467,6 +532,12 @@ fn apply_enum_str(
         .toggle("copy", ReceiverMode::Copy, ReceiverMode::Ref)?;
     let parsed_display = reader.toggle("display", EmitToggle::Emit, EmitToggle::Skip)?;
     let parsed_from_str = reader.toggle("from_str", EmitToggle::Emit, EmitToggle::Skip)?;
+    let parsed_serde = reader.toggle("serde", EmitToggle::Emit, EmitToggle::Skip)?;
+    let parsed_serialize = reader
+        .toggle("serialize", EmitToggle::Emit, EmitToggle::Skip)?;
+    let parsed_deserialize = reader
+        .toggle("deserialize", EmitToggle::Emit, EmitToggle::Skip)?;
+    let parsed_serde_crate = reader.str_map("serde_crate", parse_rust_path)?;
     #[cfg(feature = "enum-str")]
     {
         config.enum_str.rename_all = parsed_rename_all.or(config.enum_str.rename_all);
@@ -476,6 +547,14 @@ fn apply_enum_str(
             .or(config.enum_str.receiver_mode);
         config.enum_str.display = parsed_display.or(config.enum_str.display);
         config.enum_str.from_str = parsed_from_str.or(config.enum_str.from_str);
+        if let Some(toggle) = parsed_serde {
+            config.enum_str.serialize = Some(toggle);
+            config.enum_str.deserialize = Some(toggle);
+        }
+        config.enum_str.serialize = parsed_serialize.or(config.enum_str.serialize);
+        config.enum_str.deserialize = parsed_deserialize.or(config.enum_str.deserialize);
+        config.enum_str.serde_crate = parsed_serde_crate
+            .or_else(|| config.enum_str.serde_crate.take());
     }
     #[cfg(not(feature = "enum-str"))]
     let _ = (
@@ -485,6 +564,10 @@ fn apply_enum_str(
         parsed_receiver_mode,
         parsed_display,
         parsed_from_str,
+        parsed_serde,
+        parsed_serialize,
+        parsed_deserialize,
+        parsed_serde_crate,
     );
     Ok(())
 }
@@ -575,4 +658,9 @@ fn parse_case_style(raw: &str) -> StdResult<CaseRule, String> {
                 "unknown `rename_all` case `{raw}`{hint}; expected one of: {expected}"
             )
         })
+}
+fn parse_rust_path(raw: &str) -> StdResult<String, String> {
+    parse_str::<RustPath>(raw)
+        .map(|_| raw.to_owned())
+        .map_err(|err| format!("invalid path `{raw}`: {err}"))
 }

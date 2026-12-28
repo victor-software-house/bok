@@ -1,0 +1,6 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: err
+---
+`serde` cannot be combined with `serialize`
+help: `serde` already enables both `serialize` and `deserialize`

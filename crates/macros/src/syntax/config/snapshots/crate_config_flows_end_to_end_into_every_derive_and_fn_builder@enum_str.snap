@@ -11,8 +11,8 @@ impl AuditEvent {
     pub const ALL_NAMES: &'static [&'static str] = &["user_created", "order_paid"];
     /// Returns the canonical string name of this variant.
     #[must_use]
-    pub const fn as_str(&self) -> &'static str {
-        match *self {
+    pub const fn as_str(self) -> &'static str {
+        match self {
             Self::UserCreated => "user_created",
             Self::OrderPaid => "order_paid",
         }
@@ -30,12 +30,12 @@ impl AuditEvent {
 }
 impl ::core::convert::AsRef<str> for AuditEvent {
     fn as_ref(&self) -> &str {
-        Self::as_str(self)
+        Self::as_str(*self)
     }
 }
 impl ::core::fmt::Display for AuditEvent {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
-        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+        ::core::fmt::Formatter::write_str(f, Self::as_str(*self))
     }
 }
 impl ::core::str::FromStr for AuditEvent {

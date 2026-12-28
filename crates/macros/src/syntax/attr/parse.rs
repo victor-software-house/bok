@@ -3,7 +3,26 @@
 
 use proc_macro2::Span;
 use syn::ext::IdentExt;
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "enum-str",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+use syn::parenthesized;
 use syn::parse::{Parse, ParseStream};
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "builder",
+    feature = "defaults-toml",
+    feature = "defaults-yaml",
+    feature = "partial"
+))]
+use syn::parse_str;
 use syn::punctuated::Punctuated;
 #[cfg(any(
     feature = "with",
@@ -15,15 +34,6 @@ use syn::punctuated::Punctuated;
 ))]
 use syn::token::Paren;
 use syn::{Attribute, Ident, LitStr, Result, Token};
-#[cfg(any(
-    feature = "with",
-    feature = "getter",
-    feature = "builder",
-    feature = "defaults-toml",
-    feature = "defaults-yaml",
-    feature = "partial"
-))]
-use syn::{parenthesized, parse_str};
 
 #[cfg(any(
     feature = "with",
@@ -104,6 +114,7 @@ impl<T: Copy> AttrSlot<T> {
     #[cfg(any(
         feature = "with",
         feature = "builder",
+        feature = "enum-str",
         feature = "defaults-toml",
         feature = "defaults-yaml"
     ))]
@@ -236,6 +247,40 @@ pub(crate) fn parse_non_empty_str(
         .into());
     }
     Ok((text, lit.span()))
+}
+
+/// Parses `("a", "b", ...)` and rejects empty lists or empty string literals.
+#[cfg(feature = "enum-str")]
+pub(crate) fn parse_non_empty_str_list(
+    input: ParseStream<'_>,
+    name: &'static str,
+) -> Result<Vec<(String, Span)>> {
+    let content;
+    let paren = parenthesized!(content in input);
+    let entries = Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?;
+    if entries.is_empty() {
+        return Err(MacroError::InvalidUsage {
+            message: format!("`{name}(...)` requires at least one non-empty string literal"),
+            help: None,
+            span: paren.span.join(),
+        }
+        .into());
+    }
+    let mut out = Vec::with_capacity(entries.len());
+    for lit in entries {
+        let text = lit.value();
+        if text.is_empty() {
+            return Err(MacroError::InvalidAffix {
+                option: name,
+                reason: "must not be empty",
+                help: None,
+                span: lit.span(),
+            }
+            .into());
+        }
+        out.push((text, lit.span()));
+    }
+    Ok(out)
 }
 
 /// Parses `= "stem"` for `rename` / `each` / `getter = "..."`.
