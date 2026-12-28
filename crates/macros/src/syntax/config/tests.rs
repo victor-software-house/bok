@@ -300,17 +300,12 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
     #[case] derive_name: &str,
 ) {
     use proc_macro2::TokenStream;
-    use syn::{DeriveInput, File, parse_str, parse2};
+    use syn::{DeriveInput, parse_str};
 
-    use crate::{builder, enum_str, getter, with};
+    use crate::{builder, enum_str, getter, pretty_tokens, with};
 
     let manifest = fs::read_to_string(&path).expect("reads end_to_end_metadata fixture");
     let cfg = CrateConfig::parse_metadata_str(&manifest, "Cargo.toml").expect("valid config");
-
-    let pretty = |tokens: TokenStream| -> String {
-        let file: File = parse2(tokens).expect("expanded Rust parses");
-        prettyplease::unparse(&file)
-    };
 
     let struct_input: DeriveInput = parse_str(indoc! {"
         pub struct Account {
@@ -321,11 +316,13 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
     .expect("valid struct");
 
     let rendered = match derive_name {
-        "with" => pretty(with::expand_with_config(&struct_input, &cfg).expect("With expands")),
-        "getter" => {
-            pretty(getter::expand_with_config(&struct_input, &cfg).expect("Getter expands"))
+        "with" => {
+            pretty_tokens(with::expand_with_config(&struct_input, &cfg).expect("With expands"))
         }
-        "builder" => pretty(
+        "getter" => {
+            pretty_tokens(getter::expand_with_config(&struct_input, &cfg).expect("Getter expands"))
+        }
+        "builder" => pretty_tokens(
             builder::expand_derive_with_config(&struct_input, &cfg).expect("Builder expands"),
         ),
         "fn_builder" => {
@@ -334,7 +331,7 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
                 "pub fn fetch(id: UserId, host: String) -> usize { let _ = (id, host); 0 }"
                     .parse()
                     .expect("valid fn");
-            pretty(
+            pretty_tokens(
                 builder::expand_attr_with_config(fn_attr, fn_item, &cfg)
                     .expect("fn builder expands"),
             )
@@ -342,7 +339,7 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
         "enum_str" => {
             let enum_input: DeriveInput =
                 parse_str("pub enum AuditEvent { UserCreated, OrderPaid }").expect("valid enum");
-            pretty(enum_str::expand_with_config(&enum_input, &cfg).expect("EnumStr expands"))
+            pretty_tokens(enum_str::expand_with_config(&enum_input, &cfg).expect("EnumStr expands"))
         }
         other => panic!("unexpected derive {other}"),
     };
@@ -382,7 +379,10 @@ fn reports_missing_external_disk_config(
     let missing_ext = CrateConfig::for_manifest_dir(dir, Span::call_site())
         .err()
         .expect("missing bok.toml errors");
-    assert_snapshot!("disk_missing_external_config", missing_ext.to_string());
+    assert_snapshot!(
+        missing_ext.to_string(),
+        @"cannot read `[package.metadata.bok]` config file `bok.toml`: No such file or directory (os error 2)"
+    );
 }
 
 #[rstest]
@@ -393,5 +393,14 @@ fn reports_invalid_external_bok_toml_on_disk(
     let broken = CrateConfig::for_manifest_dir(dir, Span::call_site())
         .err()
         .expect("invalid bok.toml errors");
-    assert_snapshot!("disk_invalid_external_bok_toml", broken.to_string());
+    assert_snapshot!(
+        broken.to_string(),
+        @"
+    invalid `bok.toml`: failed to parse TOML: TOML parse error at line 1, column 6
+      |
+    1 | [with
+      |      ^
+    unclosed table, expected `]`
+    "
+    );
 }

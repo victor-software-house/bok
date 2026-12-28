@@ -2,13 +2,12 @@
 
 use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
-use syn::{
-    Error, Ident, Path, PathArguments, PathSegment, Result, Token, Type, TypeArray, TypePath,
-    TypeReference, parse_str,
-};
+use syn::{Error, Ident, Path, PathArguments, PathSegment, Result, Token, Type, parse_str};
 
 use super::emit::{emit_typed_expr, require_runtime};
-use super::emit_scalar::{expect_seq, type_mismatch, unsupported_field};
+use super::emit_scalar::{
+    FieldShape, classify_field_shape, expect_seq, type_mismatch, unsupported_field,
+};
 use super::node::ConfigNode;
 use crate::attr::{ConstMode, InlineMode};
 use crate::classify::type_args;
@@ -29,15 +28,9 @@ pub(super) fn emit_inline_field(
             "`#[bok(inline(default))]` cannot be used with `#[bok(const)]`",
         ));
     }
-    match ty {
-        Type::Reference(TypeReference {
-            elem,
-            mutability: None,
-            and_token: _,
-            lifetime: _,
-            attrs: _,
-        }) => {
-            if let Type::Slice(slice) = elem.as_ref() {
+    match classify_field_shape(ty, field_name, span)? {
+        FieldShape::SharedRef(elem) => {
+            if let Type::Slice(slice) = elem {
                 let items = expect_seq(node, "&[T]", field_name, span)?;
                 let mut rendered = Vec::with_capacity(items.len());
                 for entry in items {
@@ -54,13 +47,7 @@ pub(super) fn emit_inline_field(
             }
             Err(unsupported_field(ty, field_name, span))
         }
-        Type::Array(TypeArray {
-            elem,
-            len: _,
-            bracket_token: _,
-            semi_token: _,
-            attrs: _,
-        }) => {
+        FieldShape::Array(elem, _) => {
             let items = expect_seq(node, "[T; N]", field_name, span)?;
             let mut rendered = Vec::with_capacity(items.len());
             for entry in items {
@@ -75,39 +62,16 @@ pub(super) fn emit_inline_field(
             }
             Ok(quote! { [#(#rendered),*] })
         }
-        Type::Path(TypePath {
-            qself: None,
-            path,
-            attrs: _,
-        }) => {
-            let Some(segment) = path.segments.last() else {
-                return Err(unsupported_field(ty, field_name, span));
-            };
-            emit_inline_path(
-                node,
-                ty,
-                segment,
-                field_name,
-                mode,
-                inline_mode,
-                crate_path,
-                span,
-            )
-        }
-        Type::Reference(_)
-        | Type::Path(_)
-        | Type::Group(_)
-        | Type::ImplTrait(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::Paren(_)
-        | Type::Ptr(_)
-        | Type::Slice(_)
-        | Type::TraitObject(_)
-        | Type::Tuple(_)
-        | Type::Verbatim(_)
-        | _ => Err(unsupported_field(ty, field_name, span)),
+        FieldShape::Path(segment) => emit_inline_path(
+            node,
+            ty,
+            segment,
+            field_name,
+            mode,
+            inline_mode,
+            crate_path,
+            span,
+        ),
     }
 }
 

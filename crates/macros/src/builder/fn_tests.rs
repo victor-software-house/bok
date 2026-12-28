@@ -2,17 +2,15 @@ use indoc::indoc;
 use insta::assert_snapshot;
 use proc_macro2::TokenStream;
 use rstest::{Context, rstest};
-use syn::{File, parse2};
 
 use super::expand_attr;
-use crate::snapshot_case_settings;
+use crate::{pretty_tokens, snapshot_case_settings};
 
 fn render_attr(attr: &str, item: &str) -> String {
     let attr_tokens: TokenStream = attr.parse().expect("valid test attr tokens");
     let item_tokens: TokenStream = item.parse().expect("valid test item tokens");
     let expanded = expand_attr(attr_tokens, item_tokens).expect("macro expansion succeeds");
-    let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
-    prettyplease::unparse(&file)
+    pretty_tokens(expanded)
 }
 
 fn attr_error(attr: &str, item: &str) -> String {

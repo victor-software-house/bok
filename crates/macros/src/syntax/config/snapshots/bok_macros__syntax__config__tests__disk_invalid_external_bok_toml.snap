@@ -1,9 +1,0 @@
----
-source: crates/macros/src/syntax/config/tests.rs
-expression: broken.to_string()
----
-invalid `bok.toml`: failed to parse TOML: TOML parse error at line 1, column 6
-  |
-1 | [with
-  |      ^
-unclosed table, expected `]`

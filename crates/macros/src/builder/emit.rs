@@ -20,6 +20,26 @@ use self::getters::emit_builder_getters;
 use super::setters::emit_field_setters;
 use super::spec::{BuilderSpec, BuilderTarget};
 use super::state_mod::emit_state_mod;
+use crate::attr::ConstMode;
+
+pub(crate) fn const_kw(mode: ConstMode) -> TokenStream {
+    if mode.is_const() {
+        quote! { const }
+    } else {
+        TokenStream::new()
+    }
+}
+
+pub(crate) fn move_direct_fields(spec: &BuilderSpec) -> Vec<TokenStream> {
+    spec.direct_fields
+        .iter()
+        .map(|field| {
+            let ident = &field.ident;
+            let cfg = &field.cfg_attrs;
+            quote! { #(#cfg)* #ident: self.#ident }
+        })
+        .collect()
+}
 
 /// Emits the full builder for a struct or free function.
 pub(crate) fn emit_builder(spec: &BuilderSpec) -> Result<TokenStream> {

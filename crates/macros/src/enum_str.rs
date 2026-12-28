@@ -11,7 +11,7 @@ use quote::quote;
 use syn::spanned::Spanned;
 use syn::{
     Attribute, Data, DeriveInput, Error, Fields, Ident, Path as RustPath, Result, Type, Variant,
-    Visibility, parse_quote, parse_str, parse2,
+    Visibility, parse_quote, parse_str,
 };
 
 use self::emit::{emit_from_str, emit_inherent};
@@ -182,9 +182,7 @@ pub(super) struct ParsedVariant<'a> {
 
 /// Expands `#[derive(EnumStr)]` for a unit-only enum.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
-    let parsed: DeriveInput = parse2(input)?;
-    let config = CrateConfig::for_current_crate(parsed.ident.span())?;
-    expand_with_config(&parsed, &config)
+    crate::expand_derive_with_config(input, expand_with_config)
 }
 
 /// Expands `#[derive(EnumStr)]` with an explicit [`CrateConfig`].

@@ -89,15 +89,16 @@ pub(super) fn lower_atom(
     })
 }
 
-fn lower_atom_shape(
-    AtomSchema {
+fn lower_atom_shape(atom: &AtomSchema) -> Result<AtomShapeIr, CodegenError> {
+    let AtomSchema {
         name: atom_name,
+        doc: _,
+        cfg: _,
         shape,
         inner_ty,
+        copy: _,
         variants: schema_variants,
-        ..
-    }: &AtomSchema,
-) -> Result<AtomShapeIr, CodegenError> {
+    } = atom;
     match shape {
         AtomShape::Wrapper => {
             let inner_ty = inner_ty.clone().ok_or_else(|| CodegenError::MissingField {
@@ -114,7 +115,9 @@ fn lower_atom_shape(
                 keyword,
                 variant,
                 payload,
-                ..
+                parse: _,
+                expr: _,
+                returns_span: _,
             } in schema_variants
             {
                 let variant_name = variant.clone().ok_or_else(|| CodegenError::MissingField {
@@ -153,20 +156,26 @@ pub(super) fn group_discards(pairs: Vec<(String, String)>) -> Vec<GroupedDiscard
 }
 
 fn lower_atom_arm(
-    AtomSchema {
+    atom: &AtomSchema,
+    entry: &AtomVariantSchema,
+) -> Result<(Option<String>, ArmLowering, Fallibility), CodegenError> {
+    let AtomSchema {
         name: atom_name,
+        doc: _,
+        cfg: _,
         shape,
-        ..
-    }: &AtomSchema,
-    AtomVariantSchema {
+        inner_ty: _,
+        copy: _,
+        variants: _,
+    } = atom;
+    let AtomVariantSchema {
         keyword,
         variant,
         expr,
         payload,
         parse,
         returns_span,
-    }: &AtomVariantSchema,
-) -> Result<(Option<String>, ArmLowering, Fallibility), CodegenError> {
+    } = entry;
     match shape {
         AtomShape::Wrapper => {
             let raw_expr = expr.as_deref().ok_or_else(|| CodegenError::MissingField {
@@ -230,16 +239,17 @@ fn lower_atom_arm(
     }
 }
 
-pub(super) fn lower_extra_arm(
-    ExtraEntrySchema {
+pub(super) fn lower_extra_arm(entry: &ExtraEntrySchema) -> (ArmLowering, Fallibility) {
+    let ExtraEntrySchema {
+        keyword: _,
+        variant: _,
         payload,
         parse,
         boxed,
         no_span,
         returns_span,
-        ..
-    }: &ExtraEntrySchema,
-) -> (ArmLowering, Fallibility) {
+        owner: _,
+    } = entry;
     match (payload, parse, *no_span, *returns_span) {
         (Some(_), Some(parse_expr), true, _) => (
             ArmLowering::ParseSingle {

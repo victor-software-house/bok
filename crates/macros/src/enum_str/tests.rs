@@ -1,24 +1,16 @@
 use indoc::indoc;
 use insta::assert_snapshot;
-use proc_macro2::TokenStream;
 use rstest::{Context, rstest};
-use syn::File;
 
 use super::expand;
-use crate::snapshot_case_settings;
+use crate::{expand_derive_error, render_derive_expansion, snapshot_case_settings};
 
 fn render_expansion(source: &str) -> String {
-    let tokens: TokenStream = source.parse().expect("valid test Rust input");
-    let expanded = expand(tokens).expect("macro expansion succeeds");
-    let file: File = syn::parse2(expanded).expect("expanded tokens parse as a Rust file");
-    prettyplease::unparse(&file)
+    render_derive_expansion(expand, source)
 }
 
 fn expand_error(source: &str) -> String {
-    let tokens: TokenStream = source.parse().expect("valid test Rust input");
-    expand(tokens)
-        .expect_err("macro expansion must reject invalid input")
-        .to_string()
+    expand_derive_error(expand, source)
 }
 
 #[rstest]

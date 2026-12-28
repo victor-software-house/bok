@@ -62,13 +62,13 @@ use super::atoms::{
 #[cfg(feature = "getter")]
 use super::atoms::{GetterViewAtom, MutAtom};
 #[cfg(feature = "builder")]
-use super::super::complex::parse_into_future_atom;
-use super::super::complex::{
+use crate::attr::complex::parse_into_future_atom;
+use crate::attr::complex::{
     parse_derive_atom, parse_on_atom, parse_partial_attrs, parse_partial_derives,
 };
-use super::super::parse::{parse_eq, parse_ident_lit, parse_kw, parse_scope_list};
+use crate::attr::parse::{parse_eq, parse_ident_lit, parse_kw, parse_scope_list};
 #[cfg(feature = "builder")]
-use super::super::policies::{BuilderDerives, IntoFutureMode};
+use crate::attr::policies::{BuilderDerives, IntoFutureMode};
 use crate::error::MacroError;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::type_pattern::OnRule;

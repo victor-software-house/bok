@@ -27,10 +27,10 @@ pub(super) fn emit_atoms_preamble() -> TokenStream {
             feature = "defaults-yaml",
             feature = "partial"
         ))]
-        use super::super::complex::{
+        use crate::attr::complex::{
             parse_field_getter_enabled, parse_map_conv, parse_partial_nested,
         };
-        use super::super::parse::parse_eq;
+        use crate::attr::parse::parse_eq;
         #[cfg(any(
             feature = "with",
             feature = "getter",
@@ -39,7 +39,7 @@ pub(super) fn emit_atoms_preamble() -> TokenStream {
             feature = "defaults-yaml",
             feature = "partial"
         ))]
-        use super::super::parse::{
+        use crate::attr::parse::{
             parse_ident_lit, parse_non_empty_str, parse_prefix_lit, parse_suffix_lit,
         };
         #[cfg(any(
@@ -50,44 +50,44 @@ pub(super) fn emit_atoms_preamble() -> TokenStream {
             feature = "defaults-yaml",
             feature = "partial"
         ))]
-        use super::super::selection::{
+        use crate::attr::selection::{
             FieldSelection, parse_except_selection, parse_only_selection,
         };
         #[cfg(any(feature = "with", feature = "builder"))]
-        use super::super::policies::{BoolPolicy, FieldConv, IntoPolicy};
+        use crate::attr::policies::{BoolPolicy, FieldConv, IntoPolicy};
         #[cfg(feature = "builder")]
-        use super::super::policies::{BuilderGetterDefault, BuilderGetterToggle, OverwritePolicy};
+        use crate::attr::policies::{BuilderGetterDefault, BuilderGetterToggle, OverwritePolicy};
         #[cfg(any(
             feature = "with",
             feature = "builder",
             feature = "defaults-toml",
             feature = "defaults-yaml"
         ))]
-        use super::super::policies::ConstMode;
+        use crate::attr::policies::ConstMode;
         #[cfg(any(
             feature = "builder",
             feature = "defaults-toml",
             feature = "defaults-yaml",
             feature = "partial"
         ))]
-        use super::super::policies::DefaultImplMode;
+        use crate::attr::policies::DefaultImplMode;
         #[cfg(feature = "enum-str")]
-        use super::super::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
+        use crate::attr::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
         #[cfg(feature = "getter")]
-        use super::super::policies::{GetterReturn, MutPolicy};
+        use crate::attr::policies::{GetterReturn, MutPolicy};
         #[cfg(feature = "with")]
-        use super::super::policies::NestedDefault;
+        use crate::attr::policies::NestedDefault;
         #[cfg(feature = "partial")]
-        use super::super::policies::{PartialNestedMode, WrapOptionMode};
+        use crate::attr::policies::{PartialNestedMode, WrapOptionMode};
         #[cfg(any(
             feature = "with",
             feature = "getter",
             feature = "builder",
             feature = "partial"
         ))]
-        use super::super::policies::PrefixPolicy;
+        use crate::attr::policies::PrefixPolicy;
         #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-        use super::super::policies::UnknownPolicy;
+        use crate::attr::policies::UnknownPolicy;
     }
 }
 
@@ -155,13 +155,13 @@ fn emit_struct_preamble() -> TokenStream {
         #[cfg(feature = "getter")]
         use super::atoms::{GetterViewAtom, MutAtom};
         #[cfg(feature = "builder")]
-        use super::super::complex::parse_into_future_atom;
-        use super::super::complex::{
+        use crate::attr::complex::parse_into_future_atom;
+        use crate::attr::complex::{
             parse_derive_atom, parse_on_atom, parse_partial_attrs, parse_partial_derives,
         };
-        use super::super::parse::{parse_eq, parse_ident_lit, parse_kw, parse_scope_list};
+        use crate::attr::parse::{parse_eq, parse_ident_lit, parse_kw, parse_scope_list};
         #[cfg(feature = "builder")]
-        use super::super::policies::{BuilderDerives, IntoFutureMode};
+        use crate::attr::policies::{BuilderDerives, IntoFutureMode};
         use crate::error::MacroError;
         #[cfg(any(feature = "with", feature = "builder"))]
         use crate::type_pattern::OnRule;
@@ -212,11 +212,11 @@ fn emit_field_preamble() -> TokenStream {
         use super::atoms::SuffixAtom;
         #[cfg(feature = "partial")]
         use super::atoms::{PartialNestedAtom, PartialWrapOptionAtom};
-        use super::super::complex::{
+        use crate::attr::complex::{
             parse_each_atom, parse_fallback_atom, parse_inline_atom, parse_map_closure,
             parse_partial_attrs,
         };
-        use super::super::parse::{
+        use crate::attr::parse::{
             parse_eq, parse_ident_stem, parse_kw, parse_non_empty_str, parse_optional_scope_list,
         };
         #[cfg(any(
@@ -224,11 +224,11 @@ fn emit_field_preamble() -> TokenStream {
             feature = "defaults-toml",
             feature = "defaults-yaml"
         ))]
-        use super::super::policies::DefaultFallback;
+        use crate::attr::policies::DefaultFallback;
         #[cfg(any(feature = "with", feature = "builder"))]
-        use super::super::policies::EachSpec;
+        use crate::attr::policies::EachSpec;
         #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-        use super::super::policies::InlineMode;
+        use crate::attr::policies::InlineMode;
         use crate::error::MacroError;
     }
 }
@@ -242,7 +242,7 @@ fn emit_enum_preamble() -> TokenStream {
         use syn::{Result, Type};
 
         use super::atoms::{CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom};
-        use super::super::parse::{parse_eq, parse_kw, parse_non_empty_str};
+        use crate::attr::parse::{parse_eq, parse_kw, parse_non_empty_str};
         use crate::error::MacroError;
     }
 }
@@ -262,9 +262,9 @@ fn emit_sub_preamble() -> TokenStream {
         use super::atoms::OverwriteAtom;
         #[cfg(any(feature = "with", feature = "builder"))]
         use super::atoms::{BoolAtom, InputConvAtom};
-        use super::super::parse::{parse_eq, parse_ident_stem, parse_kw, parse_prefix_lit};
+        use crate::attr::parse::{parse_eq, parse_ident_stem, parse_kw, parse_prefix_lit};
         #[cfg(feature = "builder")]
-        use super::super::policies::{GetterReturn, PrefixPolicy};
+        use crate::attr::policies::{GetterReturn, PrefixPolicy};
         use crate::error::MacroError;
     }
 }

@@ -7,7 +7,7 @@ use syn::{Result, Type};
 use super::atoms::{
     CommonAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, TrimAtom,
 };
-use super::super::parse::{parse_eq, parse_kw, parse_non_empty_str};
+use crate::attr::parse::{parse_eq, parse_kw, parse_non_empty_str};
 use crate::error::MacroError;
 #[cfg(feature = "enum-str")]
 const ENUM_ATTR_EXPECTED: &[&str] = &[

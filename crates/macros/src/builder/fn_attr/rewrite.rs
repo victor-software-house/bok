@@ -10,6 +10,8 @@ use syn::{
     Token, Type, TypeParam, TypeParamBound, TypePath, WhereClause, WherePredicate,
 };
 
+use crate::classify::peel_parens;
+
 /// Rewrites every `impl Trait` inside `ty` into synthetic generic type params.
 pub(super) struct ImplTraitDesugarer {
     next_index: usize,
@@ -159,33 +161,35 @@ impl ImplTraitDesugarer {
     }
 }
 
+fn rewrite_self_qualified_path(qself: &mut Option<QSelf>, path: &mut Path, replacement: &Type) {
+    let rest: Punctuated<_, Token![::]> = path.segments.iter().skip(1).cloned().collect();
+    *qself = Some(QSelf {
+        lt_token: Token![<](Span::call_site()),
+        ty: Box::new(replacement.clone()),
+        position: 0,
+        as_token: None,
+        gt_token: Token![>](Span::call_site()),
+    });
+    path.leading_colon = Some(Token![::](Span::call_site()));
+    path.segments = rest;
+}
+
+fn is_bare_self_prefixed(qself: Option<&QSelf>, path: &Path) -> bool {
+    qself.is_none()
+        && path.leading_colon.is_none()
+        && path.segments.first().is_some_and(|seg| seg.ident == "Self")
+}
+
 /// Replaces `Self` and `Self::...` paths in a type with `replacement`.
 pub(super) fn replace_self_in_ty(ty: &mut Type, replacement: &Type) {
     match ty {
         Type::Path(node) => {
-            if node.qself.is_none()
-                && node.path.leading_colon.is_none()
-                && node
-                    .path
-                    .segments
-                    .first()
-                    .is_some_and(|seg| seg.ident == "Self")
-            {
+            if is_bare_self_prefixed(node.qself.as_ref(), &node.path) {
                 if node.path.segments.len() == 1 {
                     *ty = replacement.clone();
                     return;
                 }
-                let rest: Punctuated<_, Token![::]> =
-                    node.path.segments.iter().skip(1).cloned().collect();
-                node.qself = Some(QSelf {
-                    lt_token: Token![<](Span::call_site()),
-                    ty: Box::new(replacement.clone()),
-                    position: 0,
-                    as_token: None,
-                    gt_token: Token![>](Span::call_site()),
-                });
-                node.path.leading_colon = Some(Token![::](Span::call_site()));
-                node.path.segments = rest;
+                rewrite_self_qualified_path(&mut node.qself, &mut node.path, replacement);
             }
             if let Some(qself) = &mut node.qself {
                 replace_self_in_ty(&mut qself.ty, replacement);
@@ -223,26 +227,10 @@ pub(super) fn replace_self_in_ty(ty: &mut Type, replacement: &Type) {
 fn replace_self_in_expr(expr: &mut Expr, replacement: &Type) {
     match expr {
         Expr::Path(node) => {
-            if node.qself.is_none()
-                && node.path.leading_colon.is_none()
-                && node
-                    .path
-                    .segments
-                    .first()
-                    .is_some_and(|seg| seg.ident == "Self")
+            if is_bare_self_prefixed(node.qself.as_ref(), &node.path)
                 && node.path.segments.len() > 1
             {
-                let rest: Punctuated<_, Token![::]> =
-                    node.path.segments.iter().skip(1).cloned().collect();
-                node.qself = Some(QSelf {
-                    lt_token: Token![<](Span::call_site()),
-                    ty: Box::new(replacement.clone()),
-                    position: 0,
-                    as_token: None,
-                    gt_token: Token![>](Span::call_site()),
-                });
-                node.path.leading_colon = Some(Token![::](Span::call_site()));
-                node.path.segments = rest;
+                rewrite_self_qualified_path(&mut node.qself, &mut node.path, replacement);
             }
             if let Some(qself) = &mut node.qself {
                 replace_self_in_ty(&mut qself.ty, replacement);
@@ -377,23 +365,10 @@ fn replace_self_in_where(where_clause: &mut WhereClause, replacement: &Type) {
 
 /// Extracts the last path ident from an `impl` target (for example, `Client`).
 pub(super) fn self_type_ident(self_ty: &Type) -> Option<&Ident> {
-    match self_ty {
-        Type::Path(node) if node.qself.is_none() => node.path.segments.last().map(|seg| &seg.ident),
-        Type::Group(node) => self_type_ident(&node.elem),
-        Type::Paren(node) => self_type_ident(&node.elem),
-        Type::Array(_)
-        | Type::FnPtr(_)
-        | Type::ImplTrait(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::Path(_)
-        | Type::Ptr(_)
-        | Type::Reference(_)
-        | Type::Slice(_)
-        | Type::TraitObject(_)
-        | Type::Tuple(_)
-        | Type::Verbatim(_)
-        | _ => None,
+    if let Type::Path(node) = peel_parens(self_ty)
+        && node.qself.is_none()
+    {
+        return node.path.segments.last().map(|seg| &seg.ident);
     }
+    None
 }

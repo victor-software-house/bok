@@ -3,11 +3,11 @@
 use indoc::{formatdoc, indoc};
 use insta::assert_snapshot;
 use rstest::{Context, rstest};
-use syn::{DeriveInput, File, parse_str, parse2};
+use syn::{DeriveInput, parse_str};
 
 use super::expand_with_config;
 use crate::config::CrateConfig;
-use crate::snapshot_case_settings;
+use crate::{pretty_tokens, snapshot_case_settings};
 
 fn render_expansion(source: &str) -> String {
     render_with_config(source, &CrateConfig::default())
@@ -16,8 +16,7 @@ fn render_expansion(source: &str) -> String {
 fn render_with_config(source: &str, config: &CrateConfig) -> String {
     let input: DeriveInput = parse_str(source).expect("valid Rust struct");
     let tokens = expand_with_config(&input, config).expect("Partial expansion succeeds");
-    let file: File = parse2(tokens).expect("expanded Rust parses");
-    prettyplease::unparse(&file)
+    pretty_tokens(tokens)
 }
 
 fn expand_error(source: &str) -> String {

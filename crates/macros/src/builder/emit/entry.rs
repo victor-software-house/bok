@@ -2,14 +2,43 @@
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::Ident;
+use syn::{Attribute, Ident, Lifetime};
 
-use super::super::spec::{
-    BuilderSpec, BuilderTarget, DirectFieldSpec, StartFnFieldSpec, StructTarget,
-};
 use super::generics::SplitGenerics;
+use super::{const_kw, move_direct_fields};
 use crate::attr::DefaultFallback;
+use crate::builder::spec::{
+    BuilderSpec, BuilderTarget, DirectFieldSpec, ImplMethodTarget, StartFnFieldSpec, StructTarget,
+};
 use crate::setter::Conversion;
+
+fn start_fn_docs_and_expect(
+    spec: &BuilderSpec,
+    fn_docs: &[Attribute],
+) -> (Option<TokenStream>, TokenStream) {
+    let builder_name = &spec.builder_name;
+    let expect_dep = (!spec.deprecated_attrs.is_empty()).then(|| {
+        quote! { #[expect(deprecated, reason = "generated entrypoint for deprecated item")] }
+    });
+    let docs = if fn_docs.is_empty() {
+        let fallback = format!(" Starts a new [`{builder_name}`].");
+        quote! { #[doc = #fallback] }
+    } else {
+        quote! { #(#fn_docs)* }
+    };
+    (expect_dep, docs)
+}
+
+fn elidable_receiver_lifetime<'a>(
+    spec: &BuilderSpec,
+    method: &'a ImplMethodTarget,
+) -> Option<&'a Lifetime> {
+    let lt = method.receiver.as_ref()?.elidable_lifetime()?;
+    let only_method_lt = method.method_generics.lifetimes().count() == 1;
+    let clean_signature =
+        spec.start_fn_fields.is_empty() && method.method_generics.where_clause.is_none();
+    (only_method_lt && clean_signature).then_some(lt)
+}
 
 fn start_fn_params_and_inits(fields: &[StartFnFieldSpec]) -> (Vec<TokenStream>, Vec<TokenStream>) {
     let mut params = Vec::with_capacity(fields.len());
@@ -71,24 +100,11 @@ pub(super) fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
             let vis = &spec.vis;
             let cfg_attrs = &spec.cfg_attrs;
             let start_fn = &spec.start_fn;
-            let ckw = if spec.const_mode.is_const() {
-                quote! { const }
-            } else {
-                TokenStream::new()
-            };
+            let ckw = const_kw(spec.const_mode);
             let fn_header = split.fn_header();
             let where_clause = &split.where_clause;
-            let fn_docs = &target.fn_docs;
             let start_attrs = &target.start_attrs;
-            let expect_dep = (!spec.deprecated_attrs.is_empty()).then(|| {
-                quote! { #[expect(deprecated, reason = "generated entrypoint for deprecated item")] }
-            });
-            let docs = if fn_docs.is_empty() {
-                let fallback = format!(" Starts a new [`{builder_name}`].");
-                quote! { #[doc = #fallback] }
-            } else {
-                quote! { #(#fn_docs)* }
-            };
+            let (expect_dep, docs) = start_fn_docs_and_expect(spec, &target.fn_docs);
             quote! {
                 #(#cfg_attrs)*
                 #(#start_attrs)*
@@ -121,11 +137,7 @@ fn emit_struct_entrypoints(
     let vis = &spec.vis;
     let deprecated = &spec.deprecated_attrs;
     let start_fn = &spec.start_fn;
-    let ckw = if spec.const_mode.is_const() {
-        quote! { const }
-    } else {
-        TokenStream::new()
-    };
+    let ckw = const_kw(spec.const_mode);
     let direct_inits: Vec<TokenStream> = spec
         .direct_fields
         .iter()
@@ -179,11 +191,7 @@ fn emit_to_builder_method(
         let cfg = &field.cfg_attrs;
         quote! { #(#cfg)* #storage: self.#ident }
     });
-    let direct_move_inits = spec.direct_fields.iter().map(|field| {
-        let ident = &field.ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #ident: self.#ident }
-    });
+    let direct_move_inits = move_direct_fields(spec);
     let move_inits = spec.fields.iter().map(|field| {
         let ident = &field.ident;
         let storage = &field.storage_ident;
@@ -216,7 +224,8 @@ pub(super) fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
     };
     let builder_split = SplitGenerics::for_spec(spec);
     let method_split = SplitGenerics::from_generics(&method.method_generics);
-    let fn_header = method_split.fn_header();
+    let elide_lt = elidable_receiver_lifetime(spec, method);
+    let fn_header = method_split.fn_header_without_lifetime(elide_lt);
     let method_where = &method_split.where_clause;
     let builder_name = &spec.builder_name;
     let state_mod = &spec.state_mod;
@@ -226,20 +235,16 @@ pub(super) fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
         let v = &spec.vis;
         quote! { #v }
     };
-    let ckw = if spec.const_mode.is_const() {
-        quote! { const }
-    } else {
-        TokenStream::new()
-    };
+    let ckw = const_kw(spec.const_mode);
     let cfg_attrs = &spec.cfg_attrs;
     let start_attrs = &method.start_attrs;
     let start_fn = &spec.start_fn;
     let empty_state = quote! { #state_mod::Empty };
-    let empty_args = builder_split.builder_args(&empty_state);
+    let empty_args = builder_split.builder_args_eliding(&empty_state, elide_lt);
 
     let mut params = Vec::new();
     if let Some(recv) = method.receiver.as_ref() {
-        params.push(recv.start_param());
+        params.push(recv.start_param(elide_lt));
     }
     let (start_params, start_inits) = start_fn_params_and_inits(&spec.start_fn_fields);
     params.extend(start_params);
@@ -249,16 +254,7 @@ pub(super) fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
         .as_ref()
         .map(|_| quote! { __bok_receiver: self, });
     let empty_inits = empty_slot_inits(spec);
-    let fn_docs = &method.fn_docs;
-    let expect_dep = (!spec.deprecated_attrs.is_empty()).then(|| {
-        quote! { #[expect(deprecated, reason = "generated entrypoint for deprecated item")] }
-    });
-    let docs = if fn_docs.is_empty() {
-        let fallback = format!(" Starts a new [`{builder_name}`].");
-        quote! { #[doc = #fallback] }
-    } else {
-        quote! { #(#fn_docs)* }
-    };
+    let (expect_dep, docs) = start_fn_docs_and_expect(spec, &method.fn_docs);
 
     quote! {
         #(#cfg_attrs)*

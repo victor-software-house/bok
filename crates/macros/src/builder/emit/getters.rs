@@ -4,9 +4,10 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Attribute, Ident, Result, Type, Visibility};
 
-use super::super::spec::{BuilderFieldSpec, BuilderSpec};
+use super::const_kw;
 use super::generics::SplitGenerics;
 use crate::attr::{BuilderGetterConfig, GetterReturn, field_docs, prefixed_ident, raw_stem};
+use crate::builder::spec::{BuilderFieldSpec, BuilderSpec};
 use crate::classify::view::{
     ValueAccess, render_direct_view, render_optional_view, resolve_getter_view,
 };
@@ -18,11 +19,7 @@ pub(super) fn emit_builder_getters(
     split: &SplitGenerics,
 ) -> Result<TokenStream> {
     let mut out = TokenStream::new();
-    let const_kw = if spec.const_mode.is_const() {
-        quote! { const }
-    } else {
-        TokenStream::new()
-    };
+    let const_kw = const_kw(spec.const_mode);
 
     for field in &spec.start_fn_fields {
         let Some(cfg) = &field.getter else {

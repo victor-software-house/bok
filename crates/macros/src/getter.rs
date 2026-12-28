@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{DeriveInput, Error, Field, Ident, Result, Visibility, parse2};
+use syn::{DeriveInput, Error, Field, Ident, Result, Visibility};
 
 use crate::attr::{
     DeriveTarget, FieldOptions, MutPolicy, PrefixPolicy, SelectedField, StructOptions,
@@ -21,9 +21,7 @@ use crate::error::combine_error;
 
 /// Expands `#[derive(Getter)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
-    let parsed: DeriveInput = parse2(input)?;
-    let config = CrateConfig::for_current_crate(parsed.ident.span())?;
-    expand_with_config(&parsed, &config)
+    crate::expand_derive_with_config(input, expand_with_config)
 }
 
 /// Expands `#[derive(Getter)]` with an explicit [`CrateConfig`].

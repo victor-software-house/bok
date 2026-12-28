@@ -87,21 +87,8 @@ fn emit_placeholder_fallback(g: &GrammarIr, const_ident: &Ident) -> TokenStream 
         return unknown_err;
     }
 
-    let ambiguous_arm = g.reject_ambiguous_builder_affix.then(|| {
-        quote! {
-            "prefix" | "no_prefix" => {
-                Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
-            }
-        }
-    });
-    let nested_arm = (!g.reject_nested_scopes.is_empty()).then(|| {
-        let pat = str_or_pattern(&g.reject_nested_scopes);
-        quote! {
-            #pat if input.peek(Paren) => {
-                Err(MacroError::NestedScope { scope: keyword, span }.into())
-            }
-        }
-    });
+    let ambiguous_arm = emit_ambiguous_builder_affix_arm(g);
+    let nested_arm = emit_nested_scope_arm(&g.reject_nested_scopes);
     quote! {
         match kw {
             #ambiguous_arm
@@ -109,6 +96,27 @@ fn emit_placeholder_fallback(g: &GrammarIr, const_ident: &Ident) -> TokenStream 
             _ => #unknown_err,
         }
     }
+}
+
+fn emit_ambiguous_builder_affix_arm(g: &GrammarIr) -> Option<TokenStream> {
+    g.reject_ambiguous_builder_affix.then(|| {
+        quote! {
+            "prefix" | "no_prefix" => {
+                Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
+            }
+        }
+    })
+}
+
+fn emit_nested_scope_arm(scopes: &[String]) -> Option<TokenStream> {
+    (!scopes.is_empty()).then(|| {
+        let pat = str_or_pattern(scopes);
+        quote! {
+            #pat if input.peek(Paren) => {
+                Err(MacroError::NestedScope { scope: keyword, span }.into())
+            }
+        }
+    })
 }
 
 fn emit_skip_atom_chunk(chunk: &AtomChunkIr, owner: &str) -> Result<TokenStream, CodegenError> {
@@ -220,13 +228,7 @@ pub(super) fn emit_reject_unmatched(
             })
         })
         .collect::<Result<_, CodegenError>>()?;
-    let ambiguous_arm = g.reject_ambiguous_builder_affix.then(|| {
-        quote! {
-            "prefix" | "no_prefix" => {
-                Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
-            }
-        }
-    });
+    let ambiguous_arm = emit_ambiguous_builder_affix_arm(g);
     let struct_only_arm = (!g.reject_struct_only.is_empty()).then(|| {
         let pat = str_or_pattern(&g.reject_struct_only);
         quote! {
@@ -240,14 +242,7 @@ pub(super) fn emit_reject_unmatched(
             .into()),
         }
     });
-    let nested_scope_arm = (!g.reject_nested_scopes.is_empty()).then(|| {
-        let pat = str_or_pattern(&g.reject_nested_scopes);
-        quote! {
-            #pat if input.peek(Paren) => {
-                Err(MacroError::NestedScope { scope: keyword, span }.into())
-            }
-        }
-    });
+    let nested_scope_arm = emit_nested_scope_arm(&g.reject_nested_scopes);
     let unknown_err = emit_unknown_option_err(&g.target_lit, const_ident);
 
     Ok(quote! {

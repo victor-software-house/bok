@@ -1,8 +1,0 @@
----
-source: crates/bok/tests/it/with.rs
----
-ExactPrefixedConfig {
-    name: "primary",
-    alias: "secondary",
-    bare_tag: 7,
-}

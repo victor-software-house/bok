@@ -4,9 +4,9 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{GenericParam, Generics, Ident, WhereClause};
+use syn::{GenericParam, Generics, Ident, Lifetime, WhereClause};
 
-use super::super::spec::BuilderSpec;
+use crate::builder::spec::BuilderSpec;
 use crate::defaults::naming;
 
 #[derive(Clone, Copy)]
@@ -19,6 +19,7 @@ pub(crate) struct SplitGenerics {
     lifetimes: Vec<GenericParam>,
     type_params_with_bounds: Vec<GenericParam>,
     const_params: Vec<GenericParam>,
+    lifetime_names: Vec<Lifetime>,
     lifetime_args: Vec<TokenStream>,
     type_args: Vec<TokenStream>,
     const_args: Vec<TokenStream>,
@@ -35,6 +36,7 @@ impl SplitGenerics {
         let mut lifetimes = Vec::new();
         let mut type_params_with_bounds = Vec::new();
         let mut const_params = Vec::new();
+        let mut lifetime_names = Vec::new();
         let mut lifetime_args = Vec::new();
         let mut type_args = Vec::new();
         let mut const_args = Vec::new();
@@ -47,6 +49,7 @@ impl SplitGenerics {
                     cleaned.attrs.clear();
                     lifetimes.push(GenericParam::Lifetime(cleaned));
                     let ident = &lt.lifetime;
+                    lifetime_names.push(ident.clone());
                     lifetime_args.push(quote! { #ident });
                 }
                 GenericParam::Type(ty_param) => {
@@ -76,6 +79,7 @@ impl SplitGenerics {
             lifetimes,
             type_params_with_bounds,
             const_params,
+            lifetime_names,
             lifetime_args,
             type_args,
             const_args,
@@ -115,20 +119,46 @@ impl SplitGenerics {
     }
 
     pub(crate) fn builder_args(&self, state_ty: &TokenStream) -> TokenStream {
-        let lts = &self.lifetime_args;
+        self.builder_args_eliding(state_ty, None)
+    }
+
+    pub(super) fn builder_args_eliding(
+        &self,
+        state_ty: &TokenStream,
+        elide: Option<&Lifetime>,
+    ) -> TokenStream {
+        let lts = self
+            .lifetime_names
+            .iter()
+            .zip(&self.lifetime_args)
+            .map(|(name, arg)| {
+                if elide == Some(name) {
+                    quote! { '_ }
+                } else {
+                    arg.clone()
+                }
+            });
         let tys = &self.type_args;
         let consts = &self.const_args;
         quote! { <#(#lts,)* #(#tys,)* #(#consts,)* #state_ty> }
     }
 
     pub(super) fn fn_header(&self) -> TokenStream {
-        if self.lifetimes.is_empty()
-            && self.type_params_with_bounds.is_empty()
-            && self.const_params.is_empty()
+        self.fn_header_without_lifetime(None)
+    }
+
+    pub(super) fn fn_header_without_lifetime(&self, skip: Option<&Lifetime>) -> TokenStream {
+        let lts: Vec<&GenericParam> = self
+            .lifetime_names
+            .iter()
+            .zip(&self.lifetimes)
+            .filter(|(name, _)| skip != Some(*name))
+            .map(|(_, param)| param)
+            .collect();
+        if lts.is_empty() && self.type_params_with_bounds.is_empty() && self.const_params.is_empty()
         {
             return TokenStream::new();
         }
-        let lts = &self.lifetimes;
         let tys = &self.type_params_with_bounds;
         let consts = &self.const_params;
         quote! { <#(#lts,)* #(#tys,)* #(#consts,)*> }

@@ -391,17 +391,21 @@ fn emit_field_stmts(
         },
     };
     let assign_stmt = match parser {
-        FieldParserIr::PrefixPair { .. } | FieldParserIr::SuffixPair { .. } => quote! {
-            if let Some(policy) = #var_ident {
-                config.#sec_ident.#field_ident = policy;
+        FieldParserIr::PrefixPair { no_key: _ } | FieldParserIr::SuffixPair { no_key: _ } => {
+            quote! {
+                if let Some(policy) = #var_ident {
+                    config.#sec_ident.#field_ident = policy;
+                }
             }
-        },
+        }
         FieldParserIr::PathArray => quote! {
             if let Some(paths) = #var_ident {
                 config.#sec_ident.#field_ident = paths;
             }
         },
-        FieldParserIr::EnumStr { .. } | FieldParserIr::Toggle { .. } | FieldParserIr::CaseStyle => {
+        FieldParserIr::EnumStr { enum_fn: _ }
+        | FieldParserIr::Toggle { on: _, off: _ }
+        | FieldParserIr::CaseStyle => {
             quote! {
                 config.#sec_ident.#field_ident = #var_ident.or(config.#sec_ident.#field_ident);
             }

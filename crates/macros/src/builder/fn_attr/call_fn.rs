@@ -4,8 +4,8 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{Attribute, FnArg, Generics, Ident, ImplItemFn, Path, Receiver, Type};
 
-use super::super::spec::{BuilderFieldSpec, FieldRequirement, StartFnFieldSpec};
 use crate::attr::ConstMode;
+use crate::builder::spec::{BuilderFieldSpec, FieldRequirement, StartFnFieldSpec};
 
 pub(super) struct CallFnParts {
     pub(super) sig_only: TokenStream,

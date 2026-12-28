@@ -1,9 +1,0 @@
----
-source: crates/bok/tests/it/with.rs
----
-BareConfig {
-    label: "updated",
-    retries: 3,
-    payload: "owned",
-    type: "worker",
-}

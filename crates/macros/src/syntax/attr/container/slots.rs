@@ -6,48 +6,48 @@ use proc_macro2::Span;
 use syn::{Ident, Path as RustPath};
 use syn::{Result, Visibility};
 
+use super::StructOptions;
 #[cfg(any(feature = "with", feature = "getter"))]
-use super::super::generated::atoms::AffixAtom;
+use crate::attr::generated::atoms::AffixAtom;
 #[cfg(any(
     feature = "with",
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml"
 ))]
-use super::super::generated::atoms::ConstAtom;
+use crate::attr::generated::atoms::ConstAtom;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
     feature = "defaults-yaml",
     feature = "partial"
 ))]
-use super::super::generated::atoms::DefaultImplAtom;
+use crate::attr::generated::atoms::DefaultImplAtom;
 #[cfg(feature = "with")]
-use super::super::generated::atoms::NestedAtom;
+use crate::attr::generated::atoms::NestedAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::super::generated::atoms::{BoolAtom, InputConvAtom};
+use crate::attr::generated::atoms::{BoolAtom, InputConvAtom};
 #[cfg(feature = "builder")]
-use super::super::generated::atoms::{
+use crate::attr::generated::atoms::{
     BuilderAffixAtom, BuilderGetterAtom, BuilderNaming, OverwriteAtom, ToBuilderAtom,
 };
-use super::super::generated::atoms::{CommonAtom, FieldSelectionAtom};
+use crate::attr::generated::atoms::{CommonAtom, FieldSelectionAtom};
 #[cfg(feature = "getter")]
-use super::super::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
-use super::super::parse::AttrSlot;
+use crate::attr::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
+use crate::attr::parse::AttrSlot;
 #[cfg(feature = "with")]
-use super::super::policies::NestedDefault;
-use super::super::policies::PrefixPolicy;
+use crate::attr::policies::NestedDefault;
+use crate::attr::policies::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::super::policies::{BoolPolicy, ConstMode, IntoPolicy};
+use crate::attr::policies::{BoolPolicy, ConstMode, IntoPolicy};
 #[cfg(feature = "builder")]
-use super::super::policies::{
+use crate::attr::policies::{
     BuilderDerives, BuilderGetterDefault, DefaultImplMode, IntoFutureMode, OverwritePolicy,
     ToBuilderMode,
 };
 #[cfg(feature = "getter")]
-use super::super::policies::{GetterReturn, MutPolicy};
-use super::super::selection::FieldSelection;
-use super::StructOptions;
+use crate::attr::policies::{GetterReturn, MutPolicy};
+use crate::attr::selection::FieldSelection;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::type_pattern::OnRule;
 
