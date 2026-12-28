@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/enum_str.rs
+---
+invalid TrimmedMode "slow"; expected one of: fast, safe

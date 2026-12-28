@@ -1,7 +1,11 @@
 use std::path::PathBuf;
 
 use bok::Partial;
-use rstest::rstest;
+use insta::assert_debug_snapshot;
+use insta::internals::SettingsBindDropGuard;
+use rstest::{fixture, rstest};
+
+use crate::common::it_snapshots;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Partial)]
 #[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
@@ -77,9 +81,9 @@ struct DeprecatedRecord {
     port: u16,
 }
 
-#[test]
-fn applies_and_merges_flat_and_nested_partials() {
-    let base = ServiceConfig {
+#[fixture]
+fn base_service() -> ServiceConfig {
+    ServiceConfig {
         host: String::from("api.example.com"),
         port: 443,
         ca_bundle: Some(PathBuf::from("/etc/ssl/ca.pem")),
@@ -88,11 +92,17 @@ fn applies_and_merges_flat_and_nested_partials() {
             min_version: String::from("1.2"),
         },
         runtime_id: 99,
-    };
+    }
+}
 
+#[rstest]
+fn applies_and_merges_flat_and_nested_partials(
+    _it_snapshots: SettingsBindDropGuard,
+    mut base_service: ServiceConfig,
+) {
     let empty = PartialServiceConfig::default();
     assert!(empty.is_empty());
-    assert_eq!(base.clone().with_partial(empty), base);
+    assert_eq!(base_service.clone().with_partial(empty), base_service);
 
     let nested_empty = PartialServiceConfig {
         tls: Some(PartialTlsConfig::default()),
@@ -120,24 +130,8 @@ fn applies_and_merges_flat_and_nested_partials() {
     };
 
     let merged = layer_one.merged(layer_two);
-    assert_eq!(merged.host.as_deref(), Some("staging.example.com"));
-    assert_eq!(merged.port, Some(8443));
-    assert_eq!(
-        merged.tls,
-        Some(PartialTlsConfig {
-            allow_insecure: Some(true),
-            min_version: Some(String::from("1.3")),
-        })
-    );
-
-    let mut applied = base;
-    applied.apply_partial(merged);
-    assert_eq!(applied.host, "staging.example.com");
-    assert_eq!(applied.port, 8443);
-    assert_eq!(applied.ca_bundle, Some(PathBuf::from("/etc/ssl/ca.pem")));
-    assert!(applied.tls.allow_insecure);
-    assert_eq!(applied.tls.min_version, "1.3");
-    assert_eq!(applied.runtime_id, 99);
+    base_service.apply_partial(merged.clone());
+    assert_debug_snapshot!((merged, base_service));
 }
 
 enum TagAction {
@@ -175,8 +169,8 @@ fn wrap_option_distinguishes_unset_clear_and_replace(
     assert_eq!(next.note.as_deref(), Some("updated"));
 }
 
-#[test]
-fn supports_generics_custom_nested_no_default_and_all_skipped() {
+#[rstest]
+fn supports_generics_lifetimes_and_const_params() {
     let packet = GenericPacket {
         label: "v1",
         samples: [1_u8, 2],
@@ -186,9 +180,11 @@ fn supports_generics_custom_nested_no_default_and_all_skipped() {
         samples: None,
     };
     let updated = packet.with_partial(overlay);
-    assert_eq!(updated.label, "v2");
-    assert_eq!(updated.samples, [1, 2]);
+    assert_eq!((updated.label, updated.samples), ("v2", [1, 2]));
+}
 
+#[rstest]
+fn supports_custom_nested_no_default_and_all_skipped() {
     let parent = ParentWithCustomNested {
         leaf: Leaf { retries: 1 },
     };
@@ -210,7 +206,7 @@ fn supports_generics_custom_nested_no_default_and_all_skipped() {
 }
 
 #[cfg(all(feature = "builder", feature = "with", feature = "getter"))]
-#[test]
+#[rstest]
 fn composes_partial_with_builder_with_and_getter() {
     use bok::{Builder, Getter, With};
 
@@ -228,11 +224,10 @@ fn composes_partial_with_builder_with_and_getter() {
     let patch = PartialComposed::default().with_port(443);
     assert_eq!(patch.port(), Some(443));
     let updated = cfg.with_partial(patch).set_host("b.example.com");
-    assert_eq!(updated.host(), "b.example.com");
-    assert_eq!(updated.port(), 443);
+    assert_eq!((updated.host(), updated.port()), ("b.example.com", 443));
 }
 
-#[test]
+#[rstest]
 fn supports_partial_field_selection() {
     #[derive(Clone, Debug, Default, PartialEq, Eq, Partial)]
     #[bok(partial(only(host, port), derive(Clone, Debug, PartialEq, Eq)))]
@@ -251,12 +246,13 @@ fn supports_partial_field_selection() {
         host: Some(String::from("b")),
         port: None,
     });
-    assert_eq!(next.host, "b");
-    assert_eq!(next.port, 80);
-    assert_eq!(next.runtime_id, 99);
+    assert_eq!(
+        (next.host.as_str(), next.port, next.runtime_id),
+        ("b", 80, 99)
+    );
 }
 
-#[test]
+#[rstest]
 #[expect(deprecated, reason = "exercises Partial on a deprecated struct")]
 fn compiles_cleanly_for_deprecated_partial_struct() {
     let base = DeprecatedRecord { port: 80 };

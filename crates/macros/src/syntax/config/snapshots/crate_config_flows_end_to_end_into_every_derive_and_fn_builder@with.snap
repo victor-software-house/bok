@@ -1,0 +1,18 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: rendered
+---
+impl Account {
+    /// Returns `self` with `id` updated.
+    #[must_use]
+    pub fn set_id(mut self, value: UserId) -> Self {
+        self.id = value;
+        self
+    }
+    /// Returns `self` with `name` updated.
+    #[must_use]
+    pub fn set_name(mut self, value: impl ::core::convert::Into<String>) -> Self {
+        self.name = ::core::convert::Into::into(value);
+        self
+    }
+}

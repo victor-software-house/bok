@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+RequestBuilder { method: "POST", url: "https://api.example.com", trace_id: Some("tr-1"), confirm: true, timeout_ms: 2500, secret: "tok", tags: ["v1", "prod"], headers: {"x-env": "live"}, dry_run: <unset>, version: <unset> }

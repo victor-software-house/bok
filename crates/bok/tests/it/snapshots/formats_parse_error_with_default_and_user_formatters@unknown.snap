@@ -1,0 +1,7 @@
+---
+source: crates/bok/tests/it/enum_str.rs
+---
+(
+    "invalid OutputFormat \"toml\"; expected one of: json, yaml, ndjson, http2-stream",
+    "unknown value \"toml\"; expected one of: json, yaml, ndjson, http2-stream",
+)

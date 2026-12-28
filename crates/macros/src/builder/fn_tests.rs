@@ -23,74 +23,105 @@ fn attr_error(attr: &str, item: &str) -> String {
         .to_string()
 }
 
-#[test]
-fn expands_free_fn_with_elided_lifetimes_and_defaults() {
-    let output = render_attr(
-        "",
-        indoc! {r"
-            /// Opens a connection.
-            #[must_use]
-            pub fn connect(
-                /// Remote host.
-                host: String,
-                mut port: u16,
-                allow_insecure: bool,
-                prefix: &str,
-                #[bok(default = 3_u8)] retries: u8,
-                tag: Option<String>,
-            ) -> &str {
-                let _ = (host, &mut port, allow_insecure, retries, tag);
-                prefix
+#[rstest]
+#[case::free_fn_elided_and_defaults(
+    "",
+    indoc! {"
+        /// Opens a connection.
+        #[must_use]
+        pub fn connect(
+            /// Remote host.
+            host: String,
+            mut port: u16,
+            allow_insecure: bool,
+            prefix: &str,
+            #[bok(default = 3_u8)] retries: u8,
+            tag: Option<String>,
+        ) -> &str {
+            let _ = (host, &mut port, allow_insecure, retries, tag);
+            prefix
+        }
+    "}
+)]
+#[case::async_generics_and_custom_names(
+    r#"builder_name = "FetchOp", state_mod = "fetch_state", start_fn = "start_fetch", finish_fn = "send", overwritable, crate = my_bok"#,
+    indoc! {"
+        pub async fn fetch<'a, T: Clone, const N: usize>(
+            label: &'a str,
+            #[bok(iter)] headers: BTreeMap<String, String>,
+            #[bok(map = |a: u16, b: u16| (a, b))] range: (u16, u16),
+            #[bok(default)] fixed: [T; N],
+        ) -> usize
+        where
+            T: Send,
+        {
+            let _ = (label, headers, range, fixed);
+            N
+        }
+    "}
+)]
+#[case::inherent_impl_methods(
+    "exact",
+    indoc! {r#"
+        impl<T: Clone> Client<T> where T: Send {
+            /// Creates a new client.
+            #[builder(finish_fn = "connect")]
+            pub fn new(#[bok(into)] base_url: String, item: T) -> Self { Self { base_url, item } }
+            #[bok::builder(overwritable)]
+            pub async fn request<'a>(&self, path: &'a str, follow: bool) -> &str {
+                let _ = (path, follow); &self.base_url
             }
-        "},
-    );
-    assert_snapshot!("fn_builder_free_fn_elided_and_defaults", output);
-}
-
-#[test]
-fn expands_async_generic_free_fn_with_custom_names() {
-    let output = render_attr(
-        r#"builder_name = "FetchOp", state_mod = "fetch_state", start_fn = "start_fetch", finish_fn = "send", overwritable, crate = my_bok"#,
-        indoc! {r"
-            pub async fn fetch<'a, T: Clone, const N: usize>(
-                label: &'a str,
-                #[bok(iter)] headers: BTreeMap<String, String>,
-                #[bok(map = |a: u16, b: u16| (a, b))] range: (u16, u16),
-                #[bok(default)] fixed: [T; N],
-            ) -> usize
-            where
-                T: Send,
-            {
-                let _ = (label, headers, range, fixed);
-                N
-            }
-        "},
-    );
-    assert_snapshot!("fn_builder_async_generics_and_custom_names", output);
-}
-
-#[test]
-fn expands_inherent_impl_methods_and_preserves_plain_methods() {
-    let output = render_attr(
-        "exact",
-        indoc! {r#"
-            impl<T: Clone> Client<T> where T: Send {
-                /// Creates a new client.
-                #[builder(finish_fn = "connect")]
-                pub fn new(#[bok(into)] base_url: String, item: T) -> Self { Self { base_url, item } }
-                #[bok::builder(overwritable)]
-                pub async fn request<'a>(&self, path: &'a str, follow: bool) -> &str {
-                    let _ = (path, follow); &self.base_url
-                }
-                #[builder]
-                pub fn set_label(&mut self, label: &str) { self.base_url = label.to_owned(); }
-                #[builder]
-                pub fn into_inner(self) -> T { self.item }
-                pub fn base_url(&self) -> &str { &self.base_url }
-            }
-        "#},
-    );
-    assert_snapshot!("fn_builder_inherent_impl_methods", output);
+            #[builder]
+            pub fn set_label(&mut self, label: &str) { self.base_url = label.to_owned(); }
+            #[builder]
+            pub fn into_inner(self) -> T { self.item }
+            pub fn base_url(&self) -> &str { &self.base_url }
+        }
+    "#}
+)]
+#[case::into_and_bool_param(
+    r#"into, bool_param, setter_prefix = "set_", vis = pub(crate)"#,
+    "fn f(a: u32, b: bool) -> (u32, bool) { (a, b) }"
+)]
+#[case::flag_and_no_setter_prefix(
+    "flag, no_setter_prefix",
+    "fn f(a: bool, b: Option<(&str, [&str; 2])>) -> Option<&str> { let _ = (a, b); None }"
+)]
+#[case::cow_elided_lifetime(
+    "",
+    "fn f<'a>(a: std::borrow::Cow<'_, str>, b: &'a [u8]) -> std::borrow::Cow<'_, str> { let _ = b; a }"
+)]
+#[case::self_inside_nested_types(
+    "",
+    "impl Client { #[builder] pub fn pair(&self, other: Option<(Self, &[Self])>) -> Option<(Self, &Self)> where Self: Clone { let _ = other; None } }"
+)]
+#[case::const_and_start_fn(
+    "",
+    "pub const fn sum(#[bok(start_fn)] base: u32, delta: u32) -> u32 { base + delta }"
+)]
+#[case::into_future_and_impl_trait(
+    "into_future",
+    r#"pub async fn send(msg: impl AsRef<str>, #[bok(rename = "pair")] (a, b): (u8, u8)) -> usize { msg.as_ref().len() + usize::from(a) + usize::from(b) }"#
+)]
+#[case::trait_impl_and_boxed_self(
+    "",
+    r#"impl Greeter for Friendly { #[builder(builder_name = "GreeterGreetBuilder")] fn greet(self: Box<Self>, name: &str) -> String { format!("{}: {name}", self.prefix) } }"#
+)]
+#[case::into_future_local_and_async_default(
+    "into_future(local)",
+    "pub async fn load(handle: Rc<u32>, #[bok(default = fallback().await)] extra: u32) -> u32 { *handle + extra }"
+)]
+#[case::elided_impl_and_rpit(
+    "",
+    "impl Borrowed<'_> { #[builder] pub fn items(&self, sep: char) -> impl Iterator<Item = &str> { self.raw.split(sep) } }"
+)]
+#[case::unsafe_and_track_caller(
+    "",
+    "#[track_caller] pub unsafe fn raw_add(a: u32, b: u32) -> u32 { a + b }"
+)]
+fn expands_fn_builder_scenarios(#[context] ctx: Context, #[case] attr: &str, #[case] item: &str) {
+    let rendered = render_attr(attr, item);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }
 
 #[rstest]
@@ -140,54 +171,4 @@ fn rejects_invalid_fn_builder_inputs_with_clear_diagnostics(
 ) {
     let err = attr_error(attr, item);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
-}
-
-#[rstest]
-#[case::into_and_bool_param(
-    r#"into, bool_param, setter_prefix = "set_", vis = pub(crate)"#,
-    "fn f(a: u32, b: bool) -> (u32, bool) { (a, b) }"
-)]
-#[case::flag_and_no_setter_prefix(
-    "flag, no_setter_prefix",
-    "fn f(a: bool, b: Option<(&str, [&str; 2])>) -> Option<&str> { let _ = (a, b); None }"
-)]
-#[case::cow_elided_lifetime(
-    "",
-    "fn f<'a>(a: std::borrow::Cow<'_, str>, b: &'a [u8]) -> std::borrow::Cow<'_, str> { let _ = b; a }"
-)]
-#[case::self_inside_nested_types(
-    "",
-    "impl Client { #[builder] pub fn pair(&self, other: Option<(Self, &[Self])>) -> Option<(Self, &Self)> where Self: Clone { let _ = other; None } }"
-)]
-#[case::const_and_start_fn(
-    "",
-    "pub const fn sum(#[bok(start_fn)] base: u32, delta: u32) -> u32 { base + delta }"
-)]
-#[case::into_future_and_impl_trait(
-    "into_future",
-    r#"pub async fn send(msg: impl AsRef<str>, #[bok(rename = "pair")] (a, b): (u8, u8)) -> usize { msg.as_ref().len() + usize::from(a) + usize::from(b) }"#
-)]
-#[case::trait_impl_and_boxed_self(
-    "",
-    r#"impl Greeter for Friendly { #[builder(builder_name = "GreeterGreetBuilder")] fn greet(self: Box<Self>, name: &str) -> String { format!("{}: {name}", self.prefix) } }"#
-)]
-#[case::into_future_local_and_async_default(
-    "into_future(local)",
-    "pub async fn load(handle: Rc<u32>, #[bok(default = fallback().await)] extra: u32) -> u32 { *handle + extra }"
-)]
-#[case::elided_impl_and_rpit(
-    "",
-    "impl Borrowed<'_> { #[builder] pub fn items(&self, sep: char) -> impl Iterator<Item = &str> { self.raw.split(sep) } }"
-)]
-#[case::unsafe_and_track_caller(
-    "",
-    "#[track_caller] pub unsafe fn raw_add(a: u32, b: u32) -> u32 { a + b }"
-)]
-fn expands_additional_fn_options_and_nested_type_rewrites(
-    #[context] ctx: Context,
-    #[case] attr: &str,
-    #[case] item: &str,
-) {
-    let rendered = render_attr(attr, item);
-    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }

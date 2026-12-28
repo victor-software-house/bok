@@ -1,0 +1,46 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+impl EmptySignal {
+    /// All variants of `EmptySignal` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[];
+    /// Canonical string names of every `EmptySignal` variant.
+    pub const NAMES: &'static [&'static str] = &[];
+    /// Canonical names and aliases of every `EmptySignal` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &[];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match *self {}
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        let _ = input;
+        ::core::option::Option::None
+    }
+}
+impl ::core::convert::AsRef<str> for EmptySignal {
+    fn as_ref(&self) -> &str {
+        Self::as_str(self)
+    }
+}
+impl ::core::fmt::Display for EmptySignal {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+    }
+}
+impl ::core::str::FromStr for EmptySignal {
+    type Err = ::bok::ParseEnumError;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        ::core::result::Result::Err(
+            ::bok::ParseEnumError::for_input(
+                ::core::stringify!(EmptySignal),
+                input,
+                Self::NAMES,
+                ::bok::CaseSensitivity::Sensitive,
+            ),
+        )
+    }
+}

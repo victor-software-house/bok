@@ -1,0 +1,77 @@
+---
+source: crates/macros/src/enum_str/tests.rs
+expression: output
+---
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl TrimmedMode {
+    /// All variants of `TrimmedMode` in declaration order.
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    pub const VARIANTS: &'static [Self] = &[Self::FastPath, Self::SafePath];
+    /// Canonical string names of every `TrimmedMode` variant.
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    pub const NAMES: &'static [&'static str] = &["fastPath", "safePath"];
+    /// Canonical names and aliases of every `TrimmedMode` variant.
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    pub const ALL_NAMES: &'static [&'static str] = &["fastPath", "f", "safePath"];
+    /// Returns the canonical string name of this variant.
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match *self {
+            Self::FastPath => "fastPath",
+            Self::SafePath => "safePath",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        if ::bok::__private::eq_ignore_ascii_case(input, "fastPath")
+            || ::bok::__private::eq_ignore_ascii_case(input, "f")
+        {
+            return ::core::option::Option::Some(Self::FastPath);
+        }
+        if ::bok::__private::eq_ignore_ascii_case(input, "safePath") {
+            return ::core::option::Option::Some(Self::SafePath);
+        }
+        ::core::option::Option::None
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::core::convert::AsRef<str> for TrimmedMode {
+    fn as_ref(&self) -> &str {
+        Self::as_str(self)
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::core::fmt::Display for TrimmedMode {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+    }
+}
+#[expect(deprecated, reason = "generated impl for deprecated target")]
+impl ::core::str::FromStr for TrimmedMode {
+    type Err = CustomErr;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "fastPath")
+            || ::core::primitive::str::eq_ignore_ascii_case(input, "f")
+        {
+            return ::core::result::Result::Ok(Self::FastPath);
+        }
+        if ::core::primitive::str::eq_ignore_ascii_case(input, "safePath") {
+            return ::core::result::Result::Ok(Self::SafePath);
+        }
+        ::core::result::Result::Err(
+            ::core::convert::From::from(
+                ::bok::ParseEnumError::for_input(
+                    ::core::stringify!(TrimmedMode),
+                    input,
+                    Self::NAMES,
+                    ::bok::CaseSensitivity::Insensitive,
+                ),
+            ),
+        )
+    }
+}

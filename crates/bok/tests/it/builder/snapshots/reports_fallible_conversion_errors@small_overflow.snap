@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+number too large to fit in target type

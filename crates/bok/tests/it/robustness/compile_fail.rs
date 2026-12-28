@@ -1,6 +1,7 @@
+use rstest::rstest;
 use trybuild::TestCases;
 
-#[test]
+#[rstest]
 fn derives_and_typestate_reject_invalid_usage_at_compile_time() {
     let cases = TestCases::new();
     cases.compile_fail("tests/ui/compile_fail/*.rs");

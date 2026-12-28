@@ -21,158 +21,134 @@ fn expand_error(source: &str) -> String {
         .to_string()
 }
 
-#[test]
-fn expands_smart_defaults_and_overrides() {
-    let output = render_expansion(indoc! {"
-        #[derive(With)]
-        pub struct HttpConfig {
-            /// Request timeout.
-            pub timeout: Duration,
-            pub allow_private_hosts: bool,
-            #[bok(bool_param)]
-            pub verify_tls: bool,
-            pub user_agent: Option<String>,
-            #[bok(exact)]
-            pub host: String,
-            #[bok(iter)]
-            pub headers: BTreeMap<String, String>,
-            #[bok(iter, exact)]
-            pub ports: Vec<u16>,
-            #[bok(with(skip))]
-            pub internal: usize,
-        }
-    "});
-    assert_snapshot!("with_smart_defaults_and_overrides", output);
-}
-
-#[test]
-fn expands_nested_custom_prefix_and_generics() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(With)]
-        #[bok(with(prefix = "set_"), vis = pub(crate))]
-        pub struct Config<'a, T: Clone>
-        where
-            T: Send,
-        {
-            #[bok(nested)]
-            pub http: HttpConfig,
-            #[bok(nested)]
-            pub tls: Option<TlsConfig>,
-            #[bok(map = |secs: u64| Duration::from_secs(secs))]
-            pub timeout: Duration,
-            #[bok(with(rename = "tag"))]
-            pub r#type: &'a str,
-            #[bok(with(no_prefix))]
-            pub payload: T,
-        }
-    "#});
-    assert_snapshot!("with_nested_custom_prefix_and_generics", output);
-}
-
-#[test]
-fn expands_const_struct_nested_accumulators_conversions_and_on_rules() {
-    let const_out = render_expansion(indoc! {r#"
-        #[deprecated(since = "0.0.1", note = "use NextConst")]
-        #[derive(With)]
-        #[bok(const)]
-        pub struct ConstWith {
-            pub port: u16,
-            pub tls: bool,
-            pub tag: Option<&'static str>,
-        }
-    "#});
-    assert_snapshot!("with_const_and_deprecated", const_out);
-
-    let per_field_const = render_expansion(indoc! {"
-        #[derive(With)]
-        pub struct MixedConstWith {
-            pub label: String,
-            #[bok(with(const))]
-            pub mask: char,
-            #[bok(with(const, no_prefix))]
-            pub port: u16,
-        }
-    "});
-    assert_snapshot!("with_per_field_const", per_field_const);
-
-    let struct_const_opt_out = render_expansion(indoc! {"
-        #[derive(With)]
-        #[bok(const)]
-        pub struct OptOutConstWith {
-            pub port: u16,
-            #[bok(with(no_const))]
-            pub host: String,
-        }
-    "});
-    assert_snapshot!("with_struct_const_field_opt_out", struct_const_opt_out);
-
-    let accums_out = render_expansion(indoc! {r#"
-        #[derive(With)]
-        #[bok(nested, on(String, exact))]
-        pub struct ExtraAccums {
-            pub child: Child,
-            pub opt_child: Option<Child>,
-            #[bok(no_nested)]
-            pub label: String,
-            #[bok(no_nested, each = "add_port")]
-            pub ports: Vec<u16>,
-            #[bok(no_nested, each = "add_tag", into)]
-            pub tags: BTreeSet<String>,
-            #[bok(no_nested, each = "put_num", exact)]
-            pub nums: BTreeMap<u8, u16>,
-            #[bok(no_nested, each = "header")]
-            pub headers: BTreeMap<String, String>,
-            pub quiet: bool,
-        }
-    "#});
-    assert_snapshot!("with_parity_extras_and_accumulators", accums_out);
-
-    let convs_out = render_expansion(indoc! {r"
-        #[derive(With)]
-        pub struct ExtraConversions {
-            #[bok(iter)]
-            pub list: Vec<u8>,
-            #[bok(into)]
-            pub from_val: String,
-            #[bok(try_into)]
-            pub small: u8,
-            #[bok(from_str)]
-            pub parsed: u16,
-            #[bok(clone)]
-            pub cloned: String,
-            #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
-            pub opt_checked: Option<u16>,
-            #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
-            pub stored_res: Result<u16, ParseIntError>,
-        }
-    "});
-    assert_snapshot!("with_conversions_and_results", convs_out);
-}
-
-#[test]
-fn expands_with_field_selection() {
-    let only_named = render_expansion(indoc! {"
-        #[derive(With)]
-        #[bok(with(only(mask, port)))]
-        pub struct Selected {
-            pub host: String,
-            #[bok(with(const))]
-            pub mask: char,
-            pub port: u16,
-        }
-    "});
-    assert_snapshot!("with_selection_only_named", only_named);
-
-    let only_marked = render_expansion(indoc! {"
-        #[derive(With)]
-        #[bok(with(only))]
-        pub struct Marked {
-            pub host: String,
-            #[bok(with)]
-            pub port: u16,
-        }
-    "});
-    assert_snapshot!("with_selection_only_marked", only_marked);
+#[rstest]
+#[case::smart_defaults_and_overrides(indoc! {"
+    #[derive(With)]
+    pub struct HttpConfig {
+        /// Request timeout.
+        pub timeout: Duration,
+        pub allow_private_hosts: bool,
+        #[bok(bool_param)]
+        pub verify_tls: bool,
+        pub user_agent: Option<String>,
+        #[bok(exact)]
+        pub host: String,
+        #[bok(iter)]
+        pub headers: BTreeMap<String, String>,
+        #[bok(iter, exact)]
+        pub ports: Vec<u16>,
+        #[bok(with(skip))]
+        pub internal: usize,
+    }
+"})]
+#[case::nested_custom_prefix_and_generics(indoc! {r#"
+    #[derive(With)]
+    #[bok(with(prefix = "set_"), vis = pub(crate))]
+    pub struct Config<'a, T: Clone>
+    where
+        T: Send,
+    {
+        #[bok(nested)]
+        pub http: HttpConfig,
+        #[bok(nested)]
+        pub tls: Option<TlsConfig>,
+        #[bok(map = |secs: u64| Duration::from_secs(secs))]
+        pub timeout: Duration,
+        #[bok(with(rename = "tag"))]
+        pub r#type: &'a str,
+        #[bok(with(no_prefix))]
+        pub payload: T,
+    }
+"#})]
+#[case::const_and_deprecated(indoc! {r#"
+    #[deprecated(since = "0.0.1", note = "use NextConst")]
+    #[derive(With)]
+    #[bok(const)]
+    pub struct ConstWith {
+        pub port: u16,
+        pub tls: bool,
+        pub tag: Option<&'static str>,
+    }
+"#})]
+#[case::per_field_const(indoc! {"
+    #[derive(With)]
+    pub struct MixedConstWith {
+        pub label: String,
+        #[bok(with(const))]
+        pub mask: char,
+        #[bok(with(const, no_prefix))]
+        pub port: u16,
+    }
+"})]
+#[case::struct_const_field_opt_out(indoc! {"
+    #[derive(With)]
+    #[bok(const)]
+    pub struct OptOutConstWith {
+        pub port: u16,
+        #[bok(with(no_const))]
+        pub host: String,
+    }
+"})]
+#[case::parity_extras_and_accumulators(indoc! {r#"
+    #[derive(With)]
+    #[bok(nested, on(String, exact))]
+    pub struct ExtraAccums {
+        pub child: Child,
+        pub opt_child: Option<Child>,
+        #[bok(no_nested)]
+        pub label: String,
+        #[bok(no_nested, each = "add_port")]
+        pub ports: Vec<u16>,
+        #[bok(no_nested, each = "add_tag", into)]
+        pub tags: BTreeSet<String>,
+        #[bok(no_nested, each = "put_num", exact)]
+        pub nums: BTreeMap<u8, u16>,
+        #[bok(no_nested, each = "header")]
+        pub headers: BTreeMap<String, String>,
+        pub quiet: bool,
+    }
+"#})]
+#[case::conversions_and_results(indoc! {r"
+    #[derive(With)]
+    pub struct ExtraConversions {
+        #[bok(iter)]
+        pub list: Vec<u8>,
+        #[bok(into)]
+        pub from_val: String,
+        #[bok(try_into)]
+        pub small: u8,
+        #[bok(from_str)]
+        pub parsed: u16,
+        #[bok(clone)]
+        pub cloned: String,
+        #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+        pub opt_checked: Option<u16>,
+        #[bok(map = |raw: &str| -> Result<u16, ParseIntError> { raw.parse() })]
+        pub stored_res: Result<u16, ParseIntError>,
+    }
+"})]
+#[case::selection_only_named(indoc! {"
+    #[derive(With)]
+    #[bok(with(only(mask, port)))]
+    pub struct Selected {
+        pub host: String,
+        #[bok(with(const))]
+        pub mask: char,
+        pub port: u16,
+    }
+"})]
+#[case::selection_only_marked(indoc! {"
+    #[derive(With)]
+    #[bok(with(only))]
+    pub struct Marked {
+        pub host: String,
+        #[bok(with)]
+        pub port: u16,
+    }
+"})]
+fn expands_with_scenarios(#[context] ctx: Context, #[case] source: &str) {
+    let output = render_expansion(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
 #[rstest]

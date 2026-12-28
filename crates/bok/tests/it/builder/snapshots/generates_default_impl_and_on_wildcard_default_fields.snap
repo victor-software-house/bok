@@ -1,0 +1,25 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+(
+    DefaultedConfig {
+        port: 8080,
+        verbose: false,
+        tag: None,
+    },
+    DefaultedConfig {
+        port: 8080,
+        verbose: true,
+        tag: None,
+    },
+    DefaultedConfig {
+        port: 8080,
+        verbose: false,
+        tag: None,
+    },
+    AllOptionalViaOn {
+        host: "",
+        port: 9000,
+        retries: 0,
+    },
+)

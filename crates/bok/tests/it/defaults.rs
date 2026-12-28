@@ -7,6 +7,11 @@ mod toml_defaults {
     use std::time::Duration;
 
     use bok::{Defaults, With};
+    use insta::assert_debug_snapshot;
+    use insta::internals::SettingsBindDropGuard;
+    use rstest::rstest;
+
+    use crate::common::it_snapshots;
 
     #[derive(Clone, Copy, Debug, PartialEq, Defaults)]
     #[bok(file = "tests/fixtures/defaults.toml", section = "service", const)]
@@ -50,49 +55,22 @@ mod toml_defaults {
         runtime_counter: usize,
     }
 
-    #[test]
-    fn loads_const_toml_defaults_at_compile_time() {
-        assert_eq!(CONST_PORT, 8080);
-        assert_eq!(CONST_TIMEOUT, Duration::from_secs(15));
-
-        let svc = ServiceDefaults::default();
-        assert_eq!(svc.name, "bok-service");
-        assert!(svc.enabled);
-        assert_eq!(svc.delimiter, ',');
-        assert_eq!(svc.max_conns.get(), 64);
-        assert_eq!(svc.allowed_hosts, &["localhost", "127.0.0.1"]);
-        assert_eq!(svc.ports, [80, 443]);
-        assert!((svc.ratio - 0.75).abs() < f64::EPSILON);
-        assert_eq!(svc.optional_tag, None);
+    #[rstest]
+    fn loads_const_toml_defaults_at_compile_time(_it_snapshots: SettingsBindDropGuard) {
+        assert_eq!((CONST_PORT, CONST_TIMEOUT), (8080, Duration::from_secs(15)));
+        assert_debug_snapshot!(ServiceDefaults::default());
     }
 
-    #[test]
-    fn loads_nested_toml_defaults_and_composes_with_derive_with() {
+    #[rstest]
+    fn loads_nested_toml_defaults_and_composes_with_derive_with(
+        _it_snapshots: SettingsBindDropGuard,
+    ) {
         let base = HttpDefaults::default();
-        assert_eq!(base.host, "api.example.com");
-        assert_eq!(base.ca_bundle, PathBuf::from("/etc/ssl/cert.pem"));
-        assert_eq!(base.connect_timeout, Duration::from_millis(250));
-        assert_eq!(
-            base.tags,
-            BTreeSet::from([String::from("fast"), String::from("typed")])
-        );
-        assert_eq!(
-            base.headers,
-            BTreeMap::from([
-                (String::from("accept"), String::from("application/json")),
-                (String::from("x-client"), String::from("bok")),
-            ])
-        );
-        assert!(!base.tls.allow_insecure);
-        assert_eq!(base.tls.min_version, "1.3");
-        assert_eq!(base.retries, 5);
-        assert_eq!(base.runtime_counter, 0);
-
         let tuned = base
+            .clone()
             .with_host("staging.example.com")
             .with_tls(TlsDefaults::with_allow_insecure);
-        assert_eq!(tuned.host, "staging.example.com");
-        assert!(tuned.tls.allow_insecure);
+        assert_debug_snapshot!((base, tuned));
     }
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,55 +137,33 @@ mod toml_defaults {
         ttl_secs: u16,
     }
 
-    #[test]
-    fn loads_inline_tables_array_of_tables_and_extended_containers() {
-        assert_eq!(CONST_OVERRIDE_COUNT, 2);
-        assert_eq!(FIRST_MASK, "*.internal");
-        assert_eq!(
-            ConstInlineDnsDefaults::DEFAULTS.upstream.host,
-            "dns.example.com"
-        );
-        assert_eq!(ConstInlineDnsDefaults::DEFAULTS.upstream.port, 853);
-        assert_eq!(
-            ConstInlineDnsDefaults::DEFAULTS.overrides[1],
-            StaticOverride {
-                mask: "*.staging",
-                ip: "198.51.100.53",
-            }
-        );
-
-        let rt = RuntimeInlineDnsDefaults::default();
-        assert_eq!(rt.ttl_secs, 300);
-        assert_eq!(&*rt.fallback, "1.1.1.1");
-        assert_eq!(
-            rt.queue,
-            VecDeque::from([String::from("primary"), String::from("secondary")])
-        );
-        assert_eq!(
-            rt.upstream,
-            RouteEntry {
-                host: String::from("dns.example.com"),
-                port: 853,
-            }
-        );
-        assert_eq!(rt.overrides.len(), 2);
-        assert_eq!(rt.routes.get("api").map(|r| r.port), Some(8443));
-        assert_eq!(
-            rt.routes.get("web").map(|r| r.host.as_str()),
-            Some("web.internal")
-        );
-        assert_eq!(rt.missing_optional_route, None);
+    #[rstest]
+    fn loads_inline_tables_array_of_tables_and_extended_containers(
+        _it_snapshots: SettingsBindDropGuard,
+    ) {
+        assert_eq!((CONST_OVERRIDE_COUNT, FIRST_MASK), (2, "*.internal"));
+        assert_debug_snapshot!((
+            ConstInlineDnsDefaults::DEFAULTS,
+            RuntimeInlineDnsDefaults::default(),
+        ));
     }
 
-    #[test]
+    #[rstest]
     #[expect(deprecated, reason = "exercises Defaults on a deprecated struct")]
     fn compiles_cleanly_for_deprecated_defaults_struct() {
         assert_eq!(DeprecatedDefaultsTarget::default().ttl_secs, 300);
     }
 
     #[cfg(feature = "getter")]
-    #[test]
-    fn loads_multiple_named_presets_into_one_struct_without_twin_types() {
+    #[rstest]
+    #[case::unicode(true, "›", "✓", '•')]
+    #[case::ascii(false, ">", "+", '*')]
+    fn loads_multiple_named_presets_into_one_struct(
+        #[case] use_unicode: bool,
+        #[case] pointer: &str,
+        #[case] done: &str,
+        #[case] mask: char,
+    ) {
         use bok::Getter;
 
         #[derive(Clone, Debug, PartialEq, Eq, Defaults, With, Getter)]
@@ -231,18 +187,22 @@ mod toml_defaults {
             glyphs.mask('#')
         }
 
-        let uni = PromptGlyphs::unicode();
-        assert_eq!(uni, PromptGlyphs::default());
-        assert_eq!(uni.pointer_glyph(), "›");
-        assert_eq!(uni.done_glyph(), "✓");
-        assert_eq!(uni.mask_char(), '•');
-
-        let ascii = PromptGlyphs::ascii();
-        assert_eq!(ascii.pointer_glyph(), ">");
-        assert_eq!(ascii.done_glyph(), "+");
-        assert_eq!(ascii.mask_char(), '*');
-
-        assert_eq!(override_mask(ascii).mask_char(), '#');
+        let glyphs = if use_unicode {
+            let uni = PromptGlyphs::unicode();
+            assert_eq!(uni, PromptGlyphs::default());
+            uni
+        } else {
+            PromptGlyphs::ascii()
+        };
+        assert_eq!(
+            (
+                glyphs.pointer_glyph(),
+                glyphs.done_glyph(),
+                glyphs.mask_char()
+            ),
+            (pointer, done, mask)
+        );
+        assert_eq!(override_mask(glyphs).mask_char(), '#');
     }
 }
 
@@ -252,6 +212,11 @@ mod yaml_defaults {
     use std::time::Duration;
 
     use bok::Defaults;
+    use insta::assert_debug_snapshot;
+    use insta::internals::SettingsBindDropGuard;
+    use rstest::rstest;
+
+    use crate::common::it_snapshots;
 
     #[derive(Clone, Debug, PartialEq, Eq)]
     struct Port(u16);
@@ -277,21 +242,11 @@ mod yaml_defaults {
         read_timeout: Duration,
     }
 
-    #[test]
-    fn loads_yaml_defaults_with_named_preset_dot_key_and_custom_with() {
-        let preset = YamlHttpDefaults::yaml_preset();
-        assert_eq!(preset.host, "yaml.example.com");
-        assert_eq!(preset.port, Port(9090));
-        assert!(preset.enabled);
-        assert_eq!(preset.timeout, Duration::from_secs(120));
-        assert_eq!(preset.label, "yaml-preset");
-        assert_eq!(preset.tags, vec!["yaml", "zero-runtime"]);
-        assert_eq!(
-            preset.headers,
-            BTreeMap::from([(String::from("accept"), String::from("application/yaml"))])
-        );
-        assert_eq!(preset.optional_banner, None);
-        assert_eq!(preset.read_timeout, Duration::from_millis(500));
+    #[rstest]
+    fn loads_yaml_defaults_with_named_preset_dot_key_and_custom_with(
+        _it_snapshots: SettingsBindDropGuard,
+    ) {
+        assert_debug_snapshot!(YamlHttpDefaults::yaml_preset());
     }
 
     #[derive(Clone, Debug, PartialEq, Eq, Defaults)]
@@ -307,18 +262,18 @@ mod yaml_defaults {
         port: u16,
     }
 
-    #[test]
+    #[rstest]
     fn emits_named_runtime_constructor_alongside_default_impl() {
+        let preset = RuntimeNamedDefault::preset();
+        assert_eq!(preset, RuntimeNamedDefault::default());
         assert_eq!(
-            RuntimeNamedDefault::preset(),
-            RuntimeNamedDefault::default()
+            (preset.host.as_str(), preset.port),
+            ("yaml.example.com", 9090)
         );
-        assert_eq!(RuntimeNamedDefault::preset().host, "yaml.example.com");
-        assert_eq!(RuntimeNamedDefault::preset().port, 9090);
     }
 
     #[cfg(feature = "getter")]
-    #[test]
+    #[rstest]
     fn omits_unrequested_defaults_method_to_avoid_field_and_method_collisions() {
         use bok::Getter;
 

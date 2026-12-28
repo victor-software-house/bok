@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/getter.rs
+---
+host=api.example.com secret=s3cr3t

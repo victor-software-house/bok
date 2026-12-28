@@ -1,0 +1,36 @@
+---
+source: crates/bok/tests/it/partial.rs
+---
+(
+    PartialServiceConfig {
+        host: Some(
+            "staging.example.com",
+        ),
+        port: Some(
+            8443,
+        ),
+        ca_bundle: None,
+        tls: Some(
+            PartialTlsConfig {
+                allow_insecure: Some(
+                    true,
+                ),
+                min_version: Some(
+                    "1.3",
+                ),
+            },
+        ),
+    },
+    ServiceConfig {
+        host: "staging.example.com",
+        port: 8443,
+        ca_bundle: Some(
+            "/etc/ssl/ca.pem",
+        ),
+        tls: TlsConfig {
+            allow_insecure: true,
+            min_version: "1.3",
+        },
+        runtime_id: 99,
+    },
+)

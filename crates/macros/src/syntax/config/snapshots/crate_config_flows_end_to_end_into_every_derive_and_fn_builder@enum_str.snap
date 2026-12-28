@@ -1,0 +1,60 @@
+---
+source: crates/macros/src/syntax/config/tests.rs
+expression: rendered
+---
+impl AuditEvent {
+    /// All variants of `AuditEvent` in declaration order.
+    pub const VARIANTS: &'static [Self] = &[Self::UserCreated, Self::OrderPaid];
+    /// Canonical string names of every `AuditEvent` variant.
+    pub const NAMES: &'static [&'static str] = &["user_created", "order_paid"];
+    /// Canonical names and aliases of every `AuditEvent` variant.
+    pub const ALL_NAMES: &'static [&'static str] = &["user_created", "order_paid"];
+    /// Returns the canonical string name of this variant.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match *self {
+            Self::UserCreated => "user_created",
+            Self::OrderPaid => "order_paid",
+        }
+    }
+    /// Parses a string into a variant at compile time or run time.
+    #[must_use]
+    pub const fn parse_str(input: &str) -> ::core::option::Option<Self> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        match ::core::primitive::str::as_bytes(input) {
+            b"user_created" => ::core::option::Option::Some(Self::UserCreated),
+            b"order_paid" => ::core::option::Option::Some(Self::OrderPaid),
+            _ => ::core::option::Option::None,
+        }
+    }
+}
+impl ::core::convert::AsRef<str> for AuditEvent {
+    fn as_ref(&self) -> &str {
+        Self::as_str(self)
+    }
+}
+impl ::core::fmt::Display for AuditEvent {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        ::core::fmt::Formatter::write_str(f, Self::as_str(self))
+    }
+}
+impl ::core::str::FromStr for AuditEvent {
+    type Err = ::custom_bok::ParseEnumError;
+    fn from_str(input: &str) -> ::core::result::Result<Self, Self::Err> {
+        let input = ::core::primitive::str::trim_ascii(input);
+        match input {
+            "user_created" => ::core::result::Result::Ok(Self::UserCreated),
+            "order_paid" => ::core::result::Result::Ok(Self::OrderPaid),
+            _ => {
+                ::core::result::Result::Err(
+                    ::custom_bok::ParseEnumError::for_input(
+                        ::core::stringify!(AuditEvent),
+                        input,
+                        Self::NAMES,
+                        ::custom_bok::CaseSensitivity::Sensitive,
+                    ),
+                )
+            }
+        }
+    }
+}

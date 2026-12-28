@@ -1,0 +1,7 @@
+---
+source: crates/bok/tests/it/enum_str.rs
+---
+(
+    "invalid OutputFormat \"jsno\"; did you mean `json`?; expected one of: json, yaml, ndjson, http2-stream",
+    "unknown value \"jsno\"; did you mean \"json\"?; expected one of: json, yaml, ndjson, http2-stream",
+)

@@ -1,0 +1,20 @@
+---
+source: crates/bok/tests/it/with.rs
+---
+ErgonomicWith {
+    exact_name: "exact",
+    tags: [
+        "fast",
+        "typed",
+    ],
+    headers: {
+        "accept": "json",
+    },
+    ports: [
+        443,
+    ],
+    port: 8080,
+    small: 7,
+    cloned: "shared",
+    quiet: true,
+}

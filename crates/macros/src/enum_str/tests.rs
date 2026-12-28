@@ -21,65 +21,49 @@ fn expand_error(source: &str) -> String {
         .to_string()
 }
 
-#[test]
-fn expands_default_kebab_case_with_rename_and_aliases() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(EnumStr)]
-        pub enum OutputFormat {
-            Json,
-            #[bok(alias = "yml")]
-            Yaml,
-            #[bok(rename = "ndjson")]
-            JsonLines,
-            Http2Stream,
-        }
-    "#});
-    assert_snapshot!("enum_str_default_kebab_and_aliases", output);
-}
-
-#[test]
-fn expands_case_insensitive_custom_crate_and_snake_case() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(EnumStr)]
-        #[bok(rename_all = "snake_case", case_insensitive, no_display, crate = my_bok)]
-        pub(crate) enum LogLevel {
-            #[bok(alias = "warn")]
-            Warning,
-            HTTPTrace,
-        }
-    "#});
-    assert_snapshot!("enum_str_case_insensitive_snake_case", output);
-}
-
-#[test]
-fn expands_copy_receiver_for_as_str() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(EnumStr)]
-        #[bok(rename_all = "lowercase", copy, no_from_str)]
-        pub enum Provider {
-            Exa,
-            DuckDuckGo,
-        }
-    "#});
-    assert_snapshot!("enum_str_copy_receiver", output);
-}
-
-#[test]
-fn expands_trim_custom_err_deprecated_and_empty_enum() {
-    let trimmed = render_expansion(indoc! {r#"
-        #[deprecated(since = "0.0.1", note = "use NextMode")]
-        #[derive(EnumStr)]
-        #[bok(trim, case_insensitive, err = CustomErr, rename_all = "camelCase")]
-        pub enum TrimmedMode {
-            #[bok(alias = "f")]
-            FastPath,
-            SafePath,
-        }
-    "#});
-    assert_snapshot!("enum_str_trim_custom_err_deprecated", trimmed);
-
-    let empty = render_expansion("pub enum EmptySignal {}");
-    assert_snapshot!("enum_str_empty", empty);
+#[rstest]
+#[case::default_kebab_and_aliases(indoc! {r#"
+    #[derive(EnumStr)]
+    pub enum OutputFormat {
+        Json,
+        #[bok(alias = "yml")]
+        Yaml,
+        #[bok(rename = "ndjson")]
+        JsonLines,
+        Http2Stream,
+    }
+"#})]
+#[case::case_insensitive_snake_case(indoc! {r#"
+    #[derive(EnumStr)]
+    #[bok(rename_all = "snake_case", case_insensitive, no_display, crate = my_bok)]
+    pub(crate) enum LogLevel {
+        #[bok(alias = "warn")]
+        Warning,
+        HTTPTrace,
+    }
+"#})]
+#[case::copy_receiver(indoc! {r#"
+    #[derive(EnumStr)]
+    #[bok(rename_all = "lowercase", copy, no_from_str)]
+    pub enum Provider {
+        Exa,
+        DuckDuckGo,
+    }
+"#})]
+#[case::trim_custom_err_deprecated(indoc! {r#"
+    #[deprecated(since = "0.0.1", note = "use NextMode")]
+    #[derive(EnumStr)]
+    #[bok(trim, case_insensitive, err = CustomErr, rename_all = "camelCase")]
+    pub enum TrimmedMode {
+        #[bok(alias = "f")]
+        FastPath,
+        SafePath,
+    }
+"#})]
+#[case::empty("pub enum EmptySignal {}")]
+fn expands_enum_str_scenarios(#[context] ctx: Context, #[case] source: &str) {
+    let output = render_expansion(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
 #[rstest]

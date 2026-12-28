@@ -1,0 +1,4 @@
+---
+source: crates/bok/tests/it/getter.rs
+---
+id=7 url=https://example.com/m/7 hidden=nope

@@ -1,0 +1,23 @@
+---
+source: crates/bok/tests/it/builder/parity.rs
+---
+(
+    ConstEndpoint {
+        host: "const.example.com",
+        port: 8443,
+        tls: true,
+        retries: 3,
+        label: Some(
+            "edge",
+        ),
+    },
+    ConstEndpoint {
+        host: "const.example.com",
+        port: 9443,
+        tls: false,
+        retries: 3,
+        label: Some(
+            "edge",
+        ),
+    },
+)

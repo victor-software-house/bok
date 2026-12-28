@@ -1,0 +1,21 @@
+---
+source: crates/bok/tests/it/with.rs
+---
+StructNestedParent {
+    primary: NestedChild {
+        host: "a.example.com",
+        port: 443,
+    },
+    backup: Some(
+        NestedChild {
+            host: "b.example.com",
+            port: 0,
+        },
+    ),
+    non_default: Some(
+        NonDefaultTag(
+            "canary",
+        ),
+    ),
+    label: "cluster",
+}

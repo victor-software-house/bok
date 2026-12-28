@@ -1,0 +1,11 @@
+---
+source: crates/bok/tests/it/builder.rs
+---
+(
+    "bok-service",
+    9443,
+    true,
+    Some(
+        "canary",
+    ),
+)

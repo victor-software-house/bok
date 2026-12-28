@@ -1,6 +1,6 @@
 //! Expansion and error snapshot tests for `#[derive(bok::Partial)]`.
 
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use insta::assert_snapshot;
 use rstest::{Context, rstest};
 use syn::{DeriveInput, File, parse_str, parse2};
@@ -27,90 +27,85 @@ fn expand_error(source: &str) -> String {
         .to_string()
 }
 
-#[test]
-fn expands_basic_partial_flattening_options_and_nested() {
-    let output = render_expansion(indoc! {"
-        #[derive(Partial)]
-        #[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
-        pub struct ServiceConfig {
-            /// Target hostname.
-            pub host: String,
-            pub port: u16,
-            pub tls_ca: Option<PathBuf>,
-            #[bok(partial(nested))]
-            pub http: net::HttpConfig,
-            #[bok(partial(skip))]
-            pub runtime_id: u64,
-        }
-    "});
-    assert_snapshot!("partial_basic_flattened_and_nested", output);
+#[rstest]
+#[case::basic_flattened_and_nested(indoc! {"
+    #[derive(Partial)]
+    #[bok(partial(derive(Clone, Debug, PartialEq, Eq)))]
+    pub struct ServiceConfig {
+        /// Target hostname.
+        pub host: String,
+        pub port: u16,
+        pub tls_ca: Option<PathBuf>,
+        #[bok(partial(nested))]
+        pub http: net::HttpConfig,
+        #[bok(partial(skip))]
+        pub runtime_id: u64,
+    }
+"})]
+#[case::custom_name_wrap_option_and_attrs(indoc! {r#"
+    #[derive(Partial)]
+    #[deprecated = "use V2"]
+    #[bok(partial(
+        name = "ConfigPatch", vis = pub(crate), no_default, wrap_option,
+        derive(Clone, Debug), attr(serde(default, deny_unknown_fields))
+    ))]
+    pub struct Config<'a, T: Clone, const N: usize> {
+        pub label: &'a str,
+        pub maybe_tag: Option<String>,
+        #[bok(partial(flatten_option, attr(serde(alias = "owner_name"))))]
+        pub owner: Option<String>,
+        #[bok(partial(nested = CustomChildPatch<T>))]
+        pub child: Child<T>,
+        #[cfg(feature = "extra")]
+        pub fixed: [u8; N],
+    }
+"#})]
+#[case::all_skipped(indoc! {"
+    #[derive(Partial)]
+    pub struct AllSkipped {
+        #[bok(partial(skip))]
+        pub internal: u64,
+    }
+"})]
+#[case::selection_only_named(indoc! {"
+    #[derive(Partial)]
+    #[bok(partial(only(host, port)))]
+    pub struct OnlySelected {
+        pub host: String,
+        pub port: u16,
+        pub runtime_id: u64,
+    }
+"})]
+#[case::selection_except(indoc! {"
+    #[derive(Partial)]
+    #[bok(partial(except(runtime_id)))]
+    pub struct ExceptSelected {
+        pub host: String,
+        pub runtime_id: u64,
+    }
+"})]
+#[case::field_only_deprecated(indoc! {r#"
+    #[derive(Partial)]
+    pub struct FieldDep {
+        #[deprecated = "use new_port"]
+        pub old_port: u16,
+        pub new_port: u16,
+    }
+"#})]
+#[case::complex_generics(indoc! {"
+    #[derive(Partial)]
+    pub struct Complex<'a, T, U> {
+        pub cb: fn(input: T) -> &'a [U; 4],
+        pub iter: Box<dyn Iterator<Item = T> + 'a>,
+    }
+"})]
+fn expands_partial_scenarios(#[context] ctx: Context, #[case] source: &str) {
+    let output = render_expansion(source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
-#[test]
-fn expands_custom_name_wrap_option_attrs_generics_and_deprecated() {
-    let output = render_expansion(indoc! {r#"
-        #[derive(Partial)]
-        #[deprecated = "use V2"]
-        #[bok(partial(
-            name = "ConfigPatch",
-            vis = pub(crate),
-            no_default,
-            wrap_option,
-            derive(Clone, Debug),
-            attr(serde(default, deny_unknown_fields))
-        ))]
-        pub struct Config<'a, T: Clone, const N: usize> {
-            pub label: &'a str,
-            pub maybe_tag: Option<String>,
-            #[bok(partial(flatten_option, attr(serde(alias = "owner_name"))))]
-            pub owner: Option<String>,
-            #[bok(partial(nested = CustomChildPatch<T>))]
-            pub child: Child<T>,
-            #[cfg(feature = "extra")]
-            pub fixed: [u8; N],
-        }
-    "#});
-    assert_snapshot!("partial_custom_name_wrap_option_and_attrs", output);
-}
-
-#[test]
-fn expands_empty_and_all_skipped_struct_cleanly() {
-    let output = render_expansion(indoc! {"
-        #[derive(Partial)]
-        pub struct AllSkipped {
-            #[bok(partial(skip))]
-            pub internal: u64,
-        }
-    "});
-    assert_snapshot!("partial_all_skipped", output);
-}
-
-#[test]
-fn expands_partial_field_selection() {
-    let only_named = render_expansion(indoc! {"
-        #[derive(Partial)]
-        #[bok(partial(only(host, port)))]
-        pub struct OnlySelected {
-            pub host: String,
-            pub port: u16,
-            pub runtime_id: u64,
-        }
-    "});
-    assert_snapshot!("partial_selection_only_named", only_named);
-
-    let except_named = render_expansion(indoc! {"
-        #[derive(Partial)]
-        #[bok(partial(except(runtime_id)))]
-        pub struct ExceptSelected {
-            pub host: String,
-            pub runtime_id: u64,
-        }
-    "});
-    assert_snapshot!("partial_selection_except", except_named);
-}
-
-#[test]
-fn expands_with_crate_config_prefix_suffix_and_derives() {
+#[rstest]
+fn expands_with_crate_config_prefix_suffix_and_derives(#[context] ctx: Context) {
     let manifest = indoc! {r#"
         [package]
         name = "demo"
@@ -135,42 +130,26 @@ fn expands_with_crate_config_prefix_suffix_and_derives() {
         "},
         &config,
     );
-    assert_snapshot!("partial_crate_config_suffix_and_derives", output);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
-#[test]
-fn expands_field_only_deprecated_without_target_expect() {
-    let output = render_expansion(indoc! {r#"
+#[rstest]
+#[case::top_first("#[bok(vis = pub, no_default, partial(vis = pub(crate), default))]")]
+#[case::scoped_first("#[bok(partial(vis = pub(crate), default), vis = pub, no_default)]")]
+fn scoped_vis_and_default_override_top_level_in_either_order(
+    #[context] ctx: Context,
+    #[case] struct_attr: &str,
+) {
+    let source = formatdoc! {"
         #[derive(Partial)]
-        pub struct FieldDep {
-            #[deprecated = "use new_port"]
-            pub old_port: u16,
-            pub new_port: u16,
-        }
-    "#});
-    assert_snapshot!("partial_field_only_deprecated", output);
-}
-
-#[test]
-fn scoped_vis_and_default_override_top_level_in_either_order() {
-    let top_first = render_expansion(indoc! {"
-        #[derive(Partial)]
-        #[bok(vis = pub, no_default, partial(vis = pub(crate), default))]
-        pub struct OrderCheck {
+        {struct_attr}
+        pub struct OrderCheck {{
             #[bok(partial(vis = pub(crate)))]
             pub host: String,
-        }
-    "});
-    let scoped_first = render_expansion(indoc! {"
-        #[derive(Partial)]
-        #[bok(partial(vis = pub(crate), default), vis = pub, no_default)]
-        pub struct OrderCheck {
-            #[bok(partial(vis = pub(crate)))]
-            pub host: String,
-        }
-    "});
-    assert_eq!(top_first, scoped_first);
-    assert_snapshot!("partial_scoped_overrides_top_level", top_first);
+        }}
+    "};
+    let output = render_expansion(&source);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(output));
 }
 
 #[rstest]
@@ -226,16 +205,4 @@ fn scoped_vis_and_default_override_top_level_in_either_order() {
 fn rejects_invalid_partial_inputs(#[context] ctx: Context, #[case] source: &str) {
     let err = expand_error(source);
     snapshot_case_settings(&ctx).bind(|| assert_snapshot!(err));
-}
-
-#[test]
-fn accepts_generics_inside_groups_fn_ptrs_and_trait_objects() {
-    let output = render_expansion(indoc! {"
-        #[derive(Partial)]
-        pub struct Complex<'a, T, U> {
-            pub cb: fn(input: T) -> &'a [U; 4],
-            pub iter: Box<dyn Iterator<Item = T> + 'a>,
-        }
-    "});
-    assert_snapshot!("partial_complex_generics", output);
 }

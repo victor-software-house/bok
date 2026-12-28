@@ -3,8 +3,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use bok::With;
-use insta::assert_snapshot;
-use rstest::rstest;
+use insta::internals::SettingsBindDropGuard;
+use insta::{assert_debug_snapshot, assert_snapshot};
+use rstest::{fixture, rstest};
+
+use crate::common::it_snapshots;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
 struct TlsConfig {
@@ -87,126 +90,6 @@ mod bool_param_opt_in {
     }
 }
 
-#[test]
-fn updates_flat_nested_option_flag_and_collection_fields() {
-    let base = AppConfig::default().with_http(|http| {
-        http.with_timeout(Duration::from_secs(10))
-            .with_allow_private_hosts()
-            .with_user_agent("bok/0.1")
-            .with_host(String::from("example.com"))
-            .with_ports([80, 443])
-            .with_tags(["fast", "typed"])
-            .with_headers([("x-client", "bok"), ("accept", "application/json")])
-    });
-
-    assert_eq!(base.http.timeout, Duration::from_secs(10));
-    assert!(base.http.allow_private_hosts);
-    assert_eq!(base.http.user_agent.as_deref(), Some("bok/0.1"));
-    assert_eq!(base.http.host, "example.com");
-    assert_eq!(base.http.ports, vec![80, 443]);
-    assert_eq!(
-        base.http.tags,
-        BTreeSet::from([String::from("fast"), String::from("typed")])
-    );
-    assert_eq!(
-        base.http.headers,
-        BTreeMap::from([
-            (String::from("accept"), String::from("application/json")),
-            (String::from("x-client"), String::from("bok")),
-        ])
-    );
-    assert_eq!(base.http.skipped, 0);
-
-    let updated = base
-        .clone()
-        .with_http(|http| http.without_allow_private_hosts().without_user_agent())
-        .with_tls(|tls| {
-            tls.with_ca_bundle("/etc/ssl/cert.pem")
-                .with_allow_insecure()
-        })
-        .with_shutdown_grace(30)
-        .with_endpoint(("localhost", 8080))
-        .with_type("service")
-        .with_env_name("staging");
-
-    assert_eq!(
-        AppConfig::default().with_shutdown_grace(0).shutdown_grace,
-        Duration::from_secs(1)
-    );
-
-    assert!(base.http.allow_private_hosts);
-    assert!(!updated.http.allow_private_hosts);
-    assert_eq!(updated.http.user_agent, None);
-    assert_eq!(
-        updated.tls,
-        Some(TlsConfig {
-            ca_bundle: Some(PathBuf::from("/etc/ssl/cert.pem")),
-            allow_insecure: true,
-        })
-    );
-    assert_eq!(updated.shutdown_grace, Duration::from_secs(30));
-    assert_eq!(updated.endpoint, "localhost:8080");
-    assert_eq!(updated.r#type, "service");
-    assert_eq!(updated.environment, "staging");
-
-    let cleared = updated.without_tls();
-    assert_eq!(cleared.tls, None);
-}
-
-#[rstest]
-#[case::some(Some("custom-agent"), Some("custom-agent"))]
-#[case::none(None::<&str>, None)]
-fn maybe_setter_updates_optional_field(
-    #[case] input: Option<&str>,
-    #[case] expected: Option<&str>,
-) {
-    let cfg = HttpConfig::default()
-        .with_user_agent("initial")
-        .maybe_user_agent(input);
-    assert_eq!(cfg.user_agent.as_deref(), expected);
-}
-
-#[test]
-fn supports_no_prefix_struct_into_lifetimes_generics_and_raw_keywords() {
-    let cfg = BareConfig {
-        label: "initial",
-        retries: 0,
-        payload: String::new(),
-        r#type: String::new(),
-    }
-    .label("updated")
-    .retries(3_u8)
-    .payload("owned")
-    .r#type("worker");
-
-    assert_eq!(cfg.label, "updated");
-    assert_eq!(cfg.retries, 3);
-    assert_eq!(cfg.payload, "owned");
-    assert_eq!(cfg.r#type, "worker");
-}
-
-#[test]
-fn supports_custom_prefix_struct_exact_and_field_overrides() {
-    let cfg = ExactPrefixedConfig::default()
-        .set_name(String::from("primary"))
-        .set_alias("secondary")
-        .bare_tag(7);
-
-    assert_eq!(cfg.name, "primary");
-    assert_eq!(cfg.alias, "secondary");
-    assert_eq!(cfg.bare_tag, 7);
-}
-
-#[test]
-fn supports_explicit_bool_param_opt_in() {
-    use bool_param_opt_in::Flags;
-
-    let enabled = Flags::default().with_keep_alive(true);
-    assert!(enabled.keep_alive);
-    let disabled = enabled.with_keep_alive(false);
-    assert!(!disabled.keep_alive);
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, With)]
 #[bok(const)]
 struct ConstWithConfig {
@@ -271,28 +154,125 @@ struct DeprecatedWithTarget {
     active: bool,
 }
 
-#[test]
-fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
+#[fixture]
+fn base_app_config() -> AppConfig {
+    AppConfig::default().with_http(|http| {
+        http.with_timeout(Duration::from_secs(10))
+            .with_allow_private_hosts()
+            .with_user_agent("bok/0.1")
+            .with_host(String::from("example.com"))
+            .with_ports([80, 443])
+            .with_tags(["fast", "typed"])
+            .with_headers([("x-client", "bok"), ("accept", "application/json")])
+    })
+}
+
+#[rstest]
+fn updates_flat_nested_option_flag_and_collection_fields(
+    _it_snapshots: SettingsBindDropGuard,
+    base_app_config: AppConfig,
+) {
+    let updated = base_app_config
+        .clone()
+        .with_http(|http| http.without_allow_private_hosts().without_user_agent())
+        .with_tls(|tls| {
+            tls.with_ca_bundle("/etc/ssl/cert.pem")
+                .with_allow_insecure()
+        })
+        .with_shutdown_grace(30)
+        .with_endpoint(("localhost", 8080))
+        .with_type("service")
+        .with_env_name("staging");
+
+    let cleared = updated.clone().without_tls();
+    assert_eq!(cleared.tls, None);
+    assert_debug_snapshot!((base_app_config, updated));
+}
+
+#[rstest]
+#[case::zero_clamped(0, Duration::from_secs(1))]
+#[case::nonzero(30, Duration::from_secs(30))]
+fn maps_shutdown_grace_duration(#[case] secs: u64, #[case] expected: Duration) {
+    let cfg = AppConfig::default().with_shutdown_grace(secs);
+    assert_eq!(cfg.shutdown_grace, expected);
+}
+
+#[rstest]
+#[case::some(Some("custom-agent"), Some("custom-agent"))]
+#[case::none(None::<&str>, None)]
+fn maybe_setter_updates_optional_field(
+    #[case] input: Option<&str>,
+    #[case] expected: Option<&str>,
+) {
+    let cfg = HttpConfig::default()
+        .with_user_agent("initial")
+        .maybe_user_agent(input);
+    assert_eq!(cfg.user_agent.as_deref(), expected);
+}
+
+#[rstest]
+fn supports_no_prefix_struct_into_lifetimes_generics_and_raw_keywords(
+    _it_snapshots: SettingsBindDropGuard,
+) {
+    let cfg = BareConfig {
+        label: "initial",
+        retries: 0,
+        payload: String::new(),
+        r#type: String::new(),
+    }
+    .label("updated")
+    .retries(3_u8)
+    .payload("owned")
+    .r#type("worker");
+    assert_debug_snapshot!(cfg);
+}
+
+#[rstest]
+fn supports_custom_prefix_struct_exact_and_field_overrides(_it_snapshots: SettingsBindDropGuard) {
+    let cfg = ExactPrefixedConfig::default()
+        .set_name(String::from("primary"))
+        .set_alias("secondary")
+        .bare_tag(7);
+    assert_debug_snapshot!(cfg);
+}
+
+#[rstest]
+#[case::enable(true)]
+#[case::disable(false)]
+fn supports_explicit_bool_param_opt_in(#[case] flag: bool) {
+    use bool_param_opt_in::Flags;
+
+    let updated = Flags::default().with_keep_alive(flag);
+    assert_eq!(updated.keep_alive, flag);
+}
+
+#[rstest]
+fn evaluates_const_with_setters_at_compile_time() {
     const {
         assert!(CONST_WITH.tls, "const With enables tls");
     }
-    assert_eq!(CONST_WITH.port, 443);
-    assert_eq!(CONST_WITH.tag, Some("edge"));
+    assert_eq!(
+        CONST_WITH,
+        ConstWithConfig {
+            port: 443,
+            tls: true,
+            tag: Some("edge"),
+        }
+    );
+}
 
+#[rstest]
+fn supports_struct_nested_default_and_no_nested_override(_it_snapshots: SettingsBindDropGuard) {
     let parent = StructNestedParent::default()
         .with_primary(|child| child.with_host("a.example.com").with_port(443))
         .with_backup(|child| child.with_host("b.example.com"))
         .with_non_default(NonDefaultTag("canary"))
         .with_label("cluster");
-    assert_eq!(parent.primary.host, "a.example.com");
-    assert_eq!(parent.primary.port, 443);
-    assert_eq!(
-        parent.backup.as_ref().map(|c| c.host.as_str()),
-        Some("b.example.com")
-    );
-    assert_eq!(parent.non_default, Some(NonDefaultTag("canary")));
-    assert_eq!(parent.label, "cluster");
+    assert_debug_snapshot!(parent);
+}
 
+#[rstest]
+fn supports_each_accumulators_and_fallible_conversions(_it_snapshots: SettingsBindDropGuard) {
     let shared = String::from("shared");
     let cfg = ErgonomicWith::default()
         .with_exact_name(String::from("exact"))
@@ -308,15 +288,9 @@ fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
         .expect("7 fits in u8")
         .with_cloned(&shared)
         .with_quiet();
-    assert_eq!(cfg.exact_name, "exact");
-    assert_eq!(cfg.tags, vec!["fast", "typed"]);
-    assert_eq!(cfg.headers.get("accept").map(String::as_str), Some("json"));
-    assert_eq!(cfg.ports, vec![443]);
-    assert_eq!(cfg.port, 8080);
-    assert_eq!(cfg.small, 7);
-    assert_eq!(cfg.cloned, "shared");
-    assert!(cfg.quiet);
-    assert!(!cfg.without_quiet().quiet);
+    let cleared = cfg.clone().without_quiet();
+    assert!(!cleared.quiet);
+    assert_debug_snapshot!(cfg);
 
     let bad_port_err = ErgonomicWith::default()
         .with_port("bad")
@@ -324,14 +298,14 @@ fn supports_const_struct_nested_accumulators_conversions_and_deprecated() {
     assert_snapshot!(bad_port_err.to_string(), @"invalid digit found in string");
 }
 
-#[test]
+#[rstest]
 #[expect(deprecated, reason = "exercises With on a deprecated struct")]
 fn compiles_cleanly_for_deprecated_with_struct() {
     let val = DeprecatedWithTarget::default().with_active();
     assert!(val.active);
 }
 
-#[test]
+#[rstest]
 fn supports_per_field_const_and_field_selection() {
     #[derive(Clone, Debug, Default, PartialEq, Eq, With)]
     #[bok(with(no_prefix))]
@@ -354,14 +328,12 @@ fn supports_per_field_const_and_field_selection() {
     }
 
     let updated = set_mask_const(MixedConst::default().label("prompt"));
-    assert_eq!(updated.label, "prompt");
-    assert_eq!(updated.mask, '*');
+    assert_eq!((updated.label.as_str(), updated.mask), ("prompt", '*'));
 
     let sel = SelectedWith {
         host: String::from("fixed"),
         port: 80,
     }
     .with_port(443);
-    assert_eq!(sel.host, "fixed");
-    assert_eq!(sel.port, 443);
+    assert_eq!((sel.host.as_str(), sel.port), ("fixed", 443));
 }

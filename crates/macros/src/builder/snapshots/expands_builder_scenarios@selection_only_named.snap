@@ -1,0 +1,259 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`SelectedBuilderBuilder`].
+pub mod selected_builder_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `host`.
+        type Host: ::bok::state::FieldSlot;
+        /// Typestate slot for `port`.
+        type Port: ::bok::state::FieldSlot;
+        /// Typestate slot for `internal_id`.
+        type InternalId: ::bok::state::FieldSlot;
+        /// Typestate slot for `version`.
+        type Version: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type Host = ::bok::state::Unset;
+        type Port = ::bok::state::Unset;
+        type InternalId = ::bok::state::Unset;
+        type Version = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type Host = ::bok::state::PreSet<members::Host>;
+        type Port = ::bok::state::PreSet<members::Port>;
+        type InternalId = ::bok::state::PreSet<members::InternalId>;
+        type Version = ::bok::state::PreSet<members::Version>;
+    }
+    /// Transition marking `host` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetHost<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetHost<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetHost<S> {
+        type Host = ::bok::state::Set<members::Host>;
+        type Port = S::Port;
+        type InternalId = S::InternalId;
+        type Version = S::Version;
+    }
+    /// Transition marking `port` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetPort<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetPort<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetPort<S> {
+        type Host = S::Host;
+        type Port = ::bok::state::Set<members::Port>;
+        type InternalId = S::InternalId;
+        type Version = S::Version;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State<
+            Host: ::bok::state::AssignedSlot<members::Host>,
+            Port: ::bok::state::AssignedSlot<members::Port>,
+        > {}
+    #[diagnostic::do_not_recommend]
+    impl<S> IsComplete for S
+    where
+        S: State,
+        S::Host: ::bok::state::AssignedSlot<members::Host>,
+        S::Port: ::bok::state::AssignedSlot<members::Port>,
+    {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `host`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Host;
+        /// Field marker for `port`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Port;
+        /// Field marker for `internal_id`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct InternalId;
+        /// Field marker for `version`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Version;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`SelectedBuilder`].
+#[must_use]
+pub struct SelectedBuilderBuilder<
+    __BokState: selected_builder_builder::State = selected_builder_builder::Empty,
+> {
+    __bok_field_host: <__BokState::Host as ::bok::state::FieldSlot>::Storage<String>,
+    __bok_field_port: <__BokState::Port as ::bok::state::FieldSlot>::Storage<u16>,
+    __bok_field_internal_id: <__BokState::InternalId as ::bok::state::FieldSlot>::Storage<
+        usize,
+    >,
+    __bok_field_version: <__BokState::Version as ::bok::state::FieldSlot>::Storage<u8>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<__BokState: selected_builder_builder::State> ::core::fmt::Debug
+for SelectedBuilderBuilder<__BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(SelectedBuilderBuilder))
+            .field_with(
+                ::core::stringify!(host),
+                |f| {
+                    <__BokState::Host as ::bok::state::FieldSlot>::fmt_slot::<
+                        String,
+                    >(&self.__bok_field_host, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(port),
+                |f| {
+                    <__BokState::Port as ::bok::state::FieldSlot>::fmt_slot::<
+                        u16,
+                    >(&self.__bok_field_port, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(internal_id),
+                |f| {
+                    <__BokState::InternalId as ::bok::state::FieldSlot>::fmt_slot::<
+                        usize,
+                    >(&self.__bok_field_internal_id, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(version),
+                |f| {
+                    <__BokState::Version as ::bok::state::FieldSlot>::fmt_slot::<
+                        u8,
+                    >(&self.__bok_field_version, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<__BokState: selected_builder_builder::State> SelectedBuilderBuilder<__BokState> {
+    /// Sets `host`.
+    #[must_use]
+    pub fn host(
+        self,
+        value: impl ::core::convert::Into<String>,
+    ) -> SelectedBuilderBuilder<selected_builder_builder::SetHost<__BokState>>
+    where
+        __BokState::Host: ::bok::state::CanAssign<
+            selected_builder_builder::members::Host,
+        >,
+    {
+        SelectedBuilderBuilder {
+            __bok_field_host: ::core::convert::Into::into(value),
+            __bok_field_port: self.__bok_field_port,
+            __bok_field_internal_id: self.__bok_field_internal_id,
+            __bok_field_version: self.__bok_field_version,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `port`.
+    #[must_use]
+    pub fn port(
+        self,
+        value: u16,
+    ) -> SelectedBuilderBuilder<selected_builder_builder::SetPort<__BokState>>
+    where
+        __BokState::Port: ::bok::state::CanAssign<
+            selected_builder_builder::members::Port,
+        >,
+    {
+        SelectedBuilderBuilder {
+            __bok_field_host: self.__bok_field_host,
+            __bok_field_port: value,
+            __bok_field_internal_id: self.__bok_field_internal_id,
+            __bok_field_version: self.__bok_field_version,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Builds [`SelectedBuilder`].
+    #[must_use]
+    pub fn build(self) -> SelectedBuilder
+    where
+        __BokState::Host: ::bok::state::AssignedSlot<
+            selected_builder_builder::members::Host,
+        >,
+        __BokState::Port: ::bok::state::AssignedSlot<
+            selected_builder_builder::members::Port,
+        >,
+    {
+        SelectedBuilder {
+            host: <__BokState::Host as ::bok::state::AssignedSlot<
+                selected_builder_builder::members::Host,
+            >>::into_value(self.__bok_field_host),
+            port: <__BokState::Port as ::bok::state::AssignedSlot<
+                selected_builder_builder::members::Port,
+            >>::into_value(self.__bok_field_port),
+            internal_id: ::core::option::Option::unwrap_or_default(
+                <__BokState::InternalId as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_internal_id,
+                ),
+            ),
+            version: match <__BokState::Version as ::bok::state::FieldSlot>::into_option(
+                self.__bok_field_version,
+            ) {
+                ::core::option::Option::Some(value) => value,
+                ::core::option::Option::None => 7_u8,
+            },
+        }
+    }
+}
+impl SelectedBuilder {
+    /// Starts a new [`SelectedBuilderBuilder`] for [`SelectedBuilder`].
+    #[must_use]
+    pub fn builder() -> SelectedBuilderBuilder<selected_builder_builder::Empty> {
+        SelectedBuilderBuilder {
+            __bok_field_host: (),
+            __bok_field_port: (),
+            __bok_field_internal_id: (),
+            __bok_field_version: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`SelectedBuilderBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> SelectedBuilderBuilder<selected_builder_builder::AllSet> {
+        SelectedBuilderBuilder {
+            __bok_field_host: self.host,
+            __bok_field_port: self.port,
+            __bok_field_internal_id: self.internal_id,
+            __bok_field_version: self.version,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}

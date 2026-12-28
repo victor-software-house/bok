@@ -85,36 +85,49 @@ fn parses_valid_fn_builder_clauses(#[case] raw: &str) {
     assert_eq!(items.len(), 24);
 }
 
-#[test]
-fn parses_all_sub_grammar_clauses() {
-    let on_items = parse_list::<OnClause>(
-        "into, exact, required, overwritable, no_overwritable, default, try_into, from_str, clone",
-    )
-    .expect("valid OnClause");
-    assert_eq!(on_items.len(), 9);
-
-    let getter_items = parse_list::<GetterFieldClause>(
-        r#"name = "g", prefix = "p_", no_prefix, copy, ref, deref"#,
-    )
-    .expect("valid GetterFieldClause");
-    assert_eq!(getter_items.len(), 6);
-
-    let derives = parse_list::<DeriveTrait>("Clone, Debug, PartialEq, Eq").expect("valid derives");
-    assert_eq!(derives.len(), 4);
-
-    parse_str::<IntoFutureClause>("local").expect("local clause");
-    parse_str::<IntoFutureClause>("send").expect("send clause");
-    parse_str::<InlineClause>("default").expect("default clause");
-
-    let each_items =
-        parse_list::<EachClause>(r#"name = "add_item", into, exact"#).expect("valid EachClause");
-    assert_eq!(each_items.len(), 3);
-
-    let preset_items = parse_list::<DefaultsPresetAttr>(
-        r#"file = "a.toml", format = "toml", section = "ascii", fn_name = "ascii", const_name = "ASCII", const, no_const, default, no_default, allow_unknown, deny_unknown, vis = pub(crate)"#,
-    )
-    .expect("valid DefaultsPresetAttr");
-    assert_eq!(preset_items.len(), 12);
+#[rstest]
+#[case::on(
+    "on",
+    "into, exact, required, overwritable, no_overwritable, default, try_into, from_str, clone",
+    9
+)]
+#[case::getter(
+    "getter",
+    r#"name = "g", prefix = "p_", no_prefix, copy, ref, deref"#,
+    6
+)]
+#[case::derive("derive", "Clone, Debug, PartialEq, Eq", 4)]
+#[case::into_future_local("into_future", "local", 1)]
+#[case::into_future_send("into_future", "send", 1)]
+#[case::inline_default("inline", "default", 1)]
+#[case::each("each", r#"name = "add_item", into, exact"#, 3)]
+#[case::preset(
+    "preset",
+    r#"file = "a.toml", format = "toml", section = "ascii", fn_name = "ascii", const_name = "ASCII", const, no_const, default, no_default, allow_unknown, deny_unknown, vis = pub(crate)"#,
+    12
+)]
+fn parses_all_sub_grammar_clauses(
+    #[case] target: &str,
+    #[case] raw: &str,
+    #[case] expected_len: usize,
+) {
+    let count = match target {
+        "on" => parse_list::<OnClause>(raw).expect("valid OnClause").len(),
+        "getter" => parse_list::<GetterFieldClause>(raw)
+            .expect("valid GetterFieldClause")
+            .len(),
+        "derive" => parse_list::<DeriveTrait>(raw).expect("valid derives").len(),
+        "into_future" => usize::from(parse_str::<IntoFutureClause>(raw).is_ok()),
+        "inline" => usize::from(parse_str::<InlineClause>(raw).is_ok()),
+        "each" => parse_list::<EachClause>(raw)
+            .expect("valid EachClause")
+            .len(),
+        "preset" => parse_list::<DefaultsPresetAttr>(raw)
+            .expect("valid DefaultsPresetAttr")
+            .len(),
+        other => panic!("unexpected target {other}"),
+    };
+    assert_eq!(count, expected_len);
 }
 
 #[rstest]

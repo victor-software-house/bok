@@ -1,0 +1,73 @@
+---
+source: crates/bok/tests/it/robustness/edges.rs
+---
+(
+    WideConfig {
+        f01: "a",
+        f02: 2,
+        f03: true,
+        f04: Some(
+            "opt4",
+        ),
+        f05: 5,
+        f06: 6,
+        f07: "g",
+        f08: 8,
+        f09: Some(
+            9,
+        ),
+        f10: 10,
+        f11: "k",
+        f12: 12,
+        f13: true,
+        f14: None,
+        f15: 15,
+        f16: 16,
+        f17: "q",
+        f18: 18,
+        f19: None,
+        f20: 20,
+        f21: "u",
+        f22: 22,
+        f23: false,
+        f24: None,
+        f25: [
+            "x",
+            "y",
+        ],
+    },
+    WideConfig {
+        f01: "a",
+        f02: 202,
+        f03: true,
+        f04: Some(
+            "opt4",
+        ),
+        f05: 5,
+        f06: 6,
+        f07: "g",
+        f08: 8,
+        f09: Some(
+            9,
+        ),
+        f10: 10,
+        f11: "k",
+        f12: 12,
+        f13: true,
+        f14: None,
+        f15: 15,
+        f16: 16,
+        f17: "q",
+        f18: 18,
+        f19: None,
+        f20: 99,
+        f21: "u",
+        f22: 22,
+        f23: false,
+        f24: None,
+        f25: [
+            "x",
+            "y",
+        ],
+    },
+)

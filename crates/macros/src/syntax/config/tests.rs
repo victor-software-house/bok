@@ -99,7 +99,7 @@ fn parses_full_metadata_and_cascades_shared_defaults(
     }
 }
 
-#[test]
+#[rstest]
 fn inline_metadata_overrides_external_bok_toml() {
     let external = indoc! {r#"
         into = "into"
@@ -130,7 +130,7 @@ fn inline_metadata_overrides_external_bok_toml() {
     assert!(!cfg.dep_track().is_empty());
 }
 
-#[test]
+#[rstest]
 fn external_section_overrides_manifest_root_shared_keys() {
     let external = indoc! {r#"
         into = "into"
@@ -289,8 +289,15 @@ fn rejects_invalid_crate_config(#[context] ctx: Context, #[case] raw: &str) {
     feature = "enum-str"
 ))]
 #[rstest]
+#[case::with("with")]
+#[case::getter("getter")]
+#[case::builder("builder")]
+#[case::fn_builder("fn_builder")]
+#[case::enum_str("enum_str")]
 fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
+    #[context] ctx: Context,
     #[files("tests/fixtures/end_to_end_metadata.toml")] path: PathBuf,
+    #[case] derive_name: &str,
 ) {
     use proc_macro2::TokenStream;
     use syn::{DeriveInput, File, parse_str, parse2};
@@ -313,32 +320,34 @@ fn crate_config_flows_end_to_end_into_every_derive_and_fn_builder(
     "})
     .expect("valid struct");
 
-    let with_out = pretty(with::expand_with_config(&struct_input, &cfg).expect("With expands"));
-    assert_snapshot!("config_flows_to_with", with_out);
+    let rendered = match derive_name {
+        "with" => pretty(with::expand_with_config(&struct_input, &cfg).expect("With expands")),
+        "getter" => {
+            pretty(getter::expand_with_config(&struct_input, &cfg).expect("Getter expands"))
+        }
+        "builder" => pretty(
+            builder::expand_derive_with_config(&struct_input, &cfg).expect("Builder expands"),
+        ),
+        "fn_builder" => {
+            let fn_attr: TokenStream = "".parse().expect("empty attr");
+            let fn_item: TokenStream =
+                "pub fn fetch(id: UserId, host: String) -> usize { let _ = (id, host); 0 }"
+                    .parse()
+                    .expect("valid fn");
+            pretty(
+                builder::expand_attr_with_config(fn_attr, fn_item, &cfg)
+                    .expect("fn builder expands"),
+            )
+        }
+        "enum_str" => {
+            let enum_input: DeriveInput =
+                parse_str("pub enum AuditEvent { UserCreated, OrderPaid }").expect("valid enum");
+            pretty(enum_str::expand_with_config(&enum_input, &cfg).expect("EnumStr expands"))
+        }
+        other => panic!("unexpected derive {other}"),
+    };
 
-    let getter_out =
-        pretty(getter::expand_with_config(&struct_input, &cfg).expect("Getter expands"));
-    assert_snapshot!("config_flows_to_getter_with_copy_types", getter_out);
-
-    let builder_out =
-        pretty(builder::expand_derive_with_config(&struct_input, &cfg).expect("Builder expands"));
-    assert_snapshot!("config_flows_to_builder_with_copy_types", builder_out);
-
-    let fn_attr: TokenStream = "".parse().expect("empty attr");
-    let fn_item: TokenStream =
-        "pub fn fetch(id: UserId, host: String) -> usize { let _ = (id, host); 0 }"
-            .parse()
-            .expect("valid fn");
-    let fn_out = pretty(
-        builder::expand_attr_with_config(fn_attr, fn_item, &cfg).expect("fn builder expands"),
-    );
-    assert_snapshot!("config_flows_to_fn_builder", fn_out);
-
-    let enum_input: DeriveInput =
-        parse_str("pub enum AuditEvent { UserCreated, OrderPaid }").expect("valid enum");
-    let enum_out =
-        pretty(enum_str::expand_with_config(&enum_input, &cfg).expect("EnumStr expands"));
-    assert_snapshot!("config_flows_to_enum_str", enum_out);
+    snapshot_case_settings(&ctx).bind(|| assert_snapshot!(rendered));
 }
 
 #[rstest]

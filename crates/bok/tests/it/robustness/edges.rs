@@ -10,8 +10,11 @@ use bok::Getter;
 #[cfg(feature = "with")]
 use bok::With;
 use bok::{Builder, EnumStr};
-use insta::assert_snapshot;
+use insta::internals::SettingsBindDropGuard;
+use insta::{assert_debug_snapshot, assert_snapshot};
+use rstest::rstest;
 
+use crate::common::it_snapshots;
 use crate::fn_builder::block_on;
 
 #[derive(Builder)]
@@ -191,11 +194,10 @@ struct DirectStorageCollision {
 
 const CONST_PAIR: GenericConst<(u16, u16)> = GenericConst::builder().val((80, 443)).build();
 
-#[test]
+#[rstest]
 fn supports_unsized_default_generics_const_outlives_and_hrtb() {
     let unsized_built = UnsizedRef::builder().target("hello").tag(3).build();
-    assert_eq!(unsized_built.target, "hello");
-    assert_eq!(unsized_built.tag, 3);
+    assert_eq!((unsized_built.target, unsized_built.tag), ("hello", 3));
 
     #[cfg(feature = "getter")]
     {
@@ -209,15 +211,13 @@ fn supports_unsized_default_generics_const_outlives_and_hrtb() {
         .payload(String::from("ok"))
         .count(1)
         .build();
-    assert_eq!(defaulted.payload, "ok");
-    assert_eq!(defaulted.count, 1);
+    assert_eq!((defaulted.payload.as_str(), defaulted.count), ("ok", 1));
 
     let tagged = TaggedConst::<16>::builder().label("const-tag").build();
     assert_eq!(tagged.label, "const-tag");
 
     let pair = OutlivesPair::builder().long("outer").short("inner").build();
-    assert_eq!(pair.long, "outer");
-    assert_eq!(pair.short, "inner");
+    assert_eq!((pair.long, pair.short), ("outer", "inner"));
 
     let runner = HookRunner::builder()
         .transform(str::len)
@@ -226,13 +226,12 @@ fn supports_unsized_default_generics_const_outlives_and_hrtb() {
     assert_eq!((runner.transform)(&runner.label), 7);
 }
 
-#[test]
+#[rstest]
 fn supports_track_caller_unsafe_fn_empty_struct_and_zero_variant_enum() {
     const EMPTY_NAMES: &[&str] = &[];
     let expected_line = line!() + 1;
     let (tag, seen_line) = capture_caller_line().tag("loc").call();
-    assert_eq!(tag, "loc");
-    assert_eq!(seen_line, expected_line);
+    assert_eq!((tag, seen_line), ("loc", expected_line));
 
     #[expect(
         unsafe_code,
@@ -243,19 +242,20 @@ fn supports_track_caller_unsafe_fn_empty_struct_and_zero_variant_enum() {
     assert_eq!(total, 42);
 
     let empty = EmptyRecord::builder().build();
-    assert_eq!(empty, EmptyRecord {});
     assert_eq!(empty.to_builder().build(), EmptyRecord {});
 
     assert_eq!(NeverSignal::VARIANTS, &[]);
-    assert_eq!(NeverSignal::NAMES, EMPTY_NAMES);
-    assert_eq!(NeverSignal::ALL_NAMES, EMPTY_NAMES);
+    assert_eq!(
+        (NeverSignal::NAMES, NeverSignal::ALL_NAMES),
+        (EMPTY_NAMES, EMPTY_NAMES)
+    );
     assert_eq!(NeverSignal::parse_str("anything"), None);
     let err = NeverSignal::from_str("anything").expect_err("empty enum rejects all inputs");
     assert_eq!(err.enum_name(), "NeverSignal");
 }
 
-#[test]
-fn handles_twenty_five_fields_multiple_impls_elided_impl_rpit_and_default_exprs() {
+#[rstest]
+fn handles_twenty_five_fields_and_round_trip_to_builder(_it_snapshots: SettingsBindDropGuard) {
     let wide = WideConfig::builder()
         .f01("a")
         .f02(2)
@@ -275,17 +275,12 @@ fn handles_twenty_five_fields_multiple_impls_elided_impl_rpit_and_default_exprs(
         .f22(22)
         .f25(["x", "y"])
         .build();
-    assert_eq!(wide.f01, "a");
-    assert_eq!(wide.f05, 5);
-    assert_eq!(wide.f10, 10);
-    assert_eq!(wide.f15, 15);
-    assert_eq!(wide.f20, 20);
-    assert_eq!(wide.f25, vec!["x", "y"]);
+    let rebuilt = wide.clone().to_builder().f02(202).f20(99).build();
+    assert_debug_snapshot!((wide, rebuilt));
+}
 
-    let rebuilt = wide.to_builder().f02(202).f20(99).build();
-    assert_eq!(rebuilt.f02, 202);
-    assert_eq!(rebuilt.f20, 99);
-
+#[rstest]
+fn handles_multiple_impls_elided_impl_rpit_and_default_exprs() {
     let host = MultiHost {
         fallback_port: 8080,
     };
@@ -323,6 +318,5 @@ fn handles_twenty_five_fields_multiple_impls_elided_impl_rpit_and_default_exprs(
     assert_eq!(CONST_PAIR.val, (80, 443));
 
     let no_clash = DirectStorageCollision::builder().foo(7).build();
-    assert_eq!(no_clash.__bok_field_foo, 0);
-    assert_eq!(no_clash.foo, 7);
+    assert_eq!((no_clash.__bok_field_foo, no_clash.foo), (0, 7));
 }

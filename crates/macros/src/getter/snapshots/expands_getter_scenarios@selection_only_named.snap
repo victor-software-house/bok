@@ -1,0 +1,16 @@
+---
+source: crates/macros/src/getter/tests.rs
+expression: output
+---
+impl ReleaseRecord {
+    /// Returns `id`.
+    #[must_use]
+    pub const fn id(&self) -> u64 {
+        self.id
+    }
+    /// Returns `url`.
+    #[must_use]
+    pub fn url(&self) -> &str {
+        ::core::ops::Deref::deref(&self.html_url)
+    }
+}

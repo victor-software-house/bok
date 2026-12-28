@@ -1,0 +1,523 @@
+---
+source: crates/macros/src/builder/tests.rs
+expression: output
+---
+/// Typestate markers for [`OnPatternModesBuilder`].
+pub mod on_pattern_modes_builder {
+    /// Sealed marker trait describing the assignment state of each field.
+    pub trait State: private::Sealed {
+        /// Typestate slot for `opt_vec`.
+        type OptVec: ::bok::state::FieldSlot;
+        /// Typestate slot for `opt_path`.
+        type OptPath: ::bok::state::FieldSlot;
+        /// Typestate slot for `opt_num`.
+        type OptNum: ::bok::state::FieldSlot;
+        /// Typestate slot for `items`.
+        type Items: ::bok::state::FieldSlot;
+        /// Typestate slot for `bytes`.
+        type Bytes: ::bok::state::FieldSlot;
+    }
+    /// Initial builder state with no fields set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct Empty;
+    impl private::Sealed for Empty {}
+    #[diagnostic::do_not_recommend]
+    impl State for Empty {
+        type OptVec = ::bok::state::Unset;
+        type OptPath = ::bok::state::Unset;
+        type OptNum = ::bok::state::Unset;
+        type Items = ::bok::state::Unset;
+        type Bytes = ::bok::state::Unset;
+    }
+    /// State where every field is pre-populated by `to_builder()`.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct AllSet;
+    impl private::Sealed for AllSet {}
+    #[diagnostic::do_not_recommend]
+    impl State for AllSet {
+        type OptVec = ::bok::state::PreSet<members::OptVec>;
+        type OptPath = ::bok::state::PreSet<members::OptPath>;
+        type OptNum = ::bok::state::PreSet<members::OptNum>;
+        type Items = ::bok::state::PreSet<members::Items>;
+        type Bytes = ::bok::state::PreSet<members::Bytes>;
+    }
+    /// Transition marking `opt_vec` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetOptVec<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetOptVec<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetOptVec<S> {
+        type OptVec = ::bok::state::Set<members::OptVec>;
+        type OptPath = S::OptPath;
+        type OptNum = S::OptNum;
+        type Items = S::Items;
+        type Bytes = S::Bytes;
+    }
+    /// Transition marking `opt_path` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetOptPath<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetOptPath<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetOptPath<S> {
+        type OptVec = S::OptVec;
+        type OptPath = ::bok::state::Set<members::OptPath>;
+        type OptNum = S::OptNum;
+        type Items = S::Items;
+        type Bytes = S::Bytes;
+    }
+    /// Transition marking `opt_num` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetOptNum<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetOptNum<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetOptNum<S> {
+        type OptVec = S::OptVec;
+        type OptPath = S::OptPath;
+        type OptNum = ::bok::state::Set<members::OptNum>;
+        type Items = S::Items;
+        type Bytes = S::Bytes;
+    }
+    /// Transition marking `items` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetItems<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetItems<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetItems<S> {
+        type OptVec = S::OptVec;
+        type OptPath = S::OptPath;
+        type OptNum = S::OptNum;
+        type Items = ::bok::state::Set<members::Items>;
+        type Bytes = S::Bytes;
+    }
+    /// Transition marking `bytes` as set.
+    #[derive(
+        ::core::clone::Clone,
+        ::core::marker::Copy,
+        ::core::fmt::Debug,
+        ::core::default::Default
+    )]
+    pub struct SetBytes<S: State = Empty>(::core::marker::PhantomData<fn() -> S>);
+    impl<S: State> private::Sealed for SetBytes<S> {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> State for SetBytes<S> {
+        type OptVec = S::OptVec;
+        type OptPath = S::OptPath;
+        type OptNum = S::OptNum;
+        type Items = S::Items;
+        type Bytes = ::bok::state::Set<members::Bytes>;
+    }
+    /// State bound satisfied once every required field is set.
+    pub trait IsComplete: State {}
+    #[diagnostic::do_not_recommend]
+    impl<S: State> IsComplete for S {}
+    /// Field marker types for readable compiler errors.
+    pub mod members {
+        /// Field marker for `opt_vec`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct OptVec;
+        /// Field marker for `opt_path`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct OptPath;
+        /// Field marker for `opt_num`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct OptNum;
+        /// Field marker for `items`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Items;
+        /// Field marker for `bytes`.
+        #[derive(::core::clone::Clone, ::core::marker::Copy, ::core::fmt::Debug)]
+        pub struct Bytes;
+    }
+    mod private {
+        pub trait Sealed {}
+    }
+}
+/// Typestate builder for [`OnPatternModes`].
+#[must_use]
+pub struct OnPatternModesBuilder<
+    __BokState: on_pattern_modes_builder::State = on_pattern_modes_builder::Empty,
+> {
+    __bok_field_opt_vec: <__BokState::OptVec as ::bok::state::FieldSlot>::Storage<
+        Option<Vec<u8>>,
+    >,
+    __bok_field_opt_path: <__BokState::OptPath as ::bok::state::FieldSlot>::Storage<
+        Option<PathBuf>,
+    >,
+    __bok_field_opt_num: <__BokState::OptNum as ::bok::state::FieldSlot>::Storage<
+        Option<u16>,
+    >,
+    __bok_field_items: <__BokState::Items as ::bok::state::FieldSlot>::Storage<
+        Vec<String>,
+    >,
+    __bok_field_bytes: <__BokState::Bytes as ::bok::state::FieldSlot>::Storage<[u8; 2]>,
+    __bok_state: ::core::marker::PhantomData<fn() -> __BokState>,
+}
+impl<__BokState: on_pattern_modes_builder::State> ::core::fmt::Debug
+for OnPatternModesBuilder<__BokState> {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct(::core::stringify!(OnPatternModesBuilder))
+            .field_with(
+                ::core::stringify!(opt_vec),
+                |f| {
+                    <__BokState::OptVec as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<Vec<u8>>,
+                    >(&self.__bok_field_opt_vec, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(opt_path),
+                |f| {
+                    <__BokState::OptPath as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<PathBuf>,
+                    >(&self.__bok_field_opt_path, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(opt_num),
+                |f| {
+                    <__BokState::OptNum as ::bok::state::FieldSlot>::fmt_slot::<
+                        Option<u16>,
+                    >(&self.__bok_field_opt_num, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(items),
+                |f| {
+                    <__BokState::Items as ::bok::state::FieldSlot>::fmt_slot::<
+                        Vec<String>,
+                    >(&self.__bok_field_items, f)
+                },
+            )
+            .field_with(
+                ::core::stringify!(bytes),
+                |f| {
+                    <__BokState::Bytes as ::bok::state::FieldSlot>::fmt_slot::<
+                        [u8; 2],
+                    >(&self.__bok_field_bytes, f)
+                },
+            )
+            .finish()
+    }
+}
+impl<__BokState: on_pattern_modes_builder::State> OnPatternModesBuilder<__BokState> {
+    /// Sets `opt_vec` to `Some(...)`.
+    #[must_use]
+    pub fn opt_vec(
+        self,
+        value: Vec<u8>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptVec<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: ::core::option::Option::Some(value),
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `opt_vec` to `None`.
+    #[must_use]
+    pub fn without_opt_vec(
+        self,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptVec<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: ::core::option::Option::None,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `opt_vec` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_vec(
+        self,
+        value: ::core::option::Option<Vec<u8>>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptVec<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: value,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `opt_path` to `Some(...)`.
+    #[must_use]
+    pub fn opt_path(
+        self,
+        value: impl ::core::convert::Into<PathBuf>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptPath<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: ::core::option::Option::Some(
+                ::core::convert::Into::into(value),
+            ),
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `opt_path` to `None`.
+    #[must_use]
+    pub fn without_opt_path(
+        self,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptPath<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: ::core::option::Option::None,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `opt_path` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_path(
+        self,
+        value: ::core::option::Option<impl ::core::convert::Into<PathBuf>>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptPath<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: ::core::option::Option::map(
+                value,
+                ::core::convert::Into::into,
+            ),
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `opt_num` to `Some(...)`.
+    #[must_use]
+    pub fn opt_num(
+        self,
+        value: u16,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptNum<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: ::core::option::Option::Some(value),
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Clears `opt_num` to `None`.
+    #[must_use]
+    pub fn without_opt_num(
+        self,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptNum<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: ::core::option::Option::None,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `opt_num` from an `Option`.
+    #[must_use]
+    pub fn maybe_opt_num(
+        self,
+        value: ::core::option::Option<u16>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetOptNum<__BokState>> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: value,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `items` from an iterator.
+    #[must_use]
+    pub fn items(
+        self,
+        items: impl ::core::iter::IntoIterator<Item = impl ::core::convert::Into<String>>,
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetItems<__BokState>>
+    where
+        __BokState::Items: ::bok::state::CanAssign<
+            on_pattern_modes_builder::members::Items,
+        >,
+    {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: ::core::iter::Iterator::collect(
+                ::core::iter::Iterator::map(
+                    ::core::iter::IntoIterator::into_iter(items),
+                    ::core::convert::Into::into,
+                ),
+            ),
+            __bok_field_bytes: self.__bok_field_bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Sets `bytes`.
+    #[must_use]
+    pub fn bytes(
+        self,
+        value: [u8; 2],
+    ) -> OnPatternModesBuilder<on_pattern_modes_builder::SetBytes<__BokState>>
+    where
+        __BokState::Bytes: ::bok::state::CanAssign<
+            on_pattern_modes_builder::members::Bytes,
+        >,
+    {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.__bok_field_opt_vec,
+            __bok_field_opt_path: self.__bok_field_opt_path,
+            __bok_field_opt_num: self.__bok_field_opt_num,
+            __bok_field_items: self.__bok_field_items,
+            __bok_field_bytes: value,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Returns `opt_vec`.
+    #[must_use]
+    pub fn get_opt_vec(&self) -> ::core::option::Option<&[u8]> {
+        ::core::option::Option::and_then(
+            <__BokState::OptVec as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_opt_vec,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `opt_path`.
+    #[must_use]
+    pub fn get_opt_path(&self) -> ::core::option::Option<&::std::path::Path> {
+        ::core::option::Option::and_then(
+            <__BokState::OptPath as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_opt_path,
+            ),
+            ::core::option::Option::as_deref,
+        )
+    }
+    /// Returns `opt_num`.
+    #[must_use]
+    pub fn get_opt_num(&self) -> ::core::option::Option<u16> {
+        ::core::option::Option::flatten(
+            match <__BokState::OptNum as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_opt_num,
+            ) {
+                ::core::option::Option::Some(__bok_v) => {
+                    ::core::option::Option::Some(*__bok_v)
+                }
+                ::core::option::Option::None => ::core::option::Option::None,
+            },
+        )
+    }
+    /// Returns `items`.
+    #[must_use]
+    pub fn get_items(&self) -> ::core::option::Option<&[String]> {
+        ::core::option::Option::map(
+            <__BokState::Items as ::bok::state::FieldSlot>::as_option(
+                &self.__bok_field_items,
+            ),
+            ::core::ops::Deref::deref,
+        )
+    }
+    /// Returns `bytes`.
+    #[must_use]
+    pub fn get_bytes(&self) -> ::core::option::Option<&[u8; 2]> {
+        <__BokState::Bytes as ::bok::state::FieldSlot>::as_option(
+            &self.__bok_field_bytes,
+        )
+    }
+    /// Builds [`OnPatternModes`].
+    #[must_use]
+    pub fn build(self) -> OnPatternModes {
+        OnPatternModes {
+            opt_vec: ::core::option::Option::flatten(
+                <__BokState::OptVec as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_opt_vec,
+                ),
+            ),
+            opt_path: ::core::option::Option::flatten(
+                <__BokState::OptPath as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_opt_path,
+                ),
+            ),
+            opt_num: ::core::option::Option::flatten(
+                <__BokState::OptNum as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_opt_num,
+                ),
+            ),
+            items: ::core::option::Option::unwrap_or_default(
+                <__BokState::Items as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_items,
+                ),
+            ),
+            bytes: ::core::option::Option::unwrap_or_default(
+                <__BokState::Bytes as ::bok::state::FieldSlot>::into_option(
+                    self.__bok_field_bytes,
+                ),
+            ),
+        }
+    }
+}
+impl OnPatternModes {
+    /// Starts a new [`OnPatternModesBuilder`] for [`OnPatternModes`].
+    #[must_use]
+    pub fn builder() -> OnPatternModesBuilder<on_pattern_modes_builder::Empty> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: (),
+            __bok_field_opt_path: (),
+            __bok_field_opt_num: (),
+            __bok_field_items: (),
+            __bok_field_bytes: (),
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+    /// Converts `self` into a pre-populated [`OnPatternModesBuilder`].
+    #[must_use]
+    pub fn to_builder(self) -> OnPatternModesBuilder<on_pattern_modes_builder::AllSet> {
+        OnPatternModesBuilder {
+            __bok_field_opt_vec: self.opt_vec,
+            __bok_field_opt_path: self.opt_path,
+            __bok_field_opt_num: self.opt_num,
+            __bok_field_items: self.items,
+            __bok_field_bytes: self.bytes,
+            __bok_state: ::core::marker::PhantomData,
+        }
+    }
+}

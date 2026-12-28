@@ -140,24 +140,27 @@ fn calls_free_fn_builder_with_flags_defaults_and_maybe_options(
     assert_eq!(rendered, expected);
 }
 
-#[test]
-fn supports_elided_lifetimes_async_generics_and_unit_return() {
-    let slice = select_prefix().input("abcdefgh").call();
-    assert_eq!(slice, "abcd");
+#[rstest]
+#[case::default_limit(None, "abcd")]
+#[case::custom_limit(Some(2), "ab")]
+fn supports_elided_lifetimes_on_free_fn(#[case] limit: Option<usize>, #[case] expected: &str) {
+    let slice = limit.map_or_else(
+        || select_prefix().input("abcdefgh").call(),
+        |n| select_prefix().input("abcdefgh").limit(n).call(),
+    );
+    assert_eq!(slice, expected);
+}
 
-    let custom_slice = select_prefix().input("abcdefgh").limit(2).call();
-    assert_eq!(custom_slice, "ab");
-
-    let (label, ports, fixed) = block_on(
+#[rstest]
+fn supports_async_generics_and_unit_return() {
+    let result = block_on(
         fetch_async::<u8, 2>()
             .label("first")
             .label("final")
             .ports(80, 443)
             .send(),
     );
-    assert_eq!(label, "final");
-    assert_eq!(ports, (80, 443));
-    assert_eq!(fixed, [0, 0]);
+    assert_eq!(result, (String::from("final"), (80, 443), [0, 0]));
 
     let counter = AtomicUsize::new(0);
     record_hit().counter(&counter).delta(4).fire();
@@ -165,7 +168,7 @@ fn supports_elided_lifetimes_async_generics_and_unit_return() {
     assert_eq!(counter.load(Ordering::Relaxed), 5);
 }
 
-#[test]
+#[rstest]
 fn supports_inherent_impl_methods_receivers_async_and_debug() {
     let mut client = NonDebugClient::new()
         .base_url("https://api.example.com")
@@ -182,7 +185,6 @@ fn supports_inherent_impl_methods_receivers_async_and_debug() {
         pending.verbose().call(),
         "https://api.example.com/v1/health?r=1&v=true"
     );
-
     assert_eq!(
         client.base_ref()._ignored(0).call(),
         "https://api.example.com"
@@ -195,13 +197,11 @@ fn supports_inherent_impl_methods_receivers_async_and_debug() {
         .call();
     assert_eq!(client.current_base(), "https://next.example.com");
 
-    let (full, payload) = block_on(client.clone_payload_async().suffix("/ping").call());
-    assert_eq!(full, "https://next.example.com/ping");
-    assert_eq!(payload, 42);
+    let cloned = block_on(client.clone_payload_async().suffix("/ping").call());
+    assert_eq!(cloned, (String::from("https://next.example.com/ping"), 42));
 
     let decoded: Vec<u8> = client.decode_default()._label("ok").call();
     assert_eq!(decoded, Vec::<u8>::new());
-
     assert_eq!(client.into_payload().call(), 42);
 }
 
@@ -241,7 +241,7 @@ impl S {
     }
 }
 
-#[test]
+#[rstest]
 fn handles_concrete_type_named_s_self_assoc_where_bounds_and_cfg_attrs() {
     let base = S { count: 10 };
     let next = base.with_added().delta(5).call();
