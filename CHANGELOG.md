@@ -1,5 +1,17 @@
 # Changelog
 
+## bok [0.0.5](https://github.com/victor-software-house/bok/compare/v0.0.4...v0.0.5) - 2026-12-28
+
+- Add serde support, `Copy` defaults, multi-aliases, and workspace config to `bok` ([`10a4d37`](https://github.com/victor-software-house/bok/commit/10a4d3711965e71540c7917d1b915c33984528c0)).
+
+  - Emit `serde::Serialize` and zero-copy `serde::Deserialize` from `#[derive(bok::EnumStr)]` with `serde`, `serialize`, `deserialize`, `no_*`, and `serde_crate`.
+    No new deps are added to `bok`.
+  - Default `EnumStr::as_str` to `self` by value (`Copy`).
+    Use `#[bok(no_copy)]` or `copy = false` for non-`Copy` enums.
+  - Add `#[bok(aliases("a", "b"))]` on `EnumStr` variants.
+  - Cascade `[workspace.metadata.bok]` and workspace `bok.toml` before crate `[package.metadata.bok]`.
+    Excluded folders do not inherit outer workspace settings.
+
 ## bok [0.0.4](https://github.com/victor-software-house/bok/compare/v0.0.3...v0.0.4) - 2026-12-27
 
 - Redesign `bok` around strict per-derive scoping, unified field selection, per-field `with(const)`, and multi-preset `#[derive(bok::Defaults)]` ([`7fa444d`](https://github.com/victor-software-house/bok/commit/7fa444d322ec0100b07db953e40adc34a5831c30)).
