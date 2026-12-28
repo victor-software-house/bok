@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::path::{Component, Path as FsPath, PathBuf};
 
@@ -14,6 +14,9 @@ use super::{StampList, file_stamp};
 
 /// Caps how many manifests we read while tracing path deps.
 const MAX_PATH_DEP_VISITS: usize = 256;
+
+/// Caps how many directories we visit while expanding member globs.
+const MAX_GLOB_DIRS: usize = 1024;
 
 /// Enclosing workspace manifest for a crate.
 pub(crate) struct WorkspaceScope {
@@ -178,7 +181,9 @@ fn discover_ancestor_workspace(
                     same_manifest: false,
                 });
             }
-            return None;
+            if !is_dir_excluded(norm_manifest, ancestor, &membership) {
+                return None;
+            }
         }
         current = ancestor.parent();
     }
@@ -192,16 +197,20 @@ fn is_path_dep_member(
     target_manifest: &FsPath,
     stamps: &mut StampList,
 ) -> bool {
-    if let Ok(rel) = target_manifest.strip_prefix(ws_root)
-        && let Some(rel_str) = rel.to_str()
-        && membership.is_excluded(rel_str)
-    {
+    if is_dir_excluded(target_manifest, ws_root, membership) {
         return false;
     }
 
+    let ws_dep_paths = collect_workspace_dep_paths(ws_doc.as_table());
     let mut visited = BTreeSet::from([ws_root.to_path_buf()]);
     let mut queue = VecDeque::new();
-    for dep_dir in resolve_dep_dirs(ws_root, ws_doc.as_table(), ws_root, membership) {
+    for dep_dir in resolve_dep_dirs(
+        ws_root,
+        ws_doc.as_table(),
+        ws_root,
+        &ws_dep_paths,
+        membership,
+    ) {
         if dep_dir == target_manifest {
             return true;
         }
@@ -209,16 +218,18 @@ fn is_path_dep_member(
             queue.push_back(dep_dir);
         }
     }
-    for member_dir in expand_member_dirs(ws_root, membership) {
+    for member_dir in expand_member_dirs(ws_root, membership, stamps) {
         if visited.insert(member_dir.clone()) {
             queue.push_back(member_dir);
         }
     }
 
+    let mut manifests_read = 0usize;
     while let Some(dir) = queue.pop_front() {
-        if visited.len() > MAX_PATH_DEP_VISITS {
+        if manifests_read >= MAX_PATH_DEP_VISITS {
             break;
         }
+        manifests_read += 1;
         let manifest = dir.join("Cargo.toml");
         let stamp = file_stamp(&manifest);
         stamps.push((manifest.clone(), stamp));
@@ -231,7 +242,7 @@ fn is_path_dep_member(
         if has_workspace_table(doc.as_table()) {
             continue;
         }
-        for dep_dir in resolve_dep_dirs(&dir, doc.as_table(), ws_root, membership) {
+        for dep_dir in resolve_dep_dirs(&dir, doc.as_table(), ws_root, &ws_dep_paths, membership) {
             if dep_dir == target_manifest {
                 return true;
             }
@@ -248,11 +259,11 @@ fn resolve_dep_dirs(
     crate_dir: &FsPath,
     root: &Table,
     ws_root: &FsPath,
+    ws_dep_paths: &BTreeMap<String, String>,
     membership: &WorkspaceMembership,
 ) -> Vec<PathBuf> {
-    collect_path_deps(root)
+    collect_pkg_path_deps(root, crate_dir, ws_root, ws_dep_paths)
         .into_iter()
-        .map(|rel| normalize_fs_path(&crate_dir.join(rel)))
         .filter(|dep_dir| !is_dir_excluded(dep_dir, ws_root, membership))
         .collect()
 }
@@ -261,14 +272,26 @@ fn is_dir_excluded(dir: &FsPath, ws_root: &FsPath, membership: &WorkspaceMembers
     dir.strip_prefix(ws_root)
         .ok()
         .and_then(|rel| rel.to_str())
-        .is_some_and(|rel| !membership.is_explicit_member(rel) && membership.is_excluded(rel))
+        .is_some_and(|rel| {
+            let under_literal_member = membership.members.as_ref().is_some_and(|list| {
+                list.iter().any(|pat| {
+                    !has_glob_meta(pat) && dir.starts_with(normalize_fs_path(&ws_root.join(pat)))
+                })
+            });
+            !under_literal_member && membership.is_excluded(rel)
+        })
 }
 
-fn expand_member_dirs(ws_root: &FsPath, membership: &WorkspaceMembership) -> Vec<PathBuf> {
+fn expand_member_dirs(
+    ws_root: &FsPath,
+    membership: &WorkspaceMembership,
+    stamps: &mut StampList,
+) -> Vec<PathBuf> {
     let Some(members) = &membership.members else {
         return Vec::new();
     };
     let mut dirs = Vec::new();
+    let mut dirs_visited = 0usize;
     for pattern in members {
         let norm = normalize_rel_path(pattern);
         if norm.is_empty() {
@@ -276,10 +299,12 @@ fn expand_member_dirs(ws_root: &FsPath, membership: &WorkspaceMembership) -> Vec
         }
         if has_glob_meta(&norm) {
             let segs: Vec<&str> = norm.split('/').collect();
-            walk_glob_dirs(ws_root, &segs, &mut dirs);
+            walk_glob_dirs(ws_root, &segs, &mut dirs_visited, stamps, &mut dirs);
         } else {
             let candidate = normalize_fs_path(&ws_root.join(&norm));
-            if candidate.join("Cargo.toml").is_file() {
+            let manifest = candidate.join("Cargo.toml");
+            stamps.push((manifest.clone(), file_stamp(&manifest)));
+            if manifest.is_file() {
                 dirs.push(candidate);
             }
         }
@@ -288,45 +313,55 @@ fn expand_member_dirs(ws_root: &FsPath, membership: &WorkspaceMembership) -> Vec
     dirs
 }
 
-fn walk_glob_dirs(base: &FsPath, segs: &[&str], out: &mut Vec<PathBuf>) {
-    if out.len() >= MAX_PATH_DEP_VISITS {
+fn walk_glob_dirs(
+    base: &FsPath,
+    segs: &[&str],
+    dirs_visited: &mut usize,
+    stamps: &mut StampList,
+    out: &mut Vec<PathBuf>,
+) {
+    if out.len() >= MAX_PATH_DEP_VISITS || *dirs_visited >= MAX_GLOB_DIRS {
         return;
     }
+    *dirs_visited += 1;
     let Some((first, rest)) = segs.split_first() else {
-        if base.join("Cargo.toml").is_file() {
+        let manifest = base.join("Cargo.toml");
+        stamps.push((manifest.clone(), file_stamp(&manifest)));
+        if manifest.is_file() {
             out.push(base.to_path_buf());
         }
         return;
     };
     match *first {
         "**" => {
-            walk_glob_dirs(base, rest, out);
+            walk_glob_dirs(base, rest, dirs_visited, stamps, out);
+            stamps.push((base.to_path_buf(), file_stamp(base)));
             if let Ok(entries) = fs::read_dir(base) {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        walk_glob_dirs(&path, segs, out);
+                    if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                        walk_glob_dirs(&entry.path(), segs, dirs_visited, stamps, out);
                     }
                 }
             }
         }
         seg if !has_glob_meta(seg) => {
             let next = base.join(seg);
+            stamps.push((next.clone(), file_stamp(&next)));
             if next.is_dir() {
-                walk_glob_dirs(&next, rest, out);
+                walk_glob_dirs(&next, rest, dirs_visited, stamps, out);
             }
         }
         seg => {
+            stamps.push((base.to_path_buf(), file_stamp(base)));
             if let Ok(entries) = fs::read_dir(base) {
                 for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir()
+                    if entry.file_type().is_ok_and(|kind| kind.is_dir())
                         && entry
                             .file_name()
                             .to_str()
                             .is_some_and(|name| match_segment(seg, name))
                     {
-                        walk_glob_dirs(&path, rest, out);
+                        walk_glob_dirs(&entry.path(), rest, dirs_visited, stamps, out);
                     }
                 }
             }
@@ -334,43 +369,72 @@ fn walk_glob_dirs(base: &FsPath, segs: &[&str], out: &mut Vec<PathBuf>) {
     }
 }
 
-fn collect_path_deps(root: &Table) -> Vec<String> {
-    let mut paths = Vec::new();
-    for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
-        if let Some(table) = root.get(key).and_then(Item::as_table) {
-            push_dep_table_paths(table, &mut paths);
-        }
-    }
-    if let Some(ws_deps) = root
+fn collect_workspace_dep_paths(root: &Table) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let Some(ws_deps) = root
         .get("workspace")
         .and_then(Item::as_table)
         .and_then(|ws| ws.get("dependencies"))
         .and_then(Item::as_table)
-    {
-        push_dep_table_paths(ws_deps, &mut paths);
+    else {
+        return out;
+    };
+    for (name, item) in ws_deps {
+        if let Some(path) = item
+            .as_table_like()
+            .and_then(|dep| dep.get("path"))
+            .and_then(Item::as_str)
+        {
+            out.insert(name.to_owned(), path.to_owned());
+        }
+    }
+    out
+}
+
+fn collect_pkg_path_deps(
+    root: &Table,
+    crate_dir: &FsPath,
+    ws_root: &FsPath,
+    ws_dep_paths: &BTreeMap<String, String>,
+) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        if let Some(table) = root.get(key).and_then(Item::as_table) {
+            push_dep_table_dirs(table, crate_dir, ws_root, ws_dep_paths, &mut dirs);
+        }
     }
     if let Some(targets) = root.get("target").and_then(Item::as_table) {
         for (_, target_item) in targets {
             if let Some(target_tbl) = target_item.as_table() {
                 for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
                     if let Some(table) = target_tbl.get(key).and_then(Item::as_table) {
-                        push_dep_table_paths(table, &mut paths);
+                        push_dep_table_dirs(table, crate_dir, ws_root, ws_dep_paths, &mut dirs);
                     }
                 }
             }
         }
     }
-    paths
+    dirs
 }
 
-fn push_dep_table_paths(table: &Table, out: &mut Vec<String>) {
-    for (_, item) in table {
-        if let Some(path) = item
-            .as_table_like()
-            .and_then(|dep| dep.get("path"))
-            .and_then(Item::as_str)
-        {
-            out.push(path.to_owned());
+fn push_dep_table_dirs(
+    table: &Table,
+    crate_dir: &FsPath,
+    ws_root: &FsPath,
+    ws_dep_paths: &BTreeMap<String, String>,
+    out: &mut Vec<PathBuf>,
+) {
+    for (key, item) in table {
+        let Some(dep) = item.as_table_like() else {
+            continue;
+        };
+        if let Some(path) = dep.get("path").and_then(Item::as_str) {
+            out.push(normalize_fs_path(&crate_dir.join(path)));
+        } else if dep.get("workspace").and_then(Item::as_bool) == Some(true) {
+            let ws_key = dep.get("package").and_then(Item::as_str).unwrap_or(key);
+            if let Some(ws_path) = ws_dep_paths.get(ws_key) {
+                out.push(normalize_fs_path(&ws_root.join(ws_path)));
+            }
         }
     }
 }
@@ -385,8 +449,10 @@ fn normalize_fs_path(path: &FsPath) -> PathBuf {
             {
                 out.pop();
             }
-            Component::ParentDir => out.push(comp),
-            Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
+            Component::ParentDir
+            | Component::Prefix(_)
+            | Component::RootDir
+            | Component::Normal(_) => {
                 out.push(comp);
             }
         }

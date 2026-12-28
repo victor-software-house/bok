@@ -6,8 +6,13 @@ edition = "2024"
 [workspace]
 exclude = ["blocked"]
 
+[workspace.dependencies]
+unused-vendor = { path = "vendor/stray" }
+inherited-dep = { path = "inherited_dep" }
+
 [dependencies]
 path-dep = { path = "path_dep" }
+inherited-dep = { workspace = true }
 
 [workspace.metadata.bok.enum_str]
 rename_all = "kebab-case"

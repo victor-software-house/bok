@@ -70,6 +70,8 @@ fn membership_matches_cargo_rules(
 #[rstest]
 fn resolves_path_dep_and_package_workspace_and_ignores_stray_vendor(
     #[files("tests/fixtures/disk_config/workspace_edges/path_dep/Cargo.toml")] path_dep: PathBuf,
+    #[files("tests/fixtures/disk_config/workspace_edges/inherited_dep/Cargo.toml")]
+    inherited_dep: PathBuf,
     #[files("tests/fixtures/disk_config/workspace_edges/vendor/stray/Cargo.toml")] stray: PathBuf,
     #[files("tests/fixtures/disk_config/linked_sibling/Cargo.toml")] linked: PathBuf,
 ) {
@@ -80,6 +82,13 @@ fn resolves_path_dep_and_package_workspace_and_ignores_stray_vendor(
     assert_eq!(dep_cfg.dep_files, vec!["../Cargo.toml"]);
     #[cfg(feature = "enum-str")]
     assert_eq!(dep_cfg.enum_str.rename_all, Some(CaseRule::Kebab));
+
+    let inherited_cfg =
+        CrateConfig::for_manifest_dir(inherited_dep.parent().expect("inherited_dep dir"), span)
+            .expect("loads inherited workspace dep config");
+    assert_eq!(inherited_cfg.dep_files, vec!["../Cargo.toml"]);
+    #[cfg(feature = "enum-str")]
+    assert_eq!(inherited_cfg.enum_str.rename_all, Some(CaseRule::Kebab));
 
     let stray_cfg = CrateConfig::for_manifest_dir(stray.parent().expect("stray dir"), span)
         .expect("loads stray vendor config");
