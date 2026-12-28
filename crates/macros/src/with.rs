@@ -6,7 +6,7 @@ mod tests;
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility, parse2};
+use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility};
 
 use self::extra::{emit_accumulators, emit_conv, emit_conv_option};
 use crate::attr::{
@@ -25,9 +25,7 @@ use crate::setter::{
 
 /// Expands `#[derive(With)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
-    let parsed: DeriveInput = parse2(input)?;
-    let config = CrateConfig::for_current_crate(parsed.ident.span())?;
-    expand_with_config(&parsed, &config)
+    crate::expand_derive_with_config(input, expand_with_config)
 }
 
 /// Expands `#[derive(With)]` with an explicit [`CrateConfig`].
@@ -172,28 +170,32 @@ fn emit_strategy(
             emit_conv_option(ctx, conv, inner)
         }
         SetterStrategy::Optional { inner, conversion } => {
-            if const_mode.is_const() {
-                if matches!(conversion, Conversion::Into) {
-                    reject_const(ConstMode::Const, ctx.ident, "`into`")?;
-                }
-                if is_known_heap_owned(inner) {
-                    reject_const(ConstMode::Const, ctx.ident, "heap-owning field")?;
-                }
-            }
+            validate_const_setter(const_mode, ctx.ident, inner, *conversion)?;
             emit_option(ctx, inner, *conversion)
         }
         SetterStrategy::Direct { ty, conversion } => {
-            if const_mode.is_const() {
-                if matches!(conversion, Conversion::Into) {
-                    reject_const(ConstMode::Const, ctx.ident, "`into`")?;
-                }
-                if is_known_heap_owned(ty) {
-                    reject_const(ConstMode::Const, ctx.ident, "heap-owning field")?;
-                }
-            }
+            validate_const_setter(const_mode, ctx.ident, ty, *conversion)?;
             emit_direct(ctx, ty, *conversion)
         }
     }
+}
+
+fn validate_const_setter(
+    const_mode: ConstMode,
+    ident: &Ident,
+    ty: &Type,
+    conversion: Conversion,
+) -> Result<()> {
+    if !const_mode.is_const() {
+        return Ok(());
+    }
+    if matches!(conversion, Conversion::Into) {
+        reject_const(ConstMode::Const, ident, "`into`")?;
+    }
+    if is_known_heap_owned(ty) {
+        reject_const(ConstMode::Const, ident, "heap-owning field")?;
+    }
+    Ok(())
 }
 
 pub(super) fn reject_const(const_mode: ConstMode, ident: &Ident, label: &str) -> Result<()> {

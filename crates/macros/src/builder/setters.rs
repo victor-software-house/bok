@@ -7,7 +7,7 @@ use quote::{format_ident, quote};
 use syn::{Ident, Result, Type};
 
 use self::extra::{emit_builder_accumulators, emit_conv_option_setters, emit_conv_setter};
-use super::emit::SplitGenerics;
+use super::emit::{SplitGenerics, move_direct_fields};
 use super::spec::{BuilderFieldSpec, BuilderSpec, FieldRequirement};
 use crate::attr::{IntoPolicy, field_docs, prefixed_ident};
 use crate::classify::CollectionShape;
@@ -111,11 +111,7 @@ pub(super) fn build_struct_transition(
         let cfg = &field.cfg_attrs;
         quote! { #(#cfg)* #storage: self.#storage }
     });
-    let direct_inits = spec.direct_fields.iter().map(|field| {
-        let ident = &field.ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #ident: self.#ident }
-    });
+    let direct_inits = move_direct_fields(spec);
     let inits = spec.fields.iter().map(|other| {
         let storage = &other.storage_ident;
         let cfg = &other.cfg_attrs;

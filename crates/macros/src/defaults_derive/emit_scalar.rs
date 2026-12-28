@@ -8,7 +8,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV
 use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
 use syn::spanned::Spanned;
-use syn::{Error, Ident, PathSegment, Result, Type};
+use syn::{Error, Expr, Ident, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
 
 use super::node::ConfigNode;
 use crate::classify::type_args;
@@ -350,6 +350,58 @@ pub(super) fn type_mismatch(
             found.label()
         ),
     )
+}
+
+pub(super) enum FieldShape<'a> {
+    SharedRef(&'a Type),
+    Array(&'a Type, &'a Expr),
+    Path(&'a PathSegment),
+}
+
+pub(super) fn classify_field_shape<'a>(
+    ty: &'a Type,
+    field_name: &str,
+    span: Span,
+) -> Result<FieldShape<'a>> {
+    match ty {
+        Type::Reference(TypeReference {
+            elem,
+            mutability: None,
+            and_token: _,
+            lifetime: _,
+            attrs: _,
+        }) => Ok(FieldShape::SharedRef(elem)),
+        Type::Array(TypeArray {
+            elem,
+            len,
+            bracket_token: _,
+            semi_token: _,
+            attrs: _,
+        }) => Ok(FieldShape::Array(elem, len)),
+        Type::Path(TypePath {
+            qself: None,
+            path,
+            attrs: _,
+        }) => path
+            .segments
+            .last()
+            .map(FieldShape::Path)
+            .ok_or_else(|| unsupported_field(ty, field_name, span)),
+        Type::Reference(_)
+        | Type::Path(_)
+        | Type::Group(_)
+        | Type::ImplTrait(_)
+        | Type::Infer(_)
+        | Type::Macro(_)
+        | Type::Never(_)
+        | Type::Paren(_)
+        | Type::Ptr(_)
+        | Type::Slice(_)
+        | Type::TraitObject(_)
+        | Type::Tuple(_)
+        | Type::Verbatim(_)
+        | _ => Err(unsupported_field(ty, field_name, span)),
+    }
 }
 
 pub(super) fn unsupported_field(ty: &Type, field_name: &str, span: Span) -> Error {

@@ -12,7 +12,7 @@ use syn::spanned::Spanned;
 use syn::token::Paren;
 use syn::{Expr, ExprClosure, Meta, Path as RustPath, Result, Token, Type, parenthesized};
 #[cfg(any(feature = "with", feature = "builder"))]
-use syn::{GenericArgument, PathArguments, ReturnType, TypePath};
+use syn::{ReturnType, TypePath};
 
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::generated::atoms::InputConvAtom;
@@ -44,6 +44,8 @@ use super::policies::{
 };
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::policies::{EachSpec, FieldConv, IntoPolicy};
+#[cfg(any(feature = "with", feature = "builder"))]
+use crate::classify::type_args;
 use crate::error::MacroError;
 #[cfg(not(any(feature = "with", feature = "builder")))]
 use crate::type_pattern::validate_on_rule;
@@ -428,6 +430,17 @@ pub(crate) fn parse_partial_nested(input: ParseStream<'_>) -> Result<()> {
 /// `#[bok(partial(...))]`.
 #[cfg(feature = "partial")]
 pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<Vec<RustPath>> {
+    parse_partial_derive_list(input)
+}
+
+/// Validates `partial(derive(...))` when `partial` is disabled.
+#[cfg(not(feature = "partial"))]
+pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<()> {
+    let _ = parse_partial_derive_list(input)?;
+    Ok(())
+}
+
+fn parse_partial_derive_list(input: ParseStream<'_>) -> Result<Vec<RustPath>> {
     let content;
     parenthesized!(content in input);
     let paths = Punctuated::<RustPath, Token![,]>::parse_terminated(&content)?;
@@ -440,23 +453,6 @@ pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<Vec<RustPa
         .into());
     }
     Ok(paths.into_iter().collect())
-}
-
-/// Validates `partial(derive(...))` when `partial` is disabled.
-#[cfg(not(feature = "partial"))]
-pub(crate) fn parse_partial_derives(input: ParseStream<'_>) -> Result<()> {
-    let content;
-    parenthesized!(content in input);
-    let paths = Punctuated::<RustPath, Token![,]>::parse_terminated(&content)?;
-    if paths.is_empty() {
-        return Err(MacroError::InvalidUsage {
-            message: String::from("`#[bok(partial(derive(...)))]` requires at least one trait"),
-            help: Some("remove empty `derive()` or use `no_derive` to clear defaults"),
-            span: content.span(),
-        }
-        .into());
-    }
-    Ok(())
 }
 
 /// Parses `attr(serde(default), allow(...))` forwarded onto the partial item or
@@ -521,18 +517,7 @@ fn extract_result_err(output: &ReturnType) -> Option<Type> {
     if seg.ident != "Result" {
         return None;
     }
-    let PathArguments::AngleBracketed(args) = &seg.arguments else {
-        return None;
-    };
-    let mut types = args.args.iter().filter_map(|arg| match arg {
-        GenericArgument::Type(inner) => Some(inner),
-        GenericArgument::Lifetime(_)
-        | GenericArgument::Const(_)
-        | GenericArgument::AssocType(_)
-        | GenericArgument::AssocConst(_)
-        | GenericArgument::Constraint(_)
-        | _ => None,
-    });
+    let mut types = type_args(seg);
     let _ok = types.next()?;
     let err = types.next()?;
     Some(err.clone())

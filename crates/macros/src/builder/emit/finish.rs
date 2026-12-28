@@ -4,12 +4,13 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{GenericParam, Ident, Pat, ReturnType, Safety};
 
-use super::super::spec::{
+use super::generics::SplitGenerics;
+use super::{const_kw, move_direct_fields};
+use crate::attr::ParamMut;
+use crate::builder::spec::{
     BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement, FreeFnTarget, ImplMethodTarget,
     StartFnFieldSpec, StructTarget,
 };
-use super::generics::SplitGenerics;
-use crate::attr::ParamMut;
 
 pub(super) fn emit_finish_method(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
     let state_mod = &spec.state_mod;
@@ -114,11 +115,7 @@ fn emit_struct_finish(
     let (_, ty_generics, _) = spec.generics.split_for_impl();
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
-    let ckw = if spec.const_mode.is_const() {
-        quote! { const }
-    } else {
-        TokenStream::new()
-    };
+    let ckw = const_kw(spec.const_mode);
     let doc = format!(" Builds [`{target_name}`].");
     let start_extracts = spec.start_fn_fields.iter().map(|field| {
         let ident = &field.ident;
@@ -126,11 +123,7 @@ fn emit_struct_finish(
         let cfg = &field.cfg_attrs;
         quote! { #(#cfg)* #ident: self.#storage }
     });
-    let direct_extracts = spec.direct_fields.iter().map(|field| {
-        let ident = &field.ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #ident: self.#ident }
-    });
+    let direct_extracts = move_direct_fields(spec);
     let field_extracts = spec.fields.iter().map(|field| {
         let ident = &field.ident;
         let cfg = &field.cfg_attrs;

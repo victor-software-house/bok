@@ -10,7 +10,7 @@ mod parse;
 mod tests;
 
 use proc_macro2::TokenStream;
-use syn::{DeriveInput, Error, Result, parse2};
+use syn::{DeriveInput, Error, Result};
 
 use self::emit::emit_partial;
 use self::generics::check_used_generics;
@@ -21,9 +21,7 @@ use crate::error::combine_error;
 
 /// Expands `#[derive(bok::Partial)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {
-    let parsed: DeriveInput = parse2(input)?;
-    let config = CrateConfig::for_current_crate(parsed.ident.span())?;
-    expand_with_config(&parsed, &config)
+    crate::expand_derive_with_config(input, expand_with_config)
 }
 
 /// Expands `#[derive(bok::Partial)]` layered over `config`.

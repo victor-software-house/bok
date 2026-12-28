@@ -2,11 +2,11 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{Error, Expr, Lit, Path, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
+use syn::{Error, Expr, Lit, Path, PathSegment, Result, Type, TypePath};
 
 use super::emit_scalar::{
-    emit_char, emit_duration, emit_float, emit_int, emit_net_addr, emit_non_zero, expect_seq,
-    expect_str, type_mismatch, unsupported_field,
+    FieldShape, classify_field_shape, emit_char, emit_duration, emit_float, emit_int,
+    emit_net_addr, emit_non_zero, expect_seq, expect_str, type_mismatch, unsupported_field,
 };
 use super::node::ConfigNode;
 use crate::attr::ConstMode;
@@ -21,45 +21,14 @@ pub(crate) fn emit_typed_expr(
     crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
-    match ty {
-        Type::Reference(TypeReference {
-            elem,
-            mutability: None,
-            and_token: _,
-            lifetime: _,
-            attrs: _,
-        }) => emit_ref(node, elem, field_name, mode, crate_path, span),
-        Type::Array(TypeArray {
-            elem,
-            len,
-            bracket_token: _,
-            semi_token: _,
-            attrs: _,
-        }) => emit_array(node, elem, len, field_name, mode, crate_path, span),
-        Type::Path(TypePath {
-            qself: None,
-            path,
-            attrs: _,
-        }) => {
-            let Some(segment) = path.segments.last() else {
-                return Err(unsupported_field(ty, field_name, span));
-            };
+    match classify_field_shape(ty, field_name, span)? {
+        FieldShape::SharedRef(elem) => emit_ref(node, elem, field_name, mode, crate_path, span),
+        FieldShape::Array(elem, len) => {
+            emit_array(node, elem, len, field_name, mode, crate_path, span)
+        }
+        FieldShape::Path(segment) => {
             emit_path_expr(node, ty, segment, field_name, mode, crate_path, span)
         }
-        Type::Reference(_)
-        | Type::Path(_)
-        | Type::Group(_)
-        | Type::ImplTrait(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::Paren(_)
-        | Type::Ptr(_)
-        | Type::Slice(_)
-        | Type::TraitObject(_)
-        | Type::Tuple(_)
-        | Type::Verbatim(_)
-        | _ => Err(unsupported_field(ty, field_name, span)),
     }
 }
 

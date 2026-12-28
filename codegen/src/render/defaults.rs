@@ -103,7 +103,7 @@ fn emit_case_rule(styles: &[CaseStyleEntry]) -> Result<TokenStream, CodegenError
     let variants: Vec<TokenStream> = styles
         .iter()
         .enumerate()
-        .map(|(idx, CaseStyleEntry { variant, .. })| {
+        .map(|(idx, CaseStyleEntry { variant, name: _ })| {
             let ident = parse_ident(variant, "defaults.case_styles.variant")?;
             let default_attr = (idx == 0).then(|| quote! { #[default] });
             Ok(quote! { #default_attr #ident })

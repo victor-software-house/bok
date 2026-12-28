@@ -108,8 +108,12 @@ impl ArmLowering {
         match self {
             Self::UnitSpan => false,
             Self::InlineExpr(expr)
-            | Self::ParseSingle { expr, .. }
-            | Self::ParseSpanned { expr, .. } => expr.contains("input"),
+            | Self::ParseSingle {
+                expr,
+                boxed: _,
+                with_span: _,
+            }
+            | Self::ParseSpanned { expr, boxed: _ } => expr.contains("input"),
         }
     }
 
@@ -128,9 +132,12 @@ impl ArmLowering {
     fn discard_expr(&self) -> Option<&str> {
         match self {
             Self::UnitSpan | Self::InlineExpr(_) => None,
-            Self::ParseSingle { expr, .. } | Self::ParseSpanned { expr, .. } => {
-                Some(unwrap_discard_expr(expr))
+            Self::ParseSingle {
+                expr,
+                boxed: _,
+                with_span: _,
             }
+            | Self::ParseSpanned { expr, boxed: _ } => Some(unwrap_discard_expr(expr)),
         }
     }
 }

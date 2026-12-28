@@ -16,10 +16,10 @@ use syn::{Path as RustPath, Result, Visibility};
         feature = "partial"
     )
 )]
-use super::super::complex::{
+use crate::attr::complex::{
     parse_field_getter_enabled, parse_map_conv, parse_partial_nested,
 };
-use super::super::parse::parse_eq;
+use crate::attr::parse::parse_eq;
 #[cfg(
     any(
         feature = "with",
@@ -30,7 +30,7 @@ use super::super::parse::parse_eq;
         feature = "partial"
     )
 )]
-use super::super::parse::{
+use crate::attr::parse::{
     parse_ident_lit, parse_non_empty_str, parse_prefix_lit, parse_suffix_lit,
 };
 #[cfg(
@@ -43,13 +43,13 @@ use super::super::parse::{
         feature = "partial"
     )
 )]
-use super::super::selection::{
+use crate::attr::selection::{
     FieldSelection, parse_except_selection, parse_only_selection,
 };
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::super::policies::{BoolPolicy, FieldConv, IntoPolicy};
+use crate::attr::policies::{BoolPolicy, FieldConv, IntoPolicy};
 #[cfg(feature = "builder")]
-use super::super::policies::{BuilderGetterDefault, BuilderGetterToggle, OverwritePolicy};
+use crate::attr::policies::{BuilderGetterDefault, BuilderGetterToggle, OverwritePolicy};
 #[cfg(
     any(
         feature = "with",
@@ -58,7 +58,7 @@ use super::super::policies::{BuilderGetterDefault, BuilderGetterToggle, Overwrit
         feature = "defaults-yaml"
     )
 )]
-use super::super::policies::ConstMode;
+use crate::attr::policies::ConstMode;
 #[cfg(
     any(
         feature = "builder",
@@ -67,21 +67,21 @@ use super::super::policies::ConstMode;
         feature = "partial"
     )
 )]
-use super::super::policies::DefaultImplMode;
+use crate::attr::policies::DefaultImplMode;
 #[cfg(feature = "enum-str")]
-use super::super::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
+use crate::attr::policies::{EmitToggle, MatchMode, ReceiverMode, TrimMode};
 #[cfg(feature = "getter")]
-use super::super::policies::{GetterReturn, MutPolicy};
+use crate::attr::policies::{GetterReturn, MutPolicy};
 #[cfg(feature = "with")]
-use super::super::policies::NestedDefault;
+use crate::attr::policies::NestedDefault;
 #[cfg(feature = "partial")]
-use super::super::policies::{PartialNestedMode, WrapOptionMode};
+use crate::attr::policies::{PartialNestedMode, WrapOptionMode};
 #[cfg(
     any(feature = "with", feature = "getter", feature = "builder", feature = "partial")
 )]
-use super::super::policies::PrefixPolicy;
+use crate::attr::policies::PrefixPolicy;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-use super::super::policies::UnknownPolicy;
+use crate::attr::policies::UnknownPolicy;
 /// `vis = <Visibility>` | `crate = <Path>`.
 #[cfg(
     any(

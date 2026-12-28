@@ -44,14 +44,24 @@ pub(crate) enum FieldRequirement {
     DefaultExpr(Box<Expr>),
 }
 
+/// Whether a borrowed receiver's lifetime came from Rust elision (`&self` /
+/// `&'_ self`) or an explicit user lifetime (`&'a self`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReceiverLifetimeMode {
+    Explicit,
+    Elided,
+}
+
 /// Receiver captured by an inherent or trait method builder.
 pub(crate) enum ReceiverSpec {
     Ref {
         lifetime: Lifetime,
+        lifetime_mode: ReceiverLifetimeMode,
         self_ty: Type,
     },
     RefMut {
         lifetime: Lifetime,
+        lifetime_mode: ReceiverLifetimeMode,
         self_ty: Type,
     },
     Owned {
@@ -66,8 +76,16 @@ pub(crate) enum ReceiverSpec {
 impl ReceiverSpec {
     pub(crate) fn storage_tokens(&self) -> TokenStream {
         match self {
-            Self::Ref { lifetime, self_ty } => quote! { &#lifetime #self_ty },
-            Self::RefMut { lifetime, self_ty } => quote! { &#lifetime mut #self_ty },
+            Self::Ref {
+                lifetime,
+                lifetime_mode: _,
+                self_ty,
+            } => quote! { &#lifetime #self_ty },
+            Self::RefMut {
+                lifetime,
+                lifetime_mode: _,
+                self_ty,
+            } => quote! { &#lifetime mut #self_ty },
             Self::Owned { self_ty } => quote! { #self_ty },
             Self::Typed {
                 orig_ty: _,
@@ -76,14 +94,56 @@ impl ReceiverSpec {
         }
     }
 
-    pub(crate) fn start_param(&self) -> TokenStream {
+    pub(crate) fn elidable_lifetime(&self) -> Option<&Lifetime> {
         match self {
             Self::Ref {
                 lifetime,
+                lifetime_mode: ReceiverLifetimeMode::Elided,
+                self_ty: _,
+            }
+            | Self::RefMut {
+                lifetime,
+                lifetime_mode: ReceiverLifetimeMode::Elided,
+                self_ty: _,
+            } => Some(lifetime),
+            Self::Ref {
+                lifetime: _,
+                lifetime_mode: ReceiverLifetimeMode::Explicit,
+                self_ty: _,
+            }
+            | Self::RefMut {
+                lifetime: _,
+                lifetime_mode: ReceiverLifetimeMode::Explicit,
+                self_ty: _,
+            }
+            | Self::Owned { self_ty: _ }
+            | Self::Typed {
+                orig_ty: _,
+                storage_ty: _,
+            } => None,
+        }
+    }
+
+    pub(crate) fn start_param(&self, elide_lifetime: Option<&Lifetime>) -> TokenStream {
+        match self {
+            Self::Ref {
+                lifetime,
+                lifetime_mode: _,
+                self_ty: _,
+            } if elide_lifetime == Some(lifetime) => quote! { &self },
+            Self::Ref {
+                lifetime,
+                lifetime_mode: _,
                 self_ty: _,
             } => quote! { &#lifetime self },
             Self::RefMut {
                 lifetime,
+                lifetime_mode: _,
+                self_ty: _,
+            } if elide_lifetime == Some(lifetime) => quote! { &mut self },
+            Self::RefMut {
+                lifetime,
+                lifetime_mode: _,
                 self_ty: _,
             } => quote! { &#lifetime mut self },
             Self::Owned { self_ty: _ } => quote! { self },

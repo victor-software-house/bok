@@ -186,6 +186,29 @@ pub(crate) fn collection_append(ty: &Type) -> Option<(AppendMethod, CollectionSh
     Some((method, shape))
 }
 
+/// Strips surrounding transparent `Type::Group` and `Type::Paren` wrappers.
+#[cfg(any(feature = "with", feature = "builder"))]
+pub(crate) fn peel_parens(ty: &Type) -> &Type {
+    match ty {
+        Type::Group(group) => peel_parens(&group.elem),
+        Type::Paren(paren) => peel_parens(&paren.elem),
+        Type::Array(_)
+        | Type::FnPtr(_)
+        | Type::ImplTrait(_)
+        | Type::Infer(_)
+        | Type::Macro(_)
+        | Type::Never(_)
+        | Type::Path(_)
+        | Type::Ptr(_)
+        | Type::Reference(_)
+        | Type::Slice(_)
+        | Type::TraitObject(_)
+        | Type::Tuple(_)
+        | Type::Verbatim(_)
+        | _ => ty,
+    }
+}
+
 /// Yields generic type arguments from an angle-bracketed path segment.
 pub(crate) fn type_args(segment: &PathSegment) -> impl Iterator<Item = &Type> {
     let args = match &segment.arguments {

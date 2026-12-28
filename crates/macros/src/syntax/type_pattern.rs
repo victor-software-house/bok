@@ -3,7 +3,7 @@
 use syn::parse::ParseStream;
 use syn::spanned::Spanned;
 #[cfg(any(feature = "with", feature = "builder"))]
-use syn::{GenericArgument, PathArguments, TypePath};
+use syn::{PathArguments, TypePath};
 use syn::{Result, Token, Type};
 
 #[cfg(feature = "builder")]
@@ -15,6 +15,8 @@ use crate::attr::atoms::{BoolAtom, InputConvAtom};
 use crate::attr::sub_grammars::OnClause;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::{AttrSlot, BoolPolicy, FieldConv, IntoPolicy};
+#[cfg(any(feature = "with", feature = "builder"))]
+use crate::classify::{peel_parens, type_args};
 use crate::error::MacroError;
 
 /// Policies applied by one `#[bok(on(TypePattern, ...))]` rule.
@@ -213,28 +215,6 @@ pub(crate) fn matches_type_pattern(pattern: &Type, ty: &Type) -> bool {
 }
 
 #[cfg(any(feature = "with", feature = "builder"))]
-fn peel_parens(ty: &Type) -> &Type {
-    match ty {
-        Type::Group(group) => peel_parens(&group.elem),
-        Type::Paren(paren) => peel_parens(&paren.elem),
-        Type::Array(_)
-        | Type::FnPtr(_)
-        | Type::ImplTrait(_)
-        | Type::Infer(_)
-        | Type::Macro(_)
-        | Type::Never(_)
-        | Type::Path(_)
-        | Type::Ptr(_)
-        | Type::Reference(_)
-        | Type::Slice(_)
-        | Type::TraitObject(_)
-        | Type::Tuple(_)
-        | Type::Verbatim(_)
-        | _ => ty,
-    }
-}
-
-#[cfg(any(feature = "with", feature = "builder"))]
 fn matches_path_pattern(pat: &TypePath, ty: &TypePath) -> bool {
     if pat.qself.is_some() || ty.qself.is_some() {
         return false;
@@ -247,38 +227,20 @@ fn matches_path_pattern(pat: &TypePath, ty: &TypePath) -> bool {
     }
     match (&pat_seg.arguments, &ty_seg.arguments) {
         (PathArguments::None, PathArguments::None) => true,
-        (PathArguments::AngleBracketed(pat_args), PathArguments::AngleBracketed(ty_args)) => {
-            let pat_types: Vec<&Type> = pat_args
-                .args
-                .iter()
-                .filter_map(|arg| match arg {
-                    GenericArgument::Type(inner) => Some(inner),
-                    GenericArgument::Lifetime(_)
-                    | GenericArgument::Const(_)
-                    | GenericArgument::AssocType(_)
-                    | GenericArgument::AssocConst(_)
-                    | GenericArgument::Constraint(_)
-                    | _ => None,
-                })
-                .collect();
-            let ty_types: Vec<&Type> = ty_args
-                .args
-                .iter()
-                .filter_map(|arg| match arg {
-                    GenericArgument::Type(inner) => Some(inner),
-                    GenericArgument::Lifetime(_)
-                    | GenericArgument::Const(_)
-                    | GenericArgument::AssocType(_)
-                    | GenericArgument::AssocConst(_)
-                    | GenericArgument::Constraint(_)
-                    | _ => None,
-                })
-                .collect();
-            pat_types.len() == ty_types.len()
-                && pat_types
-                    .iter()
-                    .zip(&ty_types)
-                    .all(|(pat_elem, ty_elem)| matches_type_pattern(pat_elem, ty_elem))
+        (PathArguments::AngleBracketed(_), PathArguments::AngleBracketed(_)) => {
+            let mut pat_types = type_args(pat_seg);
+            let mut ty_types = type_args(ty_seg);
+            loop {
+                match (pat_types.next(), ty_types.next()) {
+                    (Some(pat_elem), Some(ty_elem)) => {
+                        if !matches_type_pattern(pat_elem, ty_elem) {
+                            return false;
+                        }
+                    }
+                    (None, None) => return true,
+                    (Some(_), None) | (None, Some(_)) => return false,
+                }
+            }
         }
         (
             PathArguments::None

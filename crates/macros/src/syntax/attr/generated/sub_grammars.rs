@@ -11,9 +11,9 @@ use super::atoms;
 use super::atoms::OverwriteAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::atoms::{BoolAtom, InputConvAtom};
-use super::super::parse::{parse_eq, parse_ident_stem, parse_kw, parse_prefix_lit};
+use crate::attr::parse::{parse_eq, parse_ident_stem, parse_kw, parse_prefix_lit};
 #[cfg(feature = "builder")]
-use super::super::policies::{GetterReturn, PrefixPolicy};
+use crate::attr::policies::{GetterReturn, PrefixPolicy};
 use crate::error::MacroError;
 #[cfg(
     any(

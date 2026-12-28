@@ -9,10 +9,6 @@ use syn::{
     Lifetime, Path, ReceiverKind, Result, ReturnType, Token, Type, Visibility, WhereClause, parse2,
 };
 
-use super::super::emit::emit_method_builder;
-use super::super::spec::{
-    BuilderSpec, BuilderTarget, ImplMethodTarget, ReceiverSpec, resolve_crate_path,
-};
 use super::call_fn::{CallFnParts, build_call_fn_parts, emit_trait_call_bridge};
 use super::elide::LifetimeElider;
 use super::opts::{parse_method_attr_opts, reject_impl_block_naming_opts};
@@ -21,6 +17,11 @@ use super::rewrite::{
 };
 use super::{collect_fn_params, extract_fn_attrs, is_builder_method_attr, validate_sig};
 use crate::attr::{ConstMode, DefaultImplMode, StructOptions, raw_stem};
+use crate::builder::emit::emit_method_builder;
+use crate::builder::spec::{
+    BuilderSpec, BuilderTarget, ImplMethodTarget, ReceiverLifetimeMode, ReceiverSpec,
+    resolve_crate_path,
+};
 use crate::case::{to_pascal_case, to_snake_case};
 use crate::config::CrateConfig;
 use crate::defaults::naming;
@@ -362,22 +363,30 @@ fn parse_receiver(
             None,
         )),
         ReceiverKind::Reference(and_token, opt_lt, opt_mut) => {
-            let lifetime = match opt_lt {
+            let (lifetime, lifetime_mode) = match opt_lt {
                 Some(lt) if lt.ident != "_" => {
                     elider.record_input(lt);
-                    lt.clone()
+                    (lt.clone(), ReceiverLifetimeMode::Explicit)
                 }
-                Some(lt) => elider.fresh_named("'__bok_self", lt.span()),
-                None => elider.fresh_named("'__bok_self", and_token.span),
+                Some(lt) => (
+                    elider.fresh_named("'__bok_self", lt.span()),
+                    ReceiverLifetimeMode::Elided,
+                ),
+                None => (
+                    elider.fresh_named("'__bok_self", and_token.span),
+                    ReceiverLifetimeMode::Elided,
+                ),
             };
             let spec = if opt_mut.is_some() {
                 ReceiverSpec::RefMut {
                     lifetime: lifetime.clone(),
+                    lifetime_mode,
                     self_ty: self_ty.clone(),
                 }
             } else {
                 ReceiverSpec::Ref {
                     lifetime: lifetime.clone(),
+                    lifetime_mode,
                     self_ty: self_ty.clone(),
                 }
             };

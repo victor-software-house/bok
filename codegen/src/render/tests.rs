@@ -272,7 +272,10 @@ fn reports_config_codegen_errors(
 #[rstest]
 fn reports_invalid_generated_token_stream() {
     let err = format_tokens("broken.rs", quote! { fn () }).expect_err("invalid tokens must fail");
-    assert!(matches!(err, CodegenError::ParseGenerated { .. }));
+    assert!(matches!(
+        err,
+        CodegenError::ParseGenerated { path: _, source: _ }
+    ));
     assert_snapshot!(
         err.to_string(),
         @"parse generated Rust `broken.rs`: expected identifier"

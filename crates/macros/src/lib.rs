@@ -25,6 +25,8 @@ mod partial;
     feature = "partial"
 ))]
 mod syntax;
+#[cfg(test)]
+mod test_support;
 #[cfg(feature = "with")]
 mod with;
 
@@ -106,6 +108,29 @@ pub(crate) use self::syntax::setter;
     feature = "partial"
 ))]
 pub(crate) use self::syntax::type_pattern;
+#[cfg(all(
+    test,
+    any(
+        feature = "with",
+        feature = "getter",
+        feature = "builder",
+        feature = "enum-str",
+    )
+))]
+pub(crate) use self::test_support::{expand_derive_error, render_derive_expansion};
+#[cfg(all(
+    test,
+    any(
+        feature = "with",
+        feature = "getter",
+        feature = "builder",
+        feature = "enum-str",
+        feature = "defaults-toml",
+        feature = "defaults-yaml",
+        feature = "partial"
+    )
+))]
+pub(crate) use self::test_support::{pretty_tokens, snapshot_case_settings};
 
 /// Derives a typestate builder and `.to_builder()` for named-field structs.
 ///
@@ -194,25 +219,19 @@ pub fn derive_partial(input: proc_macro::TokenStream) -> proc_macro::TokenStream
         .into()
 }
 
-#[cfg(all(
-    test,
-    any(
-        feature = "with",
-        feature = "getter",
-        feature = "builder",
-        feature = "enum-str",
-        feature = "defaults-toml",
-        feature = "defaults-yaml",
-        feature = "partial"
-    )
+#[cfg(any(
+    feature = "with",
+    feature = "getter",
+    feature = "enum-str",
+    feature = "partial"
 ))]
-pub(crate) fn snapshot_case_settings(ctx: &rstest::Context) -> insta::Settings {
-    use insta::Settings;
+pub(crate) fn expand_derive_with_config(
+    input: proc_macro2::TokenStream,
+    expand: fn(&syn::DeriveInput, &config::CrateConfig) -> syn::Result<proc_macro2::TokenStream>,
+) -> syn::Result<proc_macro2::TokenStream> {
+    use config::CrateConfig;
 
-    let mut settings = Settings::clone_current();
-    if let Some(desc) = ctx.description {
-        settings.set_snapshot_suffix(desc);
-    }
-    settings.set_prepend_module_to_snapshot(false);
-    settings
+    let parsed: syn::DeriveInput = syn::parse2(input)?;
+    let cfg = CrateConfig::for_current_crate(parsed.ident.span())?;
+    expand(&parsed, &cfg)
 }

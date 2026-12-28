@@ -5,9 +5,9 @@ expression: rendered
 impl<'__bok_0> Borrowed<'__bok_0> {
     /// Starts a new [`BorrowedItemsBuilder`].
     #[must_use]
-    pub fn items<'__bok_self>(
-        &'__bok_self self,
-    ) -> BorrowedItemsBuilder<'__bok_0, '__bok_self, borrowed_items_builder::Empty> {
+    pub fn items(
+        &self,
+    ) -> BorrowedItemsBuilder<'__bok_0, '_, borrowed_items_builder::Empty> {
         BorrowedItemsBuilder {
             __bok_receiver: self,
             __bok_field_sep: (),

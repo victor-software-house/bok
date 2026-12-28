@@ -233,7 +233,17 @@ fn composes_defaults_with_and_getters_together(_it_snapshots: SettingsBindDropGu
         svc.delimiter(),
         svc.optional_tag(),
     );
-    assert_debug_snapshot!(views);
+    assert_debug_snapshot!(views, @r#"
+    (
+        "bok-service",
+        9090,
+        true,
+        15s,
+        64,
+        ',',
+        None,
+    )
+    "#);
 }
 
 #[rstest]

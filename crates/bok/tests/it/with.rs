@@ -224,7 +224,14 @@ fn supports_no_prefix_struct_into_lifetimes_generics_and_raw_keywords(
     .retries(3_u8)
     .payload("owned")
     .r#type("worker");
-    assert_debug_snapshot!(cfg);
+    assert_debug_snapshot!(cfg, @r#"
+    BareConfig {
+        label: "updated",
+        retries: 3,
+        payload: "owned",
+        type: "worker",
+    }
+    "#);
 }
 
 #[rstest]
@@ -233,7 +240,13 @@ fn supports_custom_prefix_struct_exact_and_field_overrides(_it_snapshots: Settin
         .set_name(String::from("primary"))
         .set_alias("secondary")
         .bare_tag(7);
-    assert_debug_snapshot!(cfg);
+    assert_debug_snapshot!(cfg, @r#"
+    ExactPrefixedConfig {
+        name: "primary",
+        alias: "secondary",
+        bare_tag: 7,
+    }
+    "#);
 }
 
 #[rstest]

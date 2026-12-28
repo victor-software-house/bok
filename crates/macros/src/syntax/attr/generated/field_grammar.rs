@@ -48,19 +48,19 @@ use super::atoms::{GetterViewAtom, MutAtom};
 use super::atoms::SuffixAtom;
 #[cfg(feature = "partial")]
 use super::atoms::{PartialNestedAtom, PartialWrapOptionAtom};
-use super::super::complex::{
+use crate::attr::complex::{
     parse_each_atom, parse_fallback_atom, parse_inline_atom, parse_map_closure,
     parse_partial_attrs,
 };
-use super::super::parse::{
+use crate::attr::parse::{
     parse_eq, parse_ident_stem, parse_kw, parse_non_empty_str, parse_optional_scope_list,
 };
 #[cfg(any(feature = "builder", feature = "defaults-toml", feature = "defaults-yaml"))]
-use super::super::policies::DefaultFallback;
+use crate::attr::policies::DefaultFallback;
 #[cfg(any(feature = "with", feature = "builder"))]
-use super::super::policies::EachSpec;
+use crate::attr::policies::EachSpec;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
-use super::super::policies::InlineMode;
+use crate::attr::policies::InlineMode;
 use crate::error::MacroError;
 #[cfg(
     any(

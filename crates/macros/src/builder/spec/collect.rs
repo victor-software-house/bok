@@ -71,17 +71,18 @@ pub(super) fn collect_struct_fields(
 
 fn collect_one_struct_field(
     index: usize,
-    SelectedField {
-        field,
-        ident,
-        opts: field_opts,
-        inclusion,
-    }: SelectedField<'_, FieldOptions>,
+    selected: SelectedField<'_, FieldOptions>,
     struct_opts: &StructOptions,
     vis: &Visibility,
     names: &mut BuilderNameTracker,
     (start_fn_fields, direct_fields, fields): &mut CollectedFields,
 ) -> Result<()> {
+    let SelectedField {
+        field,
+        ident,
+        opts: field_opts,
+        inclusion,
+    } = selected;
     let raw_name = raw_stem(ident);
     if is_reserved_builder_field(&raw_name) {
         return Err(MacroError::InvalidUsage {

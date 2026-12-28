@@ -113,7 +113,13 @@ fn collect_root_keys(
         }
         root_keys.push(key.clone());
     }
-    for SectionSchema { name, .. } in sections {
+    for SectionSchema {
+        name,
+        cfg: _,
+        reject_ambiguous_prefix: _,
+        fields: _,
+    } in sections
+    {
         if !seen.insert(name.as_str()) {
             return Err(CodegenError::DuplicateEntry {
                 category: "root subtable",
@@ -127,15 +133,16 @@ fn collect_root_keys(
 }
 
 fn lower_section(
-    SectionSchema {
+    section: &SectionSchema,
+    cfgs: &BTreeMap<String, String>,
+    enum_fns: &BTreeMap<&str, &str>,
+) -> Result<SectionIr, CodegenError> {
+    let SectionSchema {
         name,
         cfg,
         reject_ambiguous_prefix,
         fields: schema_fields,
-    }: &SectionSchema,
-    cfgs: &BTreeMap<String, String>,
-    enum_fns: &BTreeMap<&str, &str>,
-) -> Result<SectionIr, CodegenError> {
+    } = section;
     let cfg_expr = cfgs
         .get(cfg)
         .cloned()
@@ -149,7 +156,13 @@ fn lower_section(
     let mut fields = Vec::with_capacity(schema_fields.len());
     for entry in schema_fields {
         let SectionFieldSchema {
-            key, no_key, field, ..
+            key,
+            no_key,
+            parser: _,
+            enum_ref: _,
+            on: _,
+            off: _,
+            field,
         } = entry;
         if !seen.insert(key.as_str()) {
             return Err(CodegenError::DuplicateEntry {
@@ -195,17 +208,18 @@ fn lower_section(
 
 fn lower_field_parser(
     section: &str,
-    SectionFieldSchema {
+    entry: &SectionFieldSchema,
+    enum_fns: &BTreeMap<&str, &str>,
+) -> Result<FieldParserIr, CodegenError> {
+    let SectionFieldSchema {
         key,
         no_key,
         parser,
         enum_ref,
         on,
         off,
-        ..
-    }: &SectionFieldSchema,
-    enum_fns: &BTreeMap<&str, &str>,
-) -> Result<FieldParserIr, CodegenError> {
+        field: _,
+    } = entry;
     let owner = || format!("{section}.{key}");
     match parser {
         FieldParser::PrefixPair => Ok(FieldParserIr::PrefixPair {

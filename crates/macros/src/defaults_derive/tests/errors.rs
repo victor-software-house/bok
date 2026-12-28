@@ -6,10 +6,10 @@ use insta::assert_snapshot;
 use proc_macro2::{Span, TokenStream};
 use rstest::{Context, rstest};
 
-use super::super::expand;
-use super::super::node::SourceFormat;
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::inline_error;
+use crate::defaults_derive::expand;
+use crate::defaults_derive::node::SourceFormat;
 use crate::snapshot_case_settings;
 
 #[cfg(feature = "defaults-toml")]

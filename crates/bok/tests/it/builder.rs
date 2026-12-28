@@ -199,12 +199,24 @@ fn composes_defaults_with_getter_and_builder_on_one_struct(_it_snapshots: Settin
         .port(9443)
         .optional_tag("canary")
         .build();
-    assert_debug_snapshot!((
-        rebuilt.name(),
-        rebuilt.port(),
-        rebuilt.enabled(),
-        rebuilt.optional_tag()
-    ));
+    assert_debug_snapshot!(
+        (
+            rebuilt.name(),
+            rebuilt.port(),
+            rebuilt.enabled(),
+            rebuilt.optional_tag()
+        ),
+        @r#"
+    (
+        "bok-service",
+        9443,
+        true,
+        Some(
+            "canary",
+        ),
+    )
+    "#
+    );
 }
 
 #[rstest]

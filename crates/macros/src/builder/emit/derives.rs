@@ -5,12 +5,32 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Attribute, Ident, ReturnType, Type};
 
-use super::super::spec::{BuilderSpec, BuilderTarget};
 use super::generics::SplitGenerics;
 use crate::attr::{DefaultImplMode, IntoFutureMode, expect_deprecated_attr};
+use crate::builder::spec::{BuilderSpec, BuilderTarget};
 
 fn expect_dep_attr(spec: &BuilderSpec) -> Option<TokenStream> {
     expect_deprecated_attr(&spec.deprecated_attrs)
+}
+
+fn base_where_predicates(split: &SplitGenerics) -> Vec<TokenStream> {
+    split
+        .where_clause
+        .iter()
+        .flat_map(|wc| wc.predicates.iter().map(|p| quote! { #p }))
+        .collect()
+}
+
+fn format_where_clause(preds: &[TokenStream]) -> TokenStream {
+    if preds.is_empty() {
+        TokenStream::new()
+    } else {
+        quote! { where #(#preds,)* }
+    }
+}
+
+fn clone_field_init(ident: &Ident, cfg: &[Attribute]) -> TokenStream {
+    quote! { #(#cfg)* #ident: ::core::clone::Clone::clone(&self.#ident) }
 }
 
 /// Emits `Debug` plus any opted-in `Clone`, `PartialEq`, and `Eq` impls.
@@ -88,11 +108,7 @@ pub(super) fn emit_into_future(spec: &BuilderSpec, split: &SplitGenerics) -> Tok
     let cfg_attrs = &spec.cfg_attrs;
     let expect_dep = expect_dep_attr(spec);
 
-    let mut preds: Vec<TokenStream> = split
-        .where_clause
-        .iter()
-        .flat_map(|wc| wc.predicates.iter().map(|p| quote! { #p }))
-        .collect();
+    let mut preds = base_where_predicates(split);
     for field in &spec.fields {
         if field.is_required() {
             let slot = &field.slot_ident;
@@ -129,11 +145,7 @@ pub(super) fn emit_into_future(spec: &BuilderSpec, split: &SplitGenerics) -> Tok
             TokenStream::new()
         }
     };
-    let where_tokens = if preds.is_empty() {
-        TokenStream::new()
-    } else {
-        quote! { where #(#preds,)* }
-    };
+    let where_tokens = format_where_clause(&preds);
 
     quote! {
         #(#cfg_attrs)*
@@ -168,11 +180,7 @@ fn trait_where_clause(
     trait_path: &TokenStream,
 ) -> TokenStream {
     let st = split.state_ident();
-    let mut preds: Vec<TokenStream> = split
-        .where_clause
-        .iter()
-        .flat_map(|wc| wc.predicates.iter().map(|p| quote! { #p }))
-        .collect();
+    let mut preds = base_where_predicates(split);
     if let Some(recv) = spec.receiver() {
         let recv_ty = recv.storage_tokens();
         preds.push(quote! { #recv_ty: #trait_path });
@@ -189,11 +197,7 @@ fn trait_where_clause(
         let storage_ty = slot_storage_ty(spec, st, &field.slot_ident, &field.ty);
         preds.push(quote! { #storage_ty: #trait_path });
     }
-    if preds.is_empty() {
-        TokenStream::new()
-    } else {
-        quote! { where #(#preds,)* }
-    }
+    format_where_clause(&preds)
 }
 
 fn any_field_has_cfg(spec: &BuilderSpec) -> bool {
@@ -330,21 +334,18 @@ fn emit_clone_impl(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
     let recv = spec
         .receiver()
         .map(|_| quote! { __bok_receiver: ::core::clone::Clone::clone(&self.__bok_receiver), });
-    let start_inits = spec.start_fn_fields.iter().map(|field| {
-        let storage = &field.storage_ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #storage: ::core::clone::Clone::clone(&self.#storage) }
-    });
-    let direct_inits = spec.direct_fields.iter().map(|field| {
-        let ident = &field.ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #ident: ::core::clone::Clone::clone(&self.#ident) }
-    });
-    let field_inits = spec.fields.iter().map(|field| {
-        let storage = &field.storage_ident;
-        let cfg = &field.cfg_attrs;
-        quote! { #(#cfg)* #storage: ::core::clone::Clone::clone(&self.#storage) }
-    });
+    let start_inits = spec
+        .start_fn_fields
+        .iter()
+        .map(|field| clone_field_init(&field.storage_ident, &field.cfg_attrs));
+    let direct_inits = spec
+        .direct_fields
+        .iter()
+        .map(|field| clone_field_init(&field.ident, &field.cfg_attrs));
+    let field_inits = spec
+        .fields
+        .iter()
+        .map(|field| clone_field_init(&field.storage_ident, &field.cfg_attrs));
 
     quote! {
         #(#cfg_attrs)*

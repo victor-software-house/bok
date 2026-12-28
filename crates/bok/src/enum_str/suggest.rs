@@ -8,17 +8,22 @@ pub(super) fn closest_candidate(
     input: &str,
     candidates: &'static [&'static str],
 ) -> Option<&'static str> {
+    if input.is_empty() {
+        return None;
+    }
+    let input_len = input.chars().count();
     candidates
         .iter()
         .copied()
         .filter_map(|candidate| {
             let distance = bounded_osa_distance(input, candidate)?;
-            let max_len = input.chars().count().max(candidate.chars().count());
+            let cand_len = candidate.chars().count();
+            let max_len = input_len.max(cand_len);
             let threshold = if max_len <= 4 { 1_u8 } else { 2_u8 };
-            (distance <= threshold).then_some((candidate, distance))
+            (distance <= threshold).then_some((candidate, distance, input_len.abs_diff(cand_len)))
         })
-        .min_by_key(|&(_, distance)| distance)
-        .map(|(candidate, _)| candidate)
+        .min_by_key(|&(_, distance, len_diff)| (distance, len_diff))
+        .map(|(candidate, _, _)| candidate)
 }
 
 fn bounded_osa_distance(left: &str, right: &str) -> Option<u8> {

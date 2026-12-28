@@ -4,28 +4,22 @@ use std::path::PathBuf;
 
 use indoc::indoc;
 use insta::assert_snapshot;
-use proc_macro2::{Span, TokenStream};
+use proc_macro2::Span;
 use quote::ToTokens;
 use rstest::{Context, rstest};
-use syn::{File, Visibility, parse_str, parse2};
+use syn::{Visibility, parse_str};
 
 use super::expand_derive;
 use super::spec::unique_storage_ident;
 use super::state_mod::child_vis;
-use crate::snapshot_case_settings;
+use crate::{expand_derive_error, render_derive_expansion, snapshot_case_settings};
 
 fn render_expansion(source: &str) -> String {
-    let tokens: TokenStream = source.parse().expect("valid test Rust input");
-    let expanded = expand_derive(tokens).expect("macro expansion succeeds");
-    let file: File = parse2(expanded).expect("expanded tokens parse as a Rust file");
-    prettyplease::unparse(&file)
+    render_derive_expansion(expand_derive, source)
 }
 
 fn expand_error(source: &str) -> String {
-    let tokens: TokenStream = source.parse().expect("valid test Rust input");
-    expand_derive(tokens)
-        .expect_err("macro expansion must reject invalid input")
-        .to_string()
+    expand_derive_error(expand_derive, source)
 }
 
 #[rstest]
