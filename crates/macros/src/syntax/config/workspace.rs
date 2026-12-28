@@ -291,7 +291,6 @@ fn expand_member_dirs(
         return Vec::new();
     };
     let mut dirs = Vec::new();
-    let mut dirs_visited = 0usize;
     for pattern in members {
         let norm = normalize_rel_path(pattern);
         if norm.is_empty() {
@@ -299,6 +298,7 @@ fn expand_member_dirs(
         }
         if has_glob_meta(&norm) {
             let segs: Vec<&str> = norm.split('/').collect();
+            let mut dirs_visited = 0usize;
             walk_glob_dirs(ws_root, &segs, &mut dirs_visited, stamps, &mut dirs);
         } else {
             let candidate = normalize_fs_path(&ws_root.join(&norm));
@@ -334,11 +334,16 @@ fn walk_glob_dirs(
     };
     match *first {
         "**" => {
+            *dirs_visited = dirs_visited.saturating_sub(1);
             walk_glob_dirs(base, rest, dirs_visited, stamps, out);
             stamps.push((base.to_path_buf(), file_stamp(base)));
             if let Ok(entries) = fs::read_dir(base) {
                 for entry in entries.flatten() {
-                    if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    let name = entry.file_name();
+                    let skip = name
+                        .to_str()
+                        .is_some_and(|n| n == "target" || n.starts_with('.'));
+                    if !skip && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                         walk_glob_dirs(&entry.path(), segs, dirs_visited, stamps, out);
                     }
                 }
@@ -355,11 +360,11 @@ fn walk_glob_dirs(
             stamps.push((base.to_path_buf(), file_stamp(base)));
             if let Ok(entries) = fs::read_dir(base) {
                 for entry in entries.flatten() {
-                    if entry.file_type().is_ok_and(|kind| kind.is_dir())
-                        && entry
-                            .file_name()
-                            .to_str()
-                            .is_some_and(|name| match_segment(seg, name))
+                    if entry
+                        .file_name()
+                        .to_str()
+                        .is_some_and(|name| match_segment(seg, name))
+                        && entry.path().is_dir()
                     {
                         walk_glob_dirs(&entry.path(), rest, dirs_visited, stamps, out);
                     }
@@ -430,11 +435,10 @@ fn push_dep_table_dirs(
         };
         if let Some(path) = dep.get("path").and_then(Item::as_str) {
             out.push(normalize_fs_path(&crate_dir.join(path)));
-        } else if dep.get("workspace").and_then(Item::as_bool) == Some(true) {
-            let ws_key = dep.get("package").and_then(Item::as_str).unwrap_or(key);
-            if let Some(ws_path) = ws_dep_paths.get(ws_key) {
-                out.push(normalize_fs_path(&ws_root.join(ws_path)));
-            }
+        } else if dep.get("workspace").and_then(Item::as_bool) == Some(true)
+            && let Some(ws_path) = ws_dep_paths.get(key)
+        {
+            out.push(normalize_fs_path(&ws_root.join(ws_path)));
         }
     }
 }
