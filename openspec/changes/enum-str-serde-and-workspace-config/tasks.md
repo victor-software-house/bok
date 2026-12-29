@@ -52,7 +52,7 @@
 [config-toml]: ../../../codegen/schema/config.toml
 [bok-schema-rs]: ../../../codegen/src/schema/bok.rs
 [codegen-main]: ../../../codegen/src/main.rs
-[bok-schema-json]: ../../../schemas/bok.schema.json
+[bok-schema-json]: ../../../generated/schemas/bok.schema.json
 [policies-rs]: ../../../crates/macros/src/syntax/attr/policies.rs
 [parse-rs]: ../../../crates/macros/src/syntax/attr/parse.rs
 [enum-str-rs]: ../../../crates/macros/src/enum_str.rs

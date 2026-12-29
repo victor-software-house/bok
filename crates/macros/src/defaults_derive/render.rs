@@ -8,10 +8,10 @@ use quote::quote;
 use syn::{Attribute, DeriveInput};
 
 use super::ResolvedPreset;
-use crate::attr::{
-    ConstMode, DefaultImplMode, deprecated_attrs, emit_dep_track, expect_deprecated_attr,
+use crate::{
+    attr::{ConstMode, DefaultImplMode, deprecated_attrs, emit_dep_track, expect_deprecated_attr},
+    config::CrateConfig,
 };
-use crate::config::CrateConfig;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RuntimeFnPolicy {

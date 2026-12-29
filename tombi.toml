@@ -42,6 +42,19 @@ path = "tombi://www.schemastore.org/cargo.json#/definitions/Profile"
 include = ["Cargo.toml", "**/Cargo.toml"]
 strict = false
 
+# Validate bok-codegen TOML data against generated Draft 2020-12 JSON Schemas.
+[[schemas]]
+path = "generated/schemas/config.schema.json"
+include = ["codegen/schema/config.toml"]
+
+[[schemas]]
+path = "generated/schemas/defaults.schema.json"
+include = ["codegen/schema/defaults.toml"]
+
+[[schemas]]
+path = "generated/schemas/grammar.schema.json"
+include = ["codegen/schema/grammar.toml"]
+
 # The Copier template owns the formatting layout of the files it renders,
 # while `mise run lint:toml` still checks them.
 [[overrides]]

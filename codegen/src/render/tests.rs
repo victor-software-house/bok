@@ -1,20 +1,17 @@
 //! Tests for `bok-codegen` emitters and error messages.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::{collections::BTreeMap, path::PathBuf};
 
 use indoc::indoc;
-use insta::internals::SettingsBindDropGuard;
-use insta::{Settings, assert_snapshot};
+use insta::{Settings, assert_snapshot, internals::SettingsBindDropGuard};
 use quote::quote;
 use rstest::{Context, fixture, rstest};
 
 use super::{format_tokens, render_config, render_defaults, render_grammars};
-use crate::error::CodegenError;
-use crate::schema::config::ConfigSchema;
-use crate::schema::defaults::DefaultsSchema;
-use crate::schema::grammar::GrammarSchema;
-use crate::schema::load_toml;
+use crate::{
+    error::CodegenError,
+    schema::{config::ConfigSchema, defaults::DefaultsSchema, grammar::GrammarSchema, load_toml},
+};
 
 #[fixture]
 fn codegen_snapshots() -> SettingsBindDropGuard {

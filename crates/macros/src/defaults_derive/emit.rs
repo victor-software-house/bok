@@ -4,13 +4,14 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Error, Expr, Lit, Path, PathSegment, Result, Type, TypePath};
 
-use super::emit_scalar::{
-    FieldShape, classify_field_shape, emit_char, emit_duration, emit_float, emit_int,
-    emit_net_addr, emit_non_zero, expect_seq, expect_str, type_mismatch, unsupported_field,
+use super::{
+    emit_scalar::{
+        FieldShape, classify_field_shape, emit_char, emit_duration, emit_float, emit_int,
+        emit_net_addr, emit_non_zero, expect_seq, expect_str, type_mismatch, unsupported_field,
+    },
+    node::ConfigNode,
 };
-use super::node::ConfigNode;
-use crate::attr::ConstMode;
-use crate::classify::type_args;
+use crate::{attr::ConstMode, classify::type_args};
 
 /// Emits a typed Rust expression for `node` matching `ty`.
 pub(crate) fn emit_typed_expr(
@@ -165,37 +166,34 @@ fn emit_cow(
     crate_path: &Path,
     span: Span,
 ) -> Result<TokenStream> {
-    let Some(inner) = type_args(segment).next() else {
-        return Err(unsupported_field(full_ty, field_name, span));
-    };
-    if let Type::Path(TypePath {
-        qself: None,
-        path,
-        attrs: _,
-    }) = inner
-        && path.is_ident("str")
-    {
-        let text = expect_str(node, "Cow<'static, str>", field_name, span)?;
-        return Ok(quote! { #crate_path::__private::alloc::borrow::Cow::Borrowed(#text) });
-    }
-    if let Type::Slice(slice) = inner {
-        let items = expect_seq(node, "Cow<'static, [T]>", field_name, span)?;
-        let mut rendered = Vec::with_capacity(items.len());
-        for entry in items {
-            rendered.push(emit_typed_expr(
-                entry,
-                &slice.elem,
-                field_name,
-                mode,
-                crate_path,
-                span,
-            )?);
+    match type_args(segment).next() {
+        Some(Type::Path(TypePath {
+            qself: None,
+            path,
+            attrs: _,
+        })) if path.is_ident("str") => {
+            let text = expect_str(node, "Cow<'static, str>", field_name, span)?;
+            Ok(quote! { #crate_path::__private::alloc::borrow::Cow::Borrowed(#text) })
         }
-        return Ok(quote! {
-            #crate_path::__private::alloc::borrow::Cow::Borrowed(&[#(#rendered),*])
-        });
+        Some(Type::Slice(slice)) => {
+            let items = expect_seq(node, "Cow<'static, [T]>", field_name, span)?;
+            let mut rendered = Vec::with_capacity(items.len());
+            for entry in items {
+                rendered.push(emit_typed_expr(
+                    entry,
+                    &slice.elem,
+                    field_name,
+                    mode,
+                    crate_path,
+                    span,
+                )?);
+            }
+            Ok(quote! {
+                #crate_path::__private::alloc::borrow::Cow::Borrowed(&[#(#rendered),*])
+            })
+        }
+        _ => Err(unsupported_field(full_ty, field_name, span)),
     }
-    Err(unsupported_field(full_ty, field_name, span))
 }
 
 #[expect(

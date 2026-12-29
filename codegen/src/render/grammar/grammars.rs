@@ -2,15 +2,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::atoms::{group_discards, lower_extra_arm};
 use super::{
-    AtomChunkIr, AtomRefIr, ExtraArmIr, ExtraChunkIr, Fallibility, GrammarIr, GrammarVariantIr,
-    InputBinding, ScopeArmIr, SpanBinding, UnscopedRejectIr, VariantFieldsIr, expr_uses_span,
-    resolve_cfg, to_lower_snake, to_screaming_snake,
+    AtomChunkIr, AtomRefIr, ExtraArmIr, ExtraChunkIr, Fallibility, GrammarEntries, GrammarIr,
+    GrammarVariantIr, InputBinding, ScopeArmIr, SpanBinding, UnscopedRejectIr, VariantFieldsIr,
+    atoms::{group_discards, lower_extra_arm},
+    expr_uses_span, resolve_cfg, to_lower_snake, to_screaming_snake,
 };
-use crate::error::CodegenError;
-use crate::schema::grammar::{
-    AtomRefSchema, AtomSchema, ExtraEntrySchema, GrammarDefSchema, ScopeEntrySchema,
+use crate::{
+    error::CodegenError,
+    schema::grammar::{
+        AtomRefSchema, AtomSchema, ExtraEntrySchema, GrammarDefSchema, ScopeEntrySchema,
+    },
 };
 
 const ATOM_CHUNK_SIZE: usize = 5;
@@ -21,9 +23,7 @@ struct GrammarLowerState<'a> {
     effective_owner: &'a str,
     cfgs: &'a BTreeMap<String, String>,
     seen_keywords: BTreeSet<String>,
-    expected_keywords: Vec<String>,
-    variants: Vec<GrammarVariantIr>,
-    scopes: Vec<ScopeArmIr>,
+    entries: GrammarEntries<'a>,
     atom_refs: Vec<AtomRefIr>,
     extras: Vec<ExtraArmIr>,
     narrow_item_cfgs: Vec<String>,
@@ -36,9 +36,7 @@ impl<'a> GrammarLowerState<'a> {
             effective_owner,
             cfgs,
             seen_keywords: BTreeSet::new(),
-            expected_keywords: Vec::new(),
-            variants: Vec::new(),
-            scopes: Vec::new(),
+            entries: GrammarEntries::default(),
             atom_refs: Vec::new(),
             extras: Vec::new(),
             narrow_item_cfgs: Vec::new(),
@@ -66,26 +64,23 @@ impl<'a> GrammarLowerState<'a> {
         Ok(Some(expr))
     }
 
-    fn add_scopes(&mut self, scopes: &[ScopeEntrySchema]) -> Result<(), CodegenError> {
+    fn add_scopes(&mut self, scopes: &'a [ScopeEntrySchema]) -> Result<(), CodegenError> {
         for scope in scopes {
             self.record_keyword(&scope.keyword)?;
-            self.expected_keywords.push(scope.keyword.clone());
+            self.entries.expected_keywords.push(scope.keyword.clone());
             let item_cfg = self.item_cfg(&scope.owner)?;
             let fields = if scope.allow_bare {
                 VariantFieldsIr::OptionalScopeList(scope.inner.clone())
             } else {
                 VariantFieldsIr::ScopeList(scope.inner.clone())
             };
-            self.variants.push(GrammarVariantIr {
+            self.entries.variants.push(GrammarVariantIr {
                 name: scope.variant.clone(),
                 fields,
                 cfg_expr: item_cfg.clone(),
             });
-            self.scopes.push(ScopeArmIr {
-                keyword: scope.keyword.clone(),
-                variant: scope.variant.clone(),
-                inner: scope.inner.clone(),
-                allow_bare: scope.allow_bare,
+            self.entries.scopes.push(ScopeArmIr {
+                scope,
                 owner_cfg_expr: item_cfg,
             });
         }
@@ -118,9 +113,9 @@ impl<'a> GrammarLowerState<'a> {
             let keywords: Vec<String> = atom.variants.iter().map(|v| v.keyword.clone()).collect();
             for kw in &keywords {
                 self.record_keyword(kw)?;
-                self.expected_keywords.push(kw.clone());
+                self.entries.expected_keywords.push(kw.clone());
             }
-            self.variants.push(GrammarVariantIr {
+            self.entries.variants.push(GrammarVariantIr {
                 name: variant.clone(),
                 fields: VariantFieldsIr::Single(atom.name.clone()),
                 cfg_expr: item_cfg.clone(),
@@ -144,7 +139,7 @@ impl<'a> GrammarLowerState<'a> {
         let mut seen_variants = BTreeSet::new();
         for extra in extras {
             self.record_keyword(&extra.keyword)?;
-            self.expected_keywords.push(extra.keyword.clone());
+            self.entries.expected_keywords.push(extra.keyword.clone());
             let extra_owner = extra.owner.as_deref().unwrap_or(self.effective_owner);
             let item_cfg = self.item_cfg(extra_owner)?;
             if seen_variants.insert(extra.variant.clone()) {
@@ -155,7 +150,7 @@ impl<'a> GrammarLowerState<'a> {
                     (Some(payload), false, false) => VariantFieldsIr::Spanned(payload.clone()),
                     (None, _, _) => VariantFieldsIr::SpanOnly,
                 };
-                self.variants.push(GrammarVariantIr {
+                self.entries.variants.push(GrammarVariantIr {
                     name: extra.variant.clone(),
                     fields,
                     cfg_expr: item_cfg.clone(),
@@ -174,12 +169,12 @@ impl<'a> GrammarLowerState<'a> {
     }
 }
 
-pub(super) fn lower_grammar(
-    def: &GrammarDefSchema,
+pub(super) fn lower_grammar<'a>(
+    def: &'a GrammarDefSchema,
     atoms: &BTreeMap<&str, &AtomSchema>,
     atom_fallibility: &BTreeMap<&str, Fallibility>,
-    cfgs: &BTreeMap<String, String>,
-) -> Result<GrammarIr, CodegenError> {
+    cfgs: &'a BTreeMap<String, String>,
+) -> Result<GrammarIr<'a>, CodegenError> {
     let cfg_expr = resolve_cfg(cfgs, &def.cfg, "grammar", &def.name)?;
     let effective_owner_key = def.owner.as_deref().unwrap_or(def.cfg.as_str());
     let narrow_owner_cfg = def
@@ -225,16 +220,12 @@ pub(super) fn lower_grammar(
 
     let screaming_name = to_screaming_snake(&def.name);
     Ok(GrammarIr {
+        def,
         const_name: format!("{screaming_name}_EXPECTED"),
-        name: def.name.clone(),
-        doc: def.doc.clone(),
         cfg_expr,
         narrow_owner_cfg,
         inactive_cfg,
-        target_lit: def.target.clone(),
-        expected_keywords: state.expected_keywords,
-        variants: state.variants,
-        scopes: state.scopes,
+        entries: state.entries,
         scopes_span: if def.scopes.iter().any(|scope| scope.allow_bare) {
             SpanBinding::Guarded
         } else {
@@ -242,9 +233,6 @@ pub(super) fn lower_grammar(
         },
         atom_chunks: chunk_atoms(state.atom_refs),
         extra_chunks: chunk_extras(state.extras),
-        reject_nested_scopes: def.reject_nested_scopes.clone(),
-        reject_ambiguous_builder_affix: def.reject_ambiguous_builder_affix,
-        reject_struct_only: def.reject_struct_only.clone(),
         reject_unscoped,
     })
 }

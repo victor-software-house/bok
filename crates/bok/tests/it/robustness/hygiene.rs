@@ -10,16 +10,19 @@ use ::bok::{
     Builder as BokBuilder, EnumStr as BokEnumStr, Getter as BokGetter, With as BokWith,
     builder as bok_builder,
 };
-use ::core::clone::Clone as CoreClone;
-use ::core::cmp::{Eq as CoreEq, PartialEq as CorePartialEq};
 #[cfg(feature = "partial")]
 use ::core::default::Default as CoreDefault;
-use ::core::fmt::Debug as CoreDebug;
-use ::core::marker::Copy as CoreCopy;
 #[cfg(feature = "partial")]
 use ::core::option::Option as CoreOption;
-use ::core::str::FromStr as CoreFromStr;
-use ::core::{assert, assert_eq, option as core_opt, result as core_res};
+use ::core::{
+    assert, assert_eq,
+    clone::Clone as CoreClone,
+    cmp::{Eq as CoreEq, PartialEq as CorePartialEq},
+    fmt::Debug as CoreDebug,
+    marker::Copy as CoreCopy,
+    option as core_opt, result as core_res,
+    str::FromStr as CoreFromStr,
+};
 #[cfg(feature = "partial")]
 use ::std::string::String as StdString;
 use ::std::{string as std_str, vec as std_vec};

@@ -1,10 +1,11 @@
 //! Structured error type for `bok-codegen`.
 
-use std::fmt::{self, Display, Formatter};
-use std::io;
-use std::path::PathBuf;
+use std::{
+    fmt::{self, Display, Formatter},
+    io,
+    path::PathBuf,
+};
 
-use serde_json::Error as JsonError;
 use syn::Error as SynError;
 use thiserror::Error;
 use toml::de::Error as TomlError;
@@ -80,13 +81,6 @@ pub(crate) enum CodegenError {
         path: String,
         #[source]
         source: SynError,
-    },
-    /// Serializing a JSON Schema file failed.
-    #[error("serialize schema `{path}`: {source}")]
-    SerializeSchema {
-        path: String,
-        #[source]
-        source: JsonError,
     },
     /// Generated files differ from the checked-in versions under `--check`.
     #[error("generated files are out of date; run `mise run codegen`{0}")]

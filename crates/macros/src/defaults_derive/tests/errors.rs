@@ -8,9 +8,10 @@ use rstest::{Context, rstest};
 
 #[cfg(any(feature = "defaults-toml", feature = "defaults-yaml"))]
 use super::inline_error;
-use crate::defaults_derive::expand;
-use crate::defaults_derive::node::SourceFormat;
-use crate::snapshot_case_settings;
+use crate::{
+    defaults_derive::{expand, node::SourceFormat},
+    snapshot_case_settings,
+};
 
 #[cfg(feature = "defaults-toml")]
 #[rstest]

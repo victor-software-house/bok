@@ -3,9 +3,7 @@
 use proc_macro2::TokenStream;
 use syn::{Attribute, Result};
 
-use crate::attr::StructOptions;
-use crate::config::CrateConfig;
-use crate::error::MacroError;
+use crate::{attr::StructOptions, config::CrateConfig, error::MacroError};
 
 /// Parses attribute arguments from `#[bok::builder(...)]` layered over
 /// `config`.

@@ -11,14 +11,16 @@ pub(crate) use self::extra::{accum_params_and_stmt, conv_emission};
 use crate::attr::NestedDefault;
 #[cfg(feature = "builder")]
 use crate::attr::OverwritePolicy;
-use crate::attr::{
-    BoolPolicy, ConstMode, FieldConv, FieldMode, FieldOptions, FieldReqPolicy, IntoPolicy,
-    StructOptions,
+use crate::{
+    attr::{
+        BoolPolicy, ConstMode, FieldConv, FieldMode, FieldOptions, FieldReqPolicy, IntoPolicy,
+        StructOptions,
+    },
+    classify::{
+        CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
+    },
+    type_pattern::matches_type_pattern,
 };
-use crate::classify::{
-    CollectionShape, FieldShape, classify, collection_shape, is_default_into, option_inner,
-};
-use crate::type_pattern::matches_type_pattern;
 
 /// How a setter takes one value.
 #[derive(Clone, Copy)]
@@ -177,73 +179,79 @@ pub(crate) fn resolve_setter_strategy(
     let policy = resolve_field_policy(ty, struct_opts, field_opts);
 
     if let Some((mode, span)) = field_opts.mode.pair() {
-        return resolve_explicit_mode(ty, mode, span, &policy);
-    }
-
-    #[cfg(feature = "with")]
-    if struct_opts.nested_default == NestedDefault::Nested
-        && !field_opts.no_nested.is_set()
-        && !field_opts.into.is_set()
-        && !field_opts.bool_policy.is_set()
-        && field_opts.accumulators.is_empty()
-        && is_nestable_composite(ty)
-    {
-        return Ok(SetterStrategy::Nested(Box::new(ty.clone())));
-    }
-
-    if let Some(conv) = &policy.conv_from_on
+        resolve_explicit_mode(ty, mode, span, &policy)
+    } else if is_default_nested_candidate(ty, struct_opts, field_opts) {
+        Ok(SetterStrategy::Nested(Box::new(ty.clone())))
+    } else if let Some(conv) = &policy.conv_from_on
         && !field_opts.into.is_set()
     {
-        return Ok(resolve_conv_strategy(ty, conv, policy.required));
-    }
-
-    if policy.iter_from_on
+        Ok(resolve_conv_strategy(ty, conv, policy.required))
+    } else if policy.iter_from_on
         && let Some(shape) = collection_shape(ty)
     {
-        return Ok(SetterStrategy::Iter {
+        Ok(SetterStrategy::Iter {
             into: policy.into,
             shape: Box::new(shape),
-        });
-    }
-
-    if matches!(classify(ty), FieldShape::Bool) {
-        return Ok(match policy.bool_policy {
+        })
+    } else if matches!(classify(ty), FieldShape::Bool) {
+        Ok(match policy.bool_policy {
             BoolPolicy::Flag => SetterStrategy::Flag,
             BoolPolicy::Param => SetterStrategy::Direct {
                 ty: Box::new(ty.clone()),
                 conversion: Conversion::Exact,
             },
-        });
-    }
-
-    if let Some(bool_span) = field_opts.bool_policy.span() {
-        return Err(Error::new(
+        })
+    } else if let Some(bool_span) = field_opts.bool_policy.span() {
+        Err(Error::new(
             bool_span,
             "`#[bok(flag)]` and `#[bok(bool_param)]` are only valid on `bool` fields",
-        ));
-    }
-
-    if let Some(inner) = option_inner(ty) {
+        ))
+    } else if let Some(inner) = option_inner(ty) {
         if policy.required == FieldReqPolicy::Required {
             let conv = if policy.into == IntoPolicy::Into {
                 Conversion::Into
             } else {
                 Conversion::Exact
             };
-            return Ok(SetterStrategy::Direct {
+            Ok(SetterStrategy::Direct {
                 ty: Box::new(ty.clone()),
                 conversion: conv,
-            });
+            })
+        } else {
+            Ok(SetterStrategy::Optional {
+                inner: Box::new(inner.clone()),
+                conversion: resolve_conversion(inner, policy.into),
+            })
         }
-        return Ok(SetterStrategy::Optional {
-            inner: Box::new(inner.clone()),
-            conversion: resolve_conversion(inner, policy.into),
-        });
+    } else {
+        Ok(SetterStrategy::Direct {
+            ty: Box::new(ty.clone()),
+            conversion: resolve_conversion(ty, policy.into),
+        })
     }
-    Ok(SetterStrategy::Direct {
-        ty: Box::new(ty.clone()),
-        conversion: resolve_conversion(ty, policy.into),
-    })
+}
+
+#[cfg(feature = "with")]
+fn is_default_nested_candidate(
+    ty: &Type,
+    struct_opts: &StructOptions,
+    field_opts: &FieldOptions,
+) -> bool {
+    struct_opts.nested_default == NestedDefault::Nested
+        && !field_opts.no_nested.is_set()
+        && !field_opts.into.is_set()
+        && !field_opts.bool_policy.is_set()
+        && field_opts.accumulators.is_empty()
+        && is_nestable_composite(ty)
+}
+
+#[cfg(not(feature = "with"))]
+const fn is_default_nested_candidate(
+    _ty: &Type,
+    _struct_opts: &StructOptions,
+    _field_opts: &FieldOptions,
+) -> bool {
+    false
 }
 
 #[cfg(feature = "with")]

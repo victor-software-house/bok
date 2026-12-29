@@ -2,11 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// Shape of one shared keyword atom.
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum AtomShape {
     /// Newtype struct `struct Foo(Inner, Span)`.
@@ -16,7 +15,7 @@ pub(crate) enum AtomShape {
 }
 
 /// Target Rust module under `crates/macros/src/syntax/attr/generated/`.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum GrammarModule {
     /// Struct and `#[bok::builder]` function grammars.
@@ -41,7 +40,7 @@ impl GrammarModule {
 }
 
 /// Root table for `codegen/schema/grammar.toml`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GrammarSchema {
     /// Named Cargo `cfg(...)` aliases shared by atoms and grammars.
@@ -53,7 +52,7 @@ pub(crate) struct GrammarSchema {
 }
 
 /// Shared atom parsed from one or more keywords.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AtomSchema {
     /// Rust type name for this atom.
@@ -74,7 +73,7 @@ pub(crate) struct AtomSchema {
 }
 
 /// One keyword arm in an [`AtomSchema`].
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AtomVariantSchema {
     /// Keyword matched on the token stream.
@@ -93,7 +92,7 @@ pub(crate) struct AtomVariantSchema {
 }
 
 /// One `#[bok(...)]` grammar enum.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct GrammarDefSchema {
     /// Rust enum name.
@@ -132,7 +131,7 @@ pub(crate) struct GrammarDefSchema {
 }
 
 /// Scoped derive block like `getter(...)` or bare `#[bok(getter)]`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ScopeEntrySchema {
     /// Scope keyword (`with`, `getter`, `builder`, `defaults`, `partial`).
@@ -149,7 +148,7 @@ pub(crate) struct ScopeEntrySchema {
 }
 
 /// Reference to an [`AtomSchema`] inside a grammar.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AtomRefSchema {
     /// Variant name on the outer enum.
@@ -159,7 +158,7 @@ pub(crate) struct AtomRefSchema {
 }
 
 /// Local keyword arm not backed by a shared atom.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ExtraEntrySchema {
     /// Keyword matched on the token stream.
@@ -184,7 +183,7 @@ pub(crate) struct ExtraEntrySchema {
 }
 
 /// Rule that rejects unscoped top-level keywords with a help hint.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct UnscopedOptionSchema {
     /// Unscoped keywords rejected at top level.

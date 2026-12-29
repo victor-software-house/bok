@@ -3,8 +3,7 @@
 //! Files parse at compile time inside `bok-macros`.
 //! Each format uses its own feature-gated crate (`toml_edit` or `saphyr`).
 
-use std::collections::BTreeMap;
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use proc_macro2::Span;
 #[cfg(feature = "defaults-yaml")]

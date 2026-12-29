@@ -4,13 +4,15 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{Attribute, Ident, Lifetime};
 
-use super::generics::SplitGenerics;
-use super::{const_kw, move_direct_fields};
-use crate::attr::DefaultFallback;
-use crate::builder::spec::{
-    BuilderSpec, BuilderTarget, DirectFieldSpec, ImplMethodTarget, StartFnFieldSpec, StructTarget,
+use super::{const_kw, generics::SplitGenerics, move_direct_fields};
+use crate::{
+    attr::DefaultFallback,
+    builder::spec::{
+        BuilderSpec, BuilderTarget, DirectFieldSpec, ImplMethodTarget, StartFnFieldSpec,
+        StructTarget,
+    },
+    setter::Conversion,
 };
-use crate::setter::Conversion;
 
 fn start_fn_docs_and_expect(
     spec: &BuilderSpec,
@@ -68,7 +70,7 @@ fn empty_slot_inits(spec: &BuilderSpec) -> Vec<TokenStream> {
         .map(|field| {
             let storage = &field.storage_ident;
             let cfg = &field.cfg_attrs;
-            if spec.const_mode.is_const() {
+            if spec.opts.const_mode.is_const() {
                 quote! { #(#cfg)* #storage: ::core::option::Option::None }
             } else {
                 quote! { #(#cfg)* #storage: () }
@@ -100,11 +102,11 @@ pub(super) fn emit_entrypoints(spec: &BuilderSpec) -> TokenStream {
             let vis = &spec.vis;
             let cfg_attrs = &spec.cfg_attrs;
             let start_fn = &spec.start_fn;
-            let ckw = const_kw(spec.const_mode);
+            let ckw = const_kw(spec.opts.const_mode);
             let fn_header = split.fn_header();
             let where_clause = &split.where_clause;
-            let start_attrs = &target.start_attrs;
-            let (expect_dep, docs) = start_fn_docs_and_expect(spec, &target.fn_docs);
+            let start_attrs = &target.attrs.start_attrs;
+            let (expect_dep, docs) = start_fn_docs_and_expect(spec, &target.attrs.docs);
             quote! {
                 #(#cfg_attrs)*
                 #(#start_attrs)*
@@ -137,7 +139,7 @@ fn emit_struct_entrypoints(
     let vis = &spec.vis;
     let deprecated = &spec.deprecated_attrs;
     let start_fn = &spec.start_fn;
-    let ckw = const_kw(spec.const_mode);
+    let ckw = const_kw(spec.opts.const_mode);
     let direct_inits: Vec<TokenStream> = spec
         .direct_fields
         .iter()
@@ -196,7 +198,7 @@ fn emit_to_builder_method(
         let ident = &field.ident;
         let storage = &field.storage_ident;
         let cfg = &field.cfg_attrs;
-        if spec.const_mode.is_const() {
+        if spec.opts.const_mode.is_const() {
             quote! { #(#cfg)* #storage: ::core::option::Option::Some(self.#ident) }
         } else {
             quote! { #(#cfg)* #storage: self.#ident }
@@ -235,9 +237,9 @@ pub(super) fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
         let v = &spec.vis;
         quote! { #v }
     };
-    let ckw = const_kw(spec.const_mode);
+    let ckw = const_kw(spec.opts.const_mode);
     let cfg_attrs = &spec.cfg_attrs;
-    let start_attrs = &method.start_attrs;
+    let start_attrs = &method.attrs.start_attrs;
     let start_fn = &spec.start_fn;
     let empty_state = quote! { #state_mod::Empty };
     let empty_args = builder_split.builder_args_eliding(&empty_state, elide_lt);
@@ -254,7 +256,7 @@ pub(super) fn emit_impl_start_method(spec: &BuilderSpec) -> TokenStream {
         .as_ref()
         .map(|_| quote! { __bok_receiver: self, });
     let empty_inits = empty_slot_inits(spec);
-    let (expect_dep, docs) = start_fn_docs_and_expect(spec, &method.fn_docs);
+    let (expect_dep, docs) = start_fn_docs_and_expect(spec, &method.attrs.docs);
 
     quote! {
         #(#cfg_attrs)*

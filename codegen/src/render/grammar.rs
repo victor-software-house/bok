@@ -12,12 +12,14 @@ use std::collections::BTreeMap;
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
-use self::atoms::lower_atom;
-use self::emit_atoms::emit_atoms;
-use self::emit_grammars::emit_grammar_module;
-use self::grammars::lower_grammar;
-use crate::error::CodegenError;
-use crate::schema::grammar::{GrammarModule, GrammarSchema};
+use self::{
+    atoms::lower_atom, emit_atoms::emit_atoms, emit_grammars::emit_grammar_module,
+    grammars::lower_grammar,
+};
+use crate::{
+    error::CodegenError,
+    schema::grammar::{GrammarDefSchema, GrammarModule, GrammarSchema, ScopeEntrySchema},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Fallibility {
@@ -199,11 +201,8 @@ struct GrammarVariantIr {
     cfg_expr: Option<String>,
 }
 
-struct ScopeArmIr {
-    keyword: String,
-    variant: String,
-    inner: String,
-    allow_bare: bool,
+struct ScopeArmIr<'a> {
+    scope: &'a ScopeEntrySchema,
     owner_cfg_expr: Option<String>,
 }
 
@@ -292,36 +291,36 @@ struct UnscopedRejectIr {
     help: String,
 }
 
-struct GrammarIr {
-    name: String,
-    doc: String,
+#[derive(Default)]
+struct GrammarEntries<'a> {
+    expected_keywords: Vec<String>,
+    variants: Vec<GrammarVariantIr>,
+    scopes: Vec<ScopeArmIr<'a>>,
+}
+
+struct GrammarIr<'a> {
+    def: &'a GrammarDefSchema,
     const_name: String,
     cfg_expr: String,
     narrow_owner_cfg: Option<String>,
     inactive_cfg: Option<String>,
-    target_lit: String,
-    expected_keywords: Vec<String>,
-    variants: Vec<GrammarVariantIr>,
-    scopes: Vec<ScopeArmIr>,
+    entries: GrammarEntries<'a>,
     scopes_span: SpanBinding,
     atom_chunks: Vec<AtomChunkIr>,
     extra_chunks: Vec<ExtraChunkIr>,
-    reject_nested_scopes: Vec<String>,
-    reject_ambiguous_builder_affix: bool,
-    reject_struct_only: Vec<String>,
     reject_unscoped: Vec<UnscopedRejectIr>,
 }
 
-impl GrammarIr {
+impl GrammarIr<'_> {
     fn has_active_rejections(&self) -> bool {
         !self.reject_unscoped.is_empty()
-            || self.reject_ambiguous_builder_affix
-            || !self.reject_struct_only.is_empty()
-            || !self.reject_nested_scopes.is_empty()
+            || self.def.reject_ambiguous_builder_affix
+            || !self.def.reject_struct_only.is_empty()
+            || !self.def.reject_nested_scopes.is_empty()
     }
 
     fn has_placeholder_rejections(&self) -> bool {
-        self.reject_ambiguous_builder_affix || !self.reject_nested_scopes.is_empty()
+        self.def.reject_ambiguous_builder_affix || !self.def.reject_nested_scopes.is_empty()
     }
 }
 
@@ -345,7 +344,7 @@ pub(crate) fn render_grammars(
         atom_irs.push(ir);
     }
 
-    let mut by_module: BTreeMap<GrammarModule, Vec<GrammarIr>> = BTreeMap::new();
+    let mut by_module: BTreeMap<GrammarModule, Vec<GrammarIr<'_>>> = BTreeMap::new();
     for grammar in &schema.grammars {
         let ir = lower_grammar(grammar, &atom_by_name, &atom_fallibility, &schema.cfgs)?;
         by_module.entry(grammar.module).or_default().push(ir);

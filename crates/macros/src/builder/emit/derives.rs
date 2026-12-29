@@ -6,8 +6,10 @@ use quote::quote;
 use syn::{Attribute, Ident, ReturnType, Type};
 
 use super::generics::SplitGenerics;
-use crate::attr::{DefaultImplMode, IntoFutureMode, expect_deprecated_attr};
-use crate::builder::spec::{BuilderSpec, BuilderTarget};
+use crate::{
+    attr::{DefaultImplMode, IntoFutureMode, expect_deprecated_attr},
+    builder::spec::{BuilderSpec, BuilderTarget},
+};
 
 fn expect_dep_attr(spec: &BuilderSpec) -> Option<TokenStream> {
     expect_deprecated_attr(&spec.deprecated_attrs)
@@ -37,14 +39,17 @@ fn clone_field_init(ident: &Ident, cfg: &[Attribute]) -> TokenStream {
 pub(super) fn emit_builder_derives(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
     let debug = emit_debug_impl(spec, split);
     let clone = spec
+        .opts
         .builder_derives
         .has_clone()
         .then(|| emit_clone_impl(spec, split));
     let partial_eq = spec
+        .opts
         .builder_derives
         .has_partial_eq()
         .then(|| emit_partial_eq_impl(spec, split));
     let eq = spec
+        .opts
         .builder_derives
         .has_eq()
         .then(|| emit_eq_impl(spec, split));
@@ -58,7 +63,7 @@ pub(super) fn emit_builder_derives(spec: &BuilderSpec, split: &SplitGenerics) ->
 
 /// Emits `impl Default` on the target struct when `#[bok(default)]` is set.
 pub(super) fn emit_default_impl(spec: &BuilderSpec) -> TokenStream {
-    if spec.default_impl != DefaultImplMode::Emit {
+    if spec.opts.default_impl != DefaultImplMode::Emit {
         return TokenStream::new();
     }
     let BuilderTarget::Struct(target) = &spec.target else {
@@ -82,12 +87,12 @@ pub(super) fn emit_default_impl(spec: &BuilderSpec) -> TokenStream {
 /// Emits `impl IntoFuture` on an `async` builder when `#[bok(into_future)]` is
 /// set.
 pub(super) fn emit_into_future(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
-    let Some(mode) = spec.into_future else {
+    let Some(mode) = spec.opts.into_future else {
         return TokenStream::new();
     };
     let return_ty = match &spec.target {
-        BuilderTarget::FreeFn(target) if target.asyncness.is_some() => &target.return_ty,
-        BuilderTarget::ImplMethod(target) if target.asyncness.is_some() => &target.return_ty,
+        BuilderTarget::FreeFn(target) if target.sig.asyncness.is_some() => &target.return_ty,
+        BuilderTarget::ImplMethod(target) if target.sig.asyncness.is_some() => &target.return_ty,
         BuilderTarget::Struct(_) | BuilderTarget::FreeFn(_) | BuilderTarget::ImplMethod(_) => {
             return TokenStream::new();
         }
@@ -167,7 +172,7 @@ pub(super) fn emit_into_future(spec: &BuilderSpec, split: &SplitGenerics) -> Tok
 
 fn slot_storage_ty(spec: &BuilderSpec, st: &Ident, slot: &Ident, ty: &Type) -> TokenStream {
     let crate_path = &spec.crate_path;
-    if spec.const_mode.is_const() {
+    if spec.opts.const_mode.is_const() {
         quote! { ::core::option::Option<#ty> }
     } else {
         quote! { <#st::#slot as #crate_path::state::FieldSlot>::Storage<#ty> }
@@ -208,7 +213,7 @@ fn any_field_has_cfg(spec: &BuilderSpec) -> bool {
 
 fn debug_entries(spec: &BuilderSpec, st: &Ident) -> Vec<(Vec<Attribute>, TokenStream)> {
     let crate_path = &spec.crate_path;
-    let value_debug = spec.builder_derives.has_debug();
+    let value_debug = spec.opts.builder_derives.has_debug();
     let mut entries = Vec::new();
     if spec.receiver().is_some() {
         let call = if value_debug {
@@ -242,7 +247,7 @@ fn debug_entries(spec: &BuilderSpec, st: &Ident) -> Vec<(Vec<Attribute>, TokenSt
         let storage = &field.storage_ident;
         let slot = &field.slot_ident;
         let ty = &field.ty;
-        let call = match (spec.const_mode.is_const(), value_debug) {
+        let call = match (spec.opts.const_mode.is_const(), value_debug) {
             (true, true) => quote! {
                 .field_with(::core::stringify!(#ident), |f| match &self.#storage {
                     ::core::option::Option::Some(v) => ::core::fmt::Debug::fmt(v, f),
@@ -282,7 +287,7 @@ fn emit_debug_impl(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
     let cfg_attrs = &spec.cfg_attrs;
     let expect_dep = expect_dep_attr(spec);
 
-    let where_clause = if spec.builder_derives.has_debug() {
+    let where_clause = if spec.opts.builder_derives.has_debug() {
         trait_where_clause(spec, split, &quote! { ::core::fmt::Debug })
     } else {
         let wc = &split.where_clause;

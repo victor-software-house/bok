@@ -3,14 +3,18 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::fs;
-use std::path::{Component, Path as FsPath, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    fs,
+    path::{Component, Path as FsPath, PathBuf},
+};
 
 use toml_edit::{Document, Item, Table};
 
-use super::reader::{find_workspace_metadata_table, has_workspace_table};
-use super::{StampList, file_stamp};
+use super::{
+    StampList, file_stamp,
+    reader::{find_workspace_metadata_table, has_workspace_table},
+};
 
 /// Caps how many manifests we read while tracing path deps.
 const MAX_PATH_DEP_VISITS: usize = 256;

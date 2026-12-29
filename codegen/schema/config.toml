@@ -1,4 +1,3 @@
-#:schema ./config.schema.json
 # Schema for `[package.metadata.bok]` and `bok.toml` keys and checks.
 # `bok-codegen` builds `crates/macros/src/syntax/config/generated.rs` from this file.
 

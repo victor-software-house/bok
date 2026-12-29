@@ -1,14 +1,15 @@
 #[cfg(feature = "defaults-toml")]
 mod toml_defaults {
-    use std::borrow::Cow;
-    use std::collections::{BTreeMap, BTreeSet, VecDeque};
-    use std::num::NonZeroU16;
-    use std::path::PathBuf;
-    use std::time::Duration;
+    use std::{
+        borrow::Cow,
+        collections::{BTreeMap, BTreeSet, VecDeque},
+        num::NonZeroU16,
+        path::PathBuf,
+        time::Duration,
+    };
 
     use bok::{Defaults, With};
-    use insta::assert_debug_snapshot;
-    use insta::internals::SettingsBindDropGuard;
+    use insta::{assert_debug_snapshot, internals::SettingsBindDropGuard};
     use rstest::rstest;
 
     use crate::common::it_snapshots;
@@ -208,12 +209,10 @@ mod toml_defaults {
 
 #[cfg(feature = "defaults-yaml")]
 mod yaml_defaults {
-    use std::collections::BTreeMap;
-    use std::time::Duration;
+    use std::{collections::BTreeMap, time::Duration};
 
     use bok::Defaults;
-    use insta::assert_debug_snapshot;
-    use insta::internals::SettingsBindDropGuard;
+    use insta::{assert_debug_snapshot, internals::SettingsBindDropGuard};
     use rstest::rstest;
 
     use crate::common::it_snapshots;

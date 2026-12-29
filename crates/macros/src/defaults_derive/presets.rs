@@ -5,14 +5,21 @@ use std::collections::BTreeSet;
 use proc_macro2::Span;
 use syn::{DeriveInput, Ident, Path as RustPath, Result, Visibility, parse_str};
 
-use super::node::SourceFormat;
-use super::options::{DefaultsOptions, DefaultsPlan, ResolvedPreset, apply_defaults_clause};
-use super::render::RuntimeFnPolicy;
-use crate::attr::atoms::{ConstAtom, DefaultImplAtom};
-use crate::attr::struct_grammar::DefaultsPresetAttr;
-use crate::attr::{AttrSlot, ConstMode, DefaultImplMode, FieldSelection, UnknownPolicy, raw_stem};
-use crate::case::{to_screaming_snake_case, to_snake_case};
-use crate::error::MacroError;
+use super::{
+    node::SourceFormat,
+    options::{DefaultsOptions, DefaultsPlan, ResolvedPreset, apply_defaults_clause},
+    render::RuntimeFnPolicy,
+};
+use crate::{
+    attr::{
+        AttrSlot, ConstMode, DefaultImplMode, FieldSelection, UnknownPolicy,
+        atoms::{ConstAtom, DefaultImplAtom},
+        raw_stem,
+        struct_grammar::DefaultsPresetAttr,
+    },
+    case::{to_screaming_snake_case, to_snake_case},
+    error::MacroError,
+};
 
 #[derive(Default)]
 pub(super) struct PresetEntry {
@@ -206,30 +213,40 @@ impl PresetDefaults<'_> {
 }
 
 fn resolve_preset_fn_name(preset: &PresetEntry, preset_span: Span) -> Result<Ident> {
-    if let Some(explicit) = preset.fn_name.get() {
-        return Ok(explicit.clone());
-    }
-    if let Some((section, sec_span)) = preset.section.pair() {
-        let leaf = section.rsplit('.').next().unwrap_or(section.as_str());
-        let snake = to_snake_case(&leaf.replace('-', "_"));
-        return parse_inferred_fn_ident(&snake, &format!("section `{section}`"), sec_span);
-    }
-    if let Some((const_ident, const_span)) = preset.const_name.pair() {
-        let snake = to_snake_case(&raw_stem(const_ident));
-        return parse_inferred_fn_ident(
-            &snake,
-            &format!(r#"`const_name = "{const_ident}"`"#),
-            const_span,
-        );
-    }
-    Err(MacroError::InvalidUsage {
-        message: String::from(
-            r#"`preset(...)` without `section = "..."` requires `fn_name = "..."`"#,
-        ),
-        help: None,
-        span: preset_span,
-    }
-    .into())
+    preset.fn_name.get().map_or_else(
+        || {
+            preset.section.pair().map_or_else(
+                || {
+                    preset.const_name.pair().map_or_else(
+                        || {
+                            Err(MacroError::InvalidUsage {
+                                message: String::from(
+                                    r#"`preset(...)` without `section = "..."` requires `fn_name = "..."`"#,
+                                ),
+                                help: None,
+                                span: preset_span,
+                            }
+                            .into())
+                        },
+                        |(const_ident, const_span)| {
+                            let snake = to_snake_case(&raw_stem(const_ident));
+                            parse_inferred_fn_ident(
+                                &snake,
+                                &format!(r#"`const_name = "{const_ident}"`"#),
+                                const_span,
+                            )
+                        },
+                    )
+                },
+                |(section, sec_span)| {
+                    let leaf = section.rsplit('.').next().unwrap_or(section.as_str());
+                    let snake = to_snake_case(&leaf.replace('-', "_"));
+                    parse_inferred_fn_ident(&snake, &format!("section `{section}`"), sec_span)
+                },
+            )
+        },
+        |explicit| Ok(explicit.clone()),
+    )
 }
 
 fn parse_inferred_fn_ident(candidate: &str, source_label: &str, span: Span) -> Result<Ident> {

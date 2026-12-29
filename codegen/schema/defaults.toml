@@ -1,4 +1,3 @@
-#:schema ./defaults.schema.json
 # Schema for built-in types, names, case rules, file formats, and time units.
 # `bok-codegen` builds `crates/macros/src/syntax/defaults/generated.rs` from this file.
 

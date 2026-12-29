@@ -1,8 +1,7 @@
 use std::path::PathBuf;
 
 use bok::Partial;
-use insta::assert_debug_snapshot;
-use insta::internals::SettingsBindDropGuard;
+use insta::{assert_debug_snapshot, internals::SettingsBindDropGuard};
 use rstest::{fixture, rstest};
 
 use crate::common::it_snapshots;

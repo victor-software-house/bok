@@ -5,18 +5,19 @@ use std::collections::BTreeMap;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::spanned::Spanned;
-use syn::{Error, ExprClosure, Field, Ident, Pat, PatType, Path as RustPath, Result};
-
-use super::emit::emit_typed_expr;
-use super::emit_inline::emit_inline_field;
-use super::node::ConfigNode;
-use super::{DefaultsFieldOptions, ResolvedPreset};
-use crate::attr::{
-    ConstMode, DefaultFallback, FieldInclusion, SelectedField, UnknownPolicy, raw_stem,
+use syn::{
+    Error, ExprClosure, Field, Ident, Pat, PatType, Path as RustPath, Result, spanned::Spanned,
 };
-use crate::classify::option_inner;
-use crate::error::{MacroError, combine_error, suggest};
+
+use super::{
+    DefaultsFieldOptions, ResolvedPreset, emit::emit_typed_expr, emit_inline::emit_inline_field,
+    node::ConfigNode,
+};
+use crate::{
+    attr::{ConstMode, DefaultFallback, FieldInclusion, SelectedField, UnknownPolicy, raw_stem},
+    classify::option_inner,
+    error::{MacroError, combine_error, suggest},
+};
 
 /// Tracks which config keys were consumed so nested dot-paths like
 /// `#[bok(key = "a.b")]` still flag unknown sibling keys like `a.typo`.
@@ -31,23 +32,18 @@ enum ConsumedNode {
 
 impl ConsumedNode {
     fn mark_path(&mut self, segments: &[&str]) {
-        let Some((&first, rest)) = segments.split_first() else {
-            *self = Self::Whole;
-            return;
-        };
-        if matches!(self, Self::Whole) {
-            return;
-        }
-        let Self::Partial(children) = self else {
-            return;
-        };
-        if rest.is_empty() {
-            children.insert(first.to_owned(), Self::Whole);
-        } else {
-            children
-                .entry(first.to_owned())
-                .or_insert_with(|| Self::Partial(BTreeMap::new()))
-                .mark_path(rest);
+        match (self, segments.split_first()) {
+            (this, None) => *this = Self::Whole,
+            (Self::Whole, Some(_)) => {}
+            (Self::Partial(children), Some((&first, []))) => {
+                children.insert(first.to_owned(), Self::Whole);
+            }
+            (Self::Partial(children), Some((&first, rest))) => {
+                children
+                    .entry(first.to_owned())
+                    .or_insert_with(|| Self::Partial(BTreeMap::new()))
+                    .mark_path(rest);
+            }
         }
     }
 
@@ -168,46 +164,41 @@ fn resolve_field_init(
     crate_path: &RustPath,
 ) -> Result<TokenStream> {
     if inclusion == FieldInclusion::Excluded {
-        return emit_fallback(field_opts, mode, field.span());
-    }
-    if field_opts.nested.is_set() {
+        emit_fallback(field_opts, mode, field.span())
+    } else if field_opts.nested.is_set() {
         let ty = &field.ty;
-        return Ok(match mode {
+        Ok(match mode {
             ConstMode::Const => quote! { <#ty>::DEFAULTS },
             ConstMode::Runtime => quote! { <#ty as ::core::default::Default>::default() },
-        });
-    }
-
-    let Some(node) = section.lookup_dot_path(key_path) else {
-        if field_opts.fallback.is_set() {
-            return emit_fallback(field_opts, mode, field.span());
+        })
+    } else if let Some(node) = section.lookup_dot_path(key_path) {
+        if let Some((closure, closure_span)) = field_opts.map_closure.pair() {
+            emit_map_default(node, closure, key_path, mode, crate_path, closure_span)
+        } else if let Some((inline_mode, inline_span)) = field_opts.inline.pair() {
+            emit_inline_field(
+                node,
+                &field.ty,
+                key_path,
+                mode,
+                *inline_mode,
+                crate_path,
+                inline_span,
+            )
+        } else {
+            emit_typed_expr(node, &field.ty, key_path, mode, crate_path, ident.span())
         }
-        if option_inner(&field.ty).is_some() {
-            return Ok(quote! { ::core::option::Option::None });
-        }
-        return Err(MacroError::InvalidUsage {
+    } else if field_opts.fallback.is_set() {
+        emit_fallback(field_opts, mode, field.span())
+    } else if option_inner(&field.ty).is_some() {
+        Ok(quote! { ::core::option::Option::None })
+    } else {
+        Err(MacroError::InvalidUsage {
             message: format!("missing required defaults key `{key_path}` for field `{ident}`"),
             help: None,
             span: ident.span(),
         }
-        .into());
-    };
-
-    if let Some((closure, closure_span)) = field_opts.map_closure.pair() {
-        return emit_map_default(node, closure, key_path, mode, crate_path, closure_span);
+        .into())
     }
-    if let Some((inline_mode, inline_span)) = field_opts.inline.pair() {
-        return emit_inline_field(
-            node,
-            &field.ty,
-            key_path,
-            mode,
-            *inline_mode,
-            crate_path,
-            inline_span,
-        );
-    }
-    emit_typed_expr(node, &field.ty, key_path, mode, crate_path, ident.span())
 }
 
 fn emit_fallback(
@@ -242,39 +233,38 @@ fn emit_map_default(
     span: Span,
 ) -> Result<TokenStream> {
     if mode == ConstMode::Const {
-        return Err(MacroError::InvalidUsage {
+        Err(MacroError::InvalidUsage {
             message: String::from("`#[bok(map = |...| ...)]` cannot be used with `#[bok(const)]`"),
             help: None,
             span,
         }
-        .into());
-    }
-    if closure.inputs.len() != 1 {
-        return Err(MacroError::InvalidUsage {
+        .into())
+    } else if closure.inputs.len() != 1 {
+        Err(MacroError::InvalidUsage {
             message: String::from(
                 "`#[bok(map = |raw: Type| ...)]` on `#[derive(Defaults)]` expects exactly one typed parameter",
             ),
             help: None,
             span,
         }
-        .into());
-    }
-    let Some(Pat::Type(PatType {
+        .into())
+    } else if let Some(Pat::Type(PatType {
         ty,
         pat: _,
         attrs: _,
         colon_token: _,
     })) = closure.inputs.first()
-    else {
-        return Err(MacroError::InvalidUsage {
+    {
+        let raw_expr = emit_typed_expr(node, ty, key_path, mode, crate_path, span)?;
+        Ok(quote! { ::core::convert::identity(#closure)(#raw_expr) })
+    } else {
+        Err(MacroError::InvalidUsage {
             message: String::from(
                 "`#[bok(map = |raw: Type| ...)]` requires an explicit parameter type",
             ),
             help: None,
             span,
         }
-        .into());
-    };
-    let raw_expr = emit_typed_expr(node, ty, key_path, mode, crate_path, span)?;
-    Ok(quote! { ::core::convert::identity(#closure)(#raw_expr) })
+        .into())
+    }
 }

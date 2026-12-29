@@ -6,8 +6,7 @@ use rstest::{Context, rstest};
 use syn::{DeriveInput, parse_str};
 
 use super::expand_with_config;
-use crate::config::CrateConfig;
-use crate::{pretty_tokens, snapshot_case_settings};
+use crate::{config::CrateConfig, pretty_tokens, snapshot_case_settings};
 
 fn render_expansion(source: &str) -> String {
     render_with_config(source, &CrateConfig::default())

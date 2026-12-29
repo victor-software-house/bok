@@ -1,0 +1,235 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "EnumChoiceSchema": {
+            "type": "object",
+            "description": "One string-to-variant mapping inside `#EnumParserSchema`.",
+            "additionalProperties": false,
+            "properties": {
+                "key": {
+                    "type": "string",
+                    "description": "TOML string value.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Rust enum variant identifier.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "key",
+                "variant"
+            ]
+        },
+        "EnumParserSchema": {
+            "type": "object",
+            "description": "Closed string enum decoder definition.",
+            "additionalProperties": false,
+            "properties": {
+                "choices": {
+                    "type": "array",
+                    "description": "Allowed TOML string keys and their Rust enum variants.",
+                    "items": {
+                        "$ref": "#/$defs/EnumChoiceSchema"
+                    },
+                    "minItems": 1
+                },
+                "fn_name": {
+                    "type": "string",
+                    "description": "Generated Rust parser function name.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Logical enum name referenced by `enum_ref`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "target": {
+                    "type": "string",
+                    "description": "Target Rust policy enum type.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "choices",
+                "fn_name",
+                "name",
+                "target"
+            ]
+        },
+        "FieldParser": {
+            "description": "Parsing strategy for one key or affix pair inside a `[package.metadata.bok.*]` section.",
+            "enum": [
+                "prefix_pair",
+                "suffix_pair",
+                "enum_str",
+                "toggle",
+                "case_style",
+                "rust_path",
+                "path_array"
+            ]
+        },
+        "RootSchema": {
+            "type": "object",
+            "description": "Root-level key inventory for `[package.metadata.bok]` and `bok.toml`.",
+            "additionalProperties": false,
+            "properties": {
+                "keys": {
+                    "type": "array",
+                    "description": "Allowed root-level scalar/array keys (section names are added automatically).",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "keys"
+            ]
+        },
+        "SectionFieldSchema": {
+            "type": "object",
+            "description": "One key (or affix pair) inside a `#SectionSchema`.",
+            "additionalProperties": false,
+            "properties": {
+                "enum_ref": {
+                    "type": "string",
+                    "description": "Referenced `[[enums]]` name when `parser = \"enum_str\"`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "field": {
+                    "type": "string",
+                    "description": "Target field name on the generated section config struct.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "key": {
+                    "type": "string",
+                    "description": "Primary TOML key name.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "no_key": {
+                    "type": "string",
+                    "description": "Companion boolean opt-out key for affix pairs (`no_prefix`, `no_suffix`, etc.).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "off": {
+                    "type": "string",
+                    "description": "Rust variant path when `parser = \"toggle\"` is `false`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "on": {
+                    "type": "string",
+                    "description": "Rust variant path when `parser = \"toggle\"` is `true`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "parser": {
+                    "description": "Decoder strategy for this key.",
+                    "$ref": "#/$defs/FieldParser"
+                }
+            },
+            "required": [
+                "field",
+                "key",
+                "parser"
+            ]
+        },
+        "SectionSchema": {
+            "type": "object",
+            "description": "One per-derive configuration section table.",
+            "additionalProperties": false,
+            "properties": {
+                "cfg": {
+                    "type": "string",
+                    "description": "Feature-gate alias from `grammar.toml` `[cfgs]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "fields": {
+                    "type": "array",
+                    "description": "Keys allowed inside this section.",
+                    "items": {
+                        "$ref": "#/$defs/SectionFieldSchema"
+                    },
+                    "minItems": 1
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Section table name (`with`, `builder`, `getter`, `defaults`, `enum_str`, `partial`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "reject_ambiguous_prefix": {
+                    "type": "boolean",
+                    "description": "Reject bare `prefix`/`no_prefix` with an explicit builder disambiguation diagnostic."
+                },
+                "reject_serde_overlap": {
+                    "type": "boolean",
+                    "description": "Reject combining `serde` with `serialize` or `deserialize` in the same table."
+                }
+            },
+            "required": [
+                "cfg",
+                "fields",
+                "name"
+            ]
+        }
+    },
+    "type": "object",
+    "description": "Root schema for `codegen/schema/config.toml`.",
+    "additionalProperties": false,
+    "properties": {
+        "enums": {
+            "type": "array",
+            "description": "Closed string enums shared across root and section config keys.",
+            "items": {
+                "$ref": "#/$defs/EnumParserSchema"
+            },
+            "minItems": 1
+        },
+        "root": {
+            "description": "Root-level keys allowed directly under `[package.metadata.bok]` or `bok.toml`.",
+            "$ref": "#/$defs/RootSchema"
+        },
+        "sections": {
+            "type": "array",
+            "description": "Per-derive configuration sections (`[with]`, `[builder]`, `[getter]`, etc.).",
+            "items": {
+                "$ref": "#/$defs/SectionSchema"
+            },
+            "minItems": 1
+        }
+    },
+    "required": [
+        "enums",
+        "root",
+        "sections"
+    ]
+}

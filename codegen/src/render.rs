@@ -11,9 +11,7 @@ use indoc::indoc;
 use proc_macro2::TokenStream;
 use syn::{File, parse2};
 
-pub(crate) use self::config::render_config;
-pub(crate) use self::defaults::render_defaults;
-pub(crate) use self::grammar::render_grammars;
+pub(crate) use self::{config::render_config, defaults::render_defaults, grammar::render_grammars};
 use crate::error::CodegenError;
 
 const GENERATED_HEADER: &str = indoc! {"

@@ -2,9 +2,10 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::punctuated::Punctuated;
-use syn::token::Paren;
-use syn::{Ident, Path, PathSegment, Token, VisRestricted, Visibility, parse_quote};
+use syn::{
+    Ident, Path, PathSegment, Token, VisRestricted, Visibility, parse_quote,
+    punctuated::Punctuated, token::Paren,
+};
 
 use super::spec::{BuilderFieldSpec, BuilderSpec};
 use crate::attr::cfg_pred;

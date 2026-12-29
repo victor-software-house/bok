@@ -10,17 +10,19 @@ use super::{
     BuilderFieldSpec, BuilderNameTracker, DirectFieldSpec, FieldRequirement, StartFnFieldSpec,
     resolve_builder_getter,
 };
-use crate::attr::{
-    DefaultFallback, DeriveTarget, FieldInclusion, FieldOptions, FieldReqPolicy, NamedField,
-    ParamMut, PrefixPolicy, SelectedField, StructOptions, cfg_attrs, deprecated_attrs,
-    doc_paragraph, raw_stem,
-};
-use crate::case::{to_pascal_case, to_snake_case};
-use crate::defaults::{is_reserved_builder_field, naming};
-use crate::error::{MacroError, combine_error};
-use crate::setter::{
-    ResolvedPolicy, SetterStrategy, resolve_conversion, resolve_field_policy,
-    resolve_setter_strategy,
+use crate::{
+    attr::{
+        DefaultFallback, DeriveTarget, FieldInclusion, FieldOptions, FieldReqPolicy, NamedField,
+        ParamMut, PrefixPolicy, SelectedField, StructOptions, cfg_attrs, deprecated_attrs,
+        doc_paragraph, raw_stem,
+    },
+    case::{to_pascal_case, to_snake_case},
+    defaults::{is_reserved_builder_field, naming},
+    error::{MacroError, combine_error},
+    setter::{
+        ResolvedPolicy, SetterStrategy, resolve_conversion, resolve_field_policy,
+        resolve_setter_strategy,
+    },
 };
 
 pub(super) type CollectedFields = (
@@ -277,41 +279,45 @@ fn resolve_requirement(
     field_opts: &FieldOptions,
     policy: &ResolvedPolicy,
 ) -> FieldRequirement {
-    if let Some(fallback) = field_opts.default.get() {
-        return match fallback {
+    field_opts.default.get().map_or_else(
+        || {
+            if matches!(setter, SetterStrategy::Skip) {
+                FieldRequirement::TraitDefault
+            } else if field_opts.required.is_set() || policy.required == FieldReqPolicy::Required {
+                FieldRequirement::Required
+            } else {
+                match setter {
+                    SetterStrategy::Flag => FieldRequirement::BoolFalse,
+                    SetterStrategy::Optional {
+                        inner: _,
+                        conversion: _,
+                    }
+                    | SetterStrategy::NestedOption(_)
+                    | SetterStrategy::ConvOption { conv: _, inner: _ } => {
+                        FieldRequirement::OptionNone
+                    }
+                    SetterStrategy::Skip => FieldRequirement::TraitDefault,
+                    SetterStrategy::Direct {
+                        ty: _,
+                        conversion: _,
+                    }
+                    | SetterStrategy::Nested(_)
+                    | SetterStrategy::Iter { into: _, shape: _ }
+                    | SetterStrategy::Conv { conv: _, ty: _ } => {
+                        if policy.default_from_on {
+                            FieldRequirement::TraitDefault
+                        } else {
+                            FieldRequirement::Required
+                        }
+                    }
+                }
+            }
+        },
+        |fallback| match fallback {
             DefaultFallback::TraitDefault => FieldRequirement::TraitDefault,
             DefaultFallback::Expr(expr) => FieldRequirement::DefaultExpr(expr.clone()),
-        };
-    }
-    if matches!(setter, SetterStrategy::Skip) {
-        return FieldRequirement::TraitDefault;
-    }
-    if field_opts.required.is_set() || policy.required == FieldReqPolicy::Required {
-        return FieldRequirement::Required;
-    }
-    match setter {
-        SetterStrategy::Flag => FieldRequirement::BoolFalse,
-        SetterStrategy::Optional {
-            inner: _,
-            conversion: _,
-        }
-        | SetterStrategy::NestedOption(_)
-        | SetterStrategy::ConvOption { conv: _, inner: _ } => FieldRequirement::OptionNone,
-        SetterStrategy::Skip => FieldRequirement::TraitDefault,
-        SetterStrategy::Direct {
-            ty: _,
-            conversion: _,
-        }
-        | SetterStrategy::Nested(_)
-        | SetterStrategy::Iter { into: _, shape: _ }
-        | SetterStrategy::Conv { conv: _, ty: _ } => {
-            if policy.default_from_on {
-                FieldRequirement::TraitDefault
-            } else {
-                FieldRequirement::Required
-            }
-        }
-    }
+        },
+    )
 }
 
 fn unique_slot_name(raw_field: &str, seen: &mut BTreeSet<String>, span: Span) -> Result<String> {

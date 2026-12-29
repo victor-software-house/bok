@@ -1,0 +1,476 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "CaseStyleChoice": {
+            "description": "Case conversion rule for `#[derive(bok::EnumStr)]` `rename_all`.",
+            "enum": [
+                "kebab-case",
+                "snake_case",
+                "SCREAMING_SNAKE_CASE",
+                "SCREAMING-KEBAB-CASE",
+                "camelCase",
+                "PascalCase",
+                "lowercase",
+                "UPPERCASE"
+            ]
+        },
+        "CaseStyleEntry": {
+            "type": "object",
+            "description": "One `rename_all` case entry.",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "description": "String value accepted by `rename_all = \"...\"`.",
+                    "$ref": "#/$defs/CaseStyleChoice"
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Rust `CaseRule` variant name.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "name",
+                "variant"
+            ]
+        },
+        "ContainersSchema": {
+            "type": "object",
+            "description": "Known generic containers and how elements append.",
+            "additionalProperties": false,
+            "properties": {
+                "insert_seq": {
+                    "type": "array",
+                    "description": "Sets extended via `.insert(value)`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "map": {
+                    "type": "array",
+                    "description": "Maps extended via `.insert(key, value)`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "push_back_seq": {
+                    "type": "array",
+                    "description": "Types extended via `.push_back(value)`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "push_seq": {
+                    "type": "array",
+                    "description": "Types extended via `.push(value)`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "sequence": {
+                    "type": "array",
+                    "description": "Single-item sequence and set types.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "insert_seq",
+                "map",
+                "push_back_seq",
+                "push_seq",
+                "sequence"
+            ]
+        },
+        "DurationEntry": {
+            "type": "object",
+            "description": "One duration unit rule for `core::time::Duration`.",
+            "additionalProperties": false,
+            "properties": {
+                "ctor": {
+                    "type": "string",
+                    "description": "`Duration` constructor (`from_secs`, `from_millis`, etc.).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "scale": {
+                    "type": "integer",
+                    "description": "Scale factor passed to `ctor`.",
+                    "exclusiveMinimum": 0
+                },
+                "suffix": {
+                    "type": "string",
+                    "description": "Unit text (`ns`, `us`, `ms`, `s`, `m`, `h`).",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "ctor",
+                "scale",
+                "suffix"
+            ]
+        },
+        "FormatsSchema": {
+            "type": "object",
+            "description": "Extensions and format names for `Defaults`.",
+            "additionalProperties": false,
+            "properties": {
+                "toml": {
+                    "type": "array",
+                    "description": "Extensions and names for TOML.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "yaml": {
+                    "type": "array",
+                    "description": "Extensions and names for YAML (and JSON).",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "toml",
+                "yaml"
+            ]
+        },
+        "IdentifiersSchema": {
+            "type": "object",
+            "description": "Reserved names rejected as bare stems or builder fields.",
+            "additionalProperties": false,
+            "properties": {
+                "reserved_bare": {
+                    "type": "array",
+                    "description": "Bare stems blocked without a prefix or suffix (`self`, `Self`, etc.).",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "reserved_builder_fields": {
+                    "type": "array",
+                    "description": "Field names kept for internal typestate builder slots.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "reserved_bare",
+                "reserved_builder_fields"
+            ]
+        },
+        "LeavesSchema": {
+            "type": "object",
+            "description": "Non-generic leaf type groups for smart setters and getters.",
+            "additionalProperties": false,
+            "properties": {
+                "bool": {
+                    "type": "array",
+                    "description": "Boolean types.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "copy": {
+                    "type": "array",
+                    "description": "Built-in `Copy` types returned by value from `Getter`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "owned_path": {
+                    "type": "array",
+                    "description": "Owned path types that take `impl Into<T>` and return `&Path`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "owned_string": {
+                    "type": "array",
+                    "description": "Owned string types that take `impl Into<T>` and return `&str`.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "bool",
+                "copy",
+                "owned_path",
+                "owned_string"
+            ]
+        },
+        "NamingSchema": {
+            "type": "object",
+            "description": "Default names shared across derives.",
+            "additionalProperties": false,
+            "properties": {
+                "builder_getter_prefix": {
+                    "type": "string",
+                    "description": "Default getter prefix inside `#[derive(Builder)]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "builder_prefix": {
+                    "type": "string",
+                    "description": "Default setter prefix for `#[derive(Builder)]`."
+                },
+                "builder_suffix": {
+                    "type": "string",
+                    "description": "Suffix for generated builder structs (`*Builder`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "call_fn_prefix": {
+                    "type": "string",
+                    "description": "Prefix for internal bridge methods on `#[bok::builder]` impl blocks.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "clear_prefix": {
+                    "type": "string",
+                    "description": "Prefix for flag and option clear methods (`without_*`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "crate_path": {
+                    "type": "string",
+                    "description": "Default path to `bok`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "defaults_const": {
+                    "type": "string",
+                    "description": "Default `const` name for single-preset `#[derive(Defaults)]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "defaults_fn": {
+                    "type": "string",
+                    "description": "Default fn name for single-preset `#[derive(Defaults)]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "field_storage_prefix": {
+                    "type": "string",
+                    "description": "Prefix for internal storage fields on generated builder structs.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "finish_fn": {
+                    "type": "string",
+                    "description": "Default finalizer name for struct builders (`build`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "fn_finish_fn": {
+                    "type": "string",
+                    "description": "Default finalizer name for function builders (`call`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "getter_prefix": {
+                    "type": "string",
+                    "description": "Default prefix for `#[derive(Getter)]`."
+                },
+                "maybe_prefix": {
+                    "type": "string",
+                    "description": "Prefix for `Option` passthrough setters (`maybe_*`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "mut_suffix": {
+                    "type": "string",
+                    "description": "Suffix for mutable readers (`*_mut`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "partial_prefix": {
+                    "type": "string",
+                    "description": "Default prefix for `#[derive(Partial)]` structs.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "start_fn": {
+                    "type": "string",
+                    "description": "Default entrypoint name for builders (`builder`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "state_mod_suffix": {
+                    "type": "string",
+                    "description": "Suffix for generated typestate modules (`*_builder`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "state_param": {
+                    "type": "string",
+                    "description": "Name of the synthetic generic parameter for builder typestate.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "to_builder_fn": {
+                    "type": "string",
+                    "description": "Default name for `to_builder`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "with_prefix": {
+                    "type": "string",
+                    "description": "Default prefix for `#[derive(With)]`.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "builder_getter_prefix",
+                "builder_prefix",
+                "builder_suffix",
+                "call_fn_prefix",
+                "clear_prefix",
+                "crate_path",
+                "defaults_const",
+                "defaults_fn",
+                "field_storage_prefix",
+                "finish_fn",
+                "fn_finish_fn",
+                "getter_prefix",
+                "maybe_prefix",
+                "mut_suffix",
+                "partial_prefix",
+                "start_fn",
+                "state_mod_suffix",
+                "state_param",
+                "to_builder_fn",
+                "with_prefix"
+            ]
+        }
+    },
+    "type": "object",
+    "description": "Root schema for `codegen/schema/defaults.toml`.",
+    "additionalProperties": false,
+    "properties": {
+        "case_styles": {
+            "type": "array",
+            "description": "Case styles for `EnumStr` `rename_all`.",
+            "items": {
+                "$ref": "#/$defs/CaseStyleEntry"
+            },
+            "minItems": 1
+        },
+        "containers": {
+            "description": "Known std and common collection types.",
+            "$ref": "#/$defs/ContainersSchema"
+        },
+        "durations": {
+            "type": "array",
+            "description": "Duration units parsed by `Defaults`.",
+            "items": {
+                "$ref": "#/$defs/DurationEntry"
+            },
+            "minItems": 1
+        },
+        "formats": {
+            "description": "File extensions and format aliases for `Defaults`.",
+            "$ref": "#/$defs/FormatsSchema"
+        },
+        "identifiers": {
+            "description": "Reserved bare method names and internal builder field names.",
+            "$ref": "#/$defs/IdentifiersSchema"
+        },
+        "leaves": {
+            "description": "Non-generic leaf types for smart setters and getters.",
+            "$ref": "#/$defs/LeavesSchema"
+        },
+        "naming": {
+            "description": "Default prefixes, suffixes, and names across derives.",
+            "$ref": "#/$defs/NamingSchema"
+        }
+    },
+    "required": [
+        "case_styles",
+        "containers",
+        "durations",
+        "formats",
+        "identifiers",
+        "leaves",
+        "naming"
+    ]
+}

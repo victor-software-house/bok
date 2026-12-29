@@ -1,24 +1,23 @@
-//! Generates `bok-macros` modules and JSON Schemas from TOML files.
+//! Generates `bok-macros` modules from TOML files.
 
 mod error;
 mod render;
 mod schema;
 
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
-use std::{env, fs};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+    process::ExitCode,
+};
 
 use proc_macro2::TokenStream;
-use schemars::JsonSchema;
 
-use crate::error::{CodegenError, StaleFiles};
-use crate::render::{format_tokens, render_config, render_defaults, render_grammars};
-use crate::schema::bok::BokConfig;
-use crate::schema::config::ConfigSchema;
-use crate::schema::defaults::DefaultsSchema;
-use crate::schema::grammar::GrammarSchema;
-use crate::schema::{load_toml, render_toml_schema};
+use crate::{
+    error::{CodegenError, StaleFiles},
+    render::{format_tokens, render_config, render_defaults, render_grammars},
+    schema::{config::ConfigSchema, defaults::DefaultsSchema, grammar::GrammarSchema, load_toml},
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RunMode {
@@ -57,10 +56,6 @@ fn rust_entry(rel_path: &str, tokens: TokenStream) -> Result<(String, String), C
     Ok((rel_path.to_owned(), format_tokens(rel_path, tokens)?))
 }
 
-fn schema_entry<T: JsonSchema>(rel_path: &'static str) -> Result<(String, String), CodegenError> {
-    Ok((String::from(rel_path), render_toml_schema::<T>(rel_path)?))
-}
-
 fn build_outputs(schema_dir: &Path) -> Result<BTreeMap<String, String>, CodegenError> {
     let grammar: GrammarSchema = load_toml(&schema_dir.join("grammar.toml"))?;
     let config: ConfigSchema = load_toml(&schema_dir.join("config.toml"))?;
@@ -81,10 +76,6 @@ fn build_outputs(schema_dir: &Path) -> Result<BTreeMap<String, String>, CodegenE
             "crates/macros/src/syntax/defaults/generated.rs",
             render_defaults(&defaults)?,
         )?,
-        schema_entry::<GrammarSchema>("codegen/schema/grammar.schema.json")?,
-        schema_entry::<ConfigSchema>("codegen/schema/config.schema.json")?,
-        schema_entry::<DefaultsSchema>("codegen/schema/defaults.schema.json")?,
-        schema_entry::<BokConfig>("schemas/bok.schema.json")?,
     ]);
     Ok(files)
 }
@@ -130,7 +121,7 @@ pub(crate) fn schema_dir() -> PathBuf {
     repo_root().join("codegen/schema")
 }
 
-fn repo_root() -> PathBuf {
+pub(crate) fn repo_root() -> PathBuf {
     let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
     manifest_dir
         .parent()

@@ -1,18 +1,21 @@
 //! Scalar, numeric, `Duration`, `NonZero`, and `core::net` emitters for
 //! `#[derive(Defaults)]`.
 
-use core::fmt::Display;
-use core::str::FromStr;
+use core::{fmt::Display, str::FromStr};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
 use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
-use syn::spanned::Spanned;
-use syn::{Error, Expr, Ident, PathSegment, Result, Type, TypeArray, TypePath, TypeReference};
+use syn::{
+    Error, Expr, Ident, PathSegment, Result, Type, TypeArray, TypePath, TypeReference,
+    spanned::Spanned,
+};
 
 use super::node::ConfigNode;
-use crate::classify::type_args;
-use crate::defaults::{DURATION_SPECS, DurationSpec};
+use crate::{
+    classify::type_args,
+    defaults::{DURATION_SPECS, DurationSpec},
+};
 
 pub(super) fn emit_char(node: &ConfigNode, field_name: &str, span: Span) -> Result<TokenStream> {
     let text = expect_str(node, "char", field_name, span)?;

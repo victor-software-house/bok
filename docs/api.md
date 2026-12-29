@@ -25,7 +25,7 @@ All Cargo features are additive.
 Set workspace defaults in the workspace root `Cargo.toml` under `[workspace.metadata.bok]`, or crate defaults under `[package.metadata.bok]`.
 Either table can point to a relative file with `config = "bok.toml"`.
 External files and enclosing workspace manifests are tracked for rebuilds via relative `include_bytes!` hooks, and absolute or `..` paths are rejected.
-Standalone `bok.toml` files can validate against [`schemas/bok.schema.json`](../schemas/bok.schema.json).
+Standalone `bok.toml` files can validate against [`generated/schemas/bok.schema.json`](../generated/schemas/bok.schema.json).
 
 Workspace config applies only to crates that belong to the enclosing `[workspace]` (`members` and `exclude` are respected; excluded directories like `codegen/` or `bench/` never inherit outer workspace settings).
 Published crates should keep crate-local `[package.metadata.bok]` or `bok.toml` because `cargo package` tarballs omit workspace-root metadata.

@@ -31,7 +31,6 @@ use super::generated::atoms::{FieldGetterAtom, OverwriteAtom, SetterAffixAtom};
 use super::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
 #[cfg(feature = "builder")]
 use super::generated::field_grammar::BuilderFieldAttr;
-use super::generated::field_grammar::FieldAttr;
 #[cfg(feature = "getter")]
 use super::generated::field_grammar::GetterFieldAttr;
 #[cfg(feature = "with")]
@@ -42,7 +41,6 @@ use super::matches_builder;
 use super::matches_getter;
 #[cfg(feature = "with")]
 use super::matches_with;
-use super::parse::{AttrSlot, parse_bok_attrs};
 #[cfg(feature = "with")]
 use super::policies::ConstMode;
 #[cfg(any(
@@ -51,14 +49,18 @@ use super::policies::ConstMode;
     feature = "defaults-yaml"
 ))]
 use super::policies::DefaultFallback;
-use super::policies::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::policies::{BoolPolicy, EachSpec, FieldConv, IntoPolicy};
 #[cfg(feature = "builder")]
 use super::policies::{BuilderGetterToggle, OverwritePolicy};
 #[cfg(feature = "getter")]
 use super::policies::{GetterReturn, MutPolicy};
-use super::{DeriveTarget, FieldMarkState};
+use super::{
+    DeriveTarget, FieldMarkState,
+    generated::field_grammar::FieldAttr,
+    parse::{AttrSlot, parse_bok_attrs},
+    policies::PrefixPolicy,
+};
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::error::MacroError;
 

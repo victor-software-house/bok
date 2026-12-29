@@ -9,18 +9,21 @@ use quote::{format_ident, quote};
 use syn::{Attribute, DeriveInput, Error, Field, Ident, Result, Type, Visibility};
 
 use self::extra::{emit_accumulators, emit_conv, emit_conv_option};
-use crate::attr::{
-    ConstMode, DeriveTarget, FieldOptions, IntoPolicy, PrefixPolicy, SelectedField, StructOptions,
-    cfg_attrs, deprecated_attrs, doc_paragraph, expect_deprecated_attr, field_docs, named_fields,
-    prefixed_ident, raw_stem,
-};
-use crate::classify::{CollectionShape, is_known_heap_owned};
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::{MacroError, combine_error};
-use crate::setter::{
-    Conversion, SetterStrategy, direct_param_and_expr, effective_const_mode,
-    iter_param_and_collect, option_params_and_exprs, resolve_field_policy, resolve_setter_strategy,
+use crate::{
+    attr::{
+        ConstMode, DeriveTarget, FieldOptions, IntoPolicy, PrefixPolicy, SelectedField,
+        StructOptions, cfg_attrs, deprecated_attrs, doc_paragraph, expect_deprecated_attr,
+        field_docs, named_fields, prefixed_ident, raw_stem,
+    },
+    classify::{CollectionShape, is_known_heap_owned},
+    config::CrateConfig,
+    defaults::naming,
+    error::{MacroError, combine_error},
+    setter::{
+        Conversion, SetterStrategy, direct_param_and_expr, effective_const_mode,
+        iter_param_and_collect, option_params_and_exprs, resolve_field_policy,
+        resolve_setter_strategy,
+    },
 };
 
 /// Expands `#[derive(With)]` for a named-field struct.

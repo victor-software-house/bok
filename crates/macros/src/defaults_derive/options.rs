@@ -6,21 +6,24 @@ use syn::{
     parse_str,
 };
 
-use super::node::SourceFormat;
-use super::presets::{PresetEntry, resolve_multi_presets};
-use super::render::RuntimeFnPolicy;
-use crate::attr::atoms::{
-    CommonAtom, ConstAtom, DefaultImplAtom, DefaultsClause, FieldSelectionAtom,
+use super::{
+    node::SourceFormat,
+    presets::{PresetEntry, resolve_multi_presets},
+    render::RuntimeFnPolicy,
 };
-use crate::attr::field_grammar::{DefaultsFieldAttr, FieldAttr};
-use crate::attr::struct_grammar::{DefaultsStructAttr, StructAttr};
-use crate::attr::{
-    AttrSlot, ConstMode, DefaultFallback, DefaultImplMode, FieldMarkState, FieldSelection,
-    InlineMode, UnknownPolicy, parse_bok_attrs,
+use crate::{
+    attr::{
+        AttrSlot, ConstMode, DefaultFallback, DefaultImplMode, FieldMarkState, FieldSelection,
+        InlineMode, UnknownPolicy,
+        atoms::{CommonAtom, ConstAtom, DefaultImplAtom, DefaultsClause, FieldSelectionAtom},
+        field_grammar::{DefaultsFieldAttr, FieldAttr},
+        parse_bok_attrs,
+        struct_grammar::{DefaultsStructAttr, StructAttr},
+    },
+    config::CrateConfig,
+    defaults::naming,
+    error::MacroError,
 };
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::MacroError;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum VisOrigin {

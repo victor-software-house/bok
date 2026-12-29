@@ -4,34 +4,36 @@ use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 use syn::Meta;
 
-use super::emit_atoms::emit_skip_body;
 use super::{
     AtomChunkIr, AtomRefIr, ExtraChunkIr, Fallibility, GrammarIr, InputBinding, UnscopedRejectIr,
+    emit_atoms::emit_skip_body,
 };
-use crate::error::CodegenError;
-use crate::render::tokens::{doc_attr, parse_cfg, parse_ident, raw_str_lit, str_or_pattern};
+use crate::{
+    error::CodegenError,
+    render::tokens::{doc_attr, parse_cfg, parse_ident, raw_str_lit, str_or_pattern},
+};
 
 pub(super) fn emit_placeholder_grammar(
-    g: &GrammarIr,
+    g: &GrammarIr<'_>,
     ph_cfg: &TokenStream,
     const_ident: &Ident,
 ) -> Result<TokenStream, CodegenError> {
-    let name_ident = parse_ident(&g.name, &g.name)?;
+    let name_ident = parse_ident(&g.def.name, &g.def.name)?;
     let doc_1 = doc_attr(&format!(
         "Syntax-validating placeholder for `{}` when its owning feature is",
-        g.name
+        g.def.name
     ));
     let doc_2 = doc_attr("disabled.");
 
     let skip_atom_fns: Vec<TokenStream> = g
         .atom_chunks
         .iter()
-        .map(|chunk| emit_skip_atom_chunk(chunk, &g.name))
+        .map(|chunk| emit_skip_atom_chunk(chunk, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
     let skip_extra_fns: Vec<TokenStream> = g
         .extra_chunks
         .iter()
-        .map(|chunk| emit_skip_extra_chunk(chunk, &g.name))
+        .map(|chunk| emit_skip_extra_chunk(chunk, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
 
     let skip_atom_calls = g.atom_chunks.iter().map(|chunk| {
@@ -81,14 +83,14 @@ pub(super) fn emit_placeholder_grammar(
     })
 }
 
-fn emit_placeholder_fallback(g: &GrammarIr, const_ident: &Ident) -> TokenStream {
-    let unknown_err = emit_unknown_option_err(&g.target_lit, const_ident);
+fn emit_placeholder_fallback(g: &GrammarIr<'_>, const_ident: &Ident) -> TokenStream {
+    let unknown_err = emit_unknown_option_err(&g.def.target, const_ident);
     if !g.has_placeholder_rejections() {
         return unknown_err;
     }
 
     let ambiguous_arm = emit_ambiguous_builder_affix_arm(g);
-    let nested_arm = emit_nested_scope_arm(&g.reject_nested_scopes);
+    let nested_arm = emit_nested_scope_arm(&g.def.reject_nested_scopes);
     quote! {
         match kw {
             #ambiguous_arm
@@ -98,8 +100,8 @@ fn emit_placeholder_fallback(g: &GrammarIr, const_ident: &Ident) -> TokenStream 
     }
 }
 
-fn emit_ambiguous_builder_affix_arm(g: &GrammarIr) -> Option<TokenStream> {
-    g.reject_ambiguous_builder_affix.then(|| {
+fn emit_ambiguous_builder_affix_arm(g: &GrammarIr<'_>) -> Option<TokenStream> {
+    g.def.reject_ambiguous_builder_affix.then(|| {
         quote! {
             "prefix" | "no_prefix" => {
                 Err(MacroError::AmbiguousBuilderAffix { key: keyword, span }.into())
@@ -203,10 +205,10 @@ fn emit_skip_extra_chunk(chunk: &ExtraChunkIr, owner: &str) -> Result<TokenStrea
 }
 
 pub(super) fn emit_reject_unmatched(
-    g: &GrammarIr,
+    g: &GrammarIr<'_>,
     const_ident: &Ident,
 ) -> Result<TokenStream, CodegenError> {
-    let input_binding = if g.reject_nested_scopes.is_empty() {
+    let input_binding = if g.def.reject_nested_scopes.is_empty() {
         InputBinding::Unused
     } else {
         InputBinding::Used
@@ -217,7 +219,7 @@ pub(super) fn emit_reject_unmatched(
         .iter()
         .map(|UnscopedRejectIr { keywords, help }| {
             let pat = str_or_pattern(keywords);
-            let help_lit = raw_str_lit(help, &g.name)?;
+            let help_lit = raw_str_lit(help, &g.def.name)?;
             Ok(quote! {
                 #pat => Err(MacroError::UnscopedOption {
                     key: keyword,
@@ -229,8 +231,8 @@ pub(super) fn emit_reject_unmatched(
         })
         .collect::<Result<_, CodegenError>>()?;
     let ambiguous_arm = emit_ambiguous_builder_affix_arm(g);
-    let struct_only_arm = (!g.reject_struct_only.is_empty()).then(|| {
-        let pat = str_or_pattern(&g.reject_struct_only);
+    let struct_only_arm = (!g.def.reject_struct_only.is_empty()).then(|| {
+        let pat = str_or_pattern(&g.def.reject_struct_only);
         quote! {
             #pat => Err(MacroError::InvalidUsage {
                 message: format!(
@@ -242,8 +244,8 @@ pub(super) fn emit_reject_unmatched(
             .into()),
         }
     });
-    let nested_scope_arm = emit_nested_scope_arm(&g.reject_nested_scopes);
-    let unknown_err = emit_unknown_option_err(&g.target_lit, const_ident);
+    let nested_scope_arm = emit_nested_scope_arm(&g.def.reject_nested_scopes);
+    let unknown_err = emit_unknown_option_err(&g.def.target, const_ident);
 
     Ok(quote! {
         fn reject_unmatched(

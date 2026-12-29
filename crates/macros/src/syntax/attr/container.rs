@@ -18,7 +18,6 @@ use syn::{Ident, Meta, Path as RustPath, Token};
 use self::slots::ContainerSlots;
 #[cfg(feature = "getter")]
 use super::generated::struct_grammar::GetterStructAttr;
-use super::generated::struct_grammar::StructAttr;
 #[cfg(feature = "with")]
 use super::generated::struct_grammar::WithStructAttr;
 #[cfg(feature = "builder")]
@@ -29,10 +28,8 @@ use super::matches_builder;
 use super::matches_getter;
 #[cfg(feature = "with")]
 use super::matches_with;
-use super::parse::parse_bok_attrs;
 #[cfg(feature = "with")]
 use super::policies::NestedDefault;
-use super::policies::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::policies::{BoolPolicy, ConstMode, IntoPolicy};
 #[cfg(feature = "builder")]
@@ -42,7 +39,10 @@ use super::policies::{
 };
 #[cfg(feature = "getter")]
 use super::policies::{GetterReturn, MutPolicy};
-use super::{DeriveTarget, FieldSelection};
+use super::{
+    DeriveTarget, FieldSelection, generated::struct_grammar::StructAttr, parse::parse_bok_attrs,
+    policies::PrefixPolicy,
+};
 use crate::config::CrateConfig;
 #[cfg(feature = "builder")]
 use crate::error::MacroError;

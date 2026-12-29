@@ -2,8 +2,7 @@
 
 use proc_macro2::{Ident, Literal, TokenStream};
 use quote::quote;
-use syn::parse::Parse;
-use syn::{Expr, LitStr, Meta, Path, Type, parse_str};
+use syn::{Expr, LitStr, Meta, Path, Type, parse::Parse, parse_str};
 
 use crate::error::CodegenError;
 

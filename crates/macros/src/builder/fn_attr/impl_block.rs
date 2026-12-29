@@ -2,29 +2,34 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
-use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
 use syn::{
     Attribute, Error, FnArg, GenericParam, Generics, Ident, ImplItem, ImplItemFn, ItemImpl,
     Lifetime, Path, ReceiverKind, Result, ReturnType, Token, Type, Visibility, WhereClause, parse2,
+    punctuated::Punctuated, spanned::Spanned,
 };
 
-use super::call_fn::{CallFnParts, build_call_fn_parts, emit_trait_call_bridge};
-use super::elide::LifetimeElider;
-use super::opts::{parse_method_attr_opts, reject_impl_block_naming_opts};
-use super::rewrite::{
-    ImplTraitDesugarer, replace_self_in_generics, replace_self_in_ty, self_type_ident,
+use super::{
+    call_fn::{CallFnParts, build_call_fn_parts, emit_trait_call_bridge},
+    collect_fn_params,
+    elide::LifetimeElider,
+    extract_fn_attrs, is_builder_method_attr,
+    opts::{parse_method_attr_opts, reject_impl_block_naming_opts},
+    rewrite::{ImplTraitDesugarer, replace_self_in_generics, replace_self_in_ty, self_type_ident},
+    validate_sig,
 };
-use super::{collect_fn_params, extract_fn_attrs, is_builder_method_attr, validate_sig};
-use crate::attr::{ConstMode, DefaultImplMode, StructOptions, raw_stem};
-use crate::builder::emit::emit_method_builder;
-use crate::builder::spec::{
-    BuilderSpec, BuilderTarget, ImplMethodTarget, ReceiverLifetimeMode, ReceiverSpec,
-    resolve_crate_path,
+use crate::{
+    attr::{ConstMode, DefaultImplMode, StructOptions, raw_stem},
+    builder::{
+        emit::emit_method_builder,
+        spec::{
+            BuilderSpec, BuilderTarget, ImplMethodTarget, ReceiverLifetimeMode, ReceiverSpec,
+            resolve_crate_path,
+        },
+    },
+    case::{to_pascal_case, to_snake_case},
+    config::CrateConfig,
+    defaults::naming,
 };
-use crate::case::{to_pascal_case, to_snake_case};
-use crate::config::CrateConfig;
-use crate::defaults::naming;
 
 struct ImplContext<'a> {
     self_ty: &'a Type,
@@ -176,7 +181,7 @@ fn expand_impl_method(
 
 fn build_impl_method_spec(
     method: &ImplItemFn,
-    opts: StructOptions,
+    mut opts: StructOptions,
     ctx: &ImplContext<'_>,
 ) -> Result<(BuilderSpec, Option<Ident>, Vec<Attribute>, CallFnParts)> {
     let method_ident = &method.sig.ident;
@@ -245,21 +250,18 @@ fn build_impl_method_spec(
         opts.const_mode,
     );
 
+    let deprecated_attrs = attrs.deprecated_attrs.clone();
+    opts.default_impl = DefaultImplMode::Omit;
     let target = ImplMethodTarget {
         self_ty: ctx.self_ty.clone(),
         impl_generics: ctx.raw_impl_generics.clone(),
         call_trait_name: call_trait_name.clone(),
-        method_name: method.sig.ident.clone(),
+        sig: method.sig.clone(),
         call_fn_name,
         method_generics,
         receiver: receiver_spec,
-        asyncness: method.sig.asyncness,
-        safety: method.sig.safety.clone(),
         return_ty,
-        must_use: attrs.must_use,
-        start_attrs: attrs.start_attrs,
-        call_attrs: attrs.call_attrs,
-        fn_docs: attrs.docs,
+        attrs,
     };
     let spec = BuilderSpec {
         target: BuilderTarget::ImplMethod(Box::new(target)),
@@ -267,17 +269,12 @@ fn build_impl_method_spec(
         state_mod,
         start_fn,
         finish_fn,
-        setter_prefix: opts.prefix,
-        getter_prefix: opts.builder_getter_prefix,
         vis,
         cfg_attrs: all_cfg_attrs.clone(),
-        deprecated_attrs: attrs.deprecated_attrs,
+        deprecated_attrs,
         generics: merged_generics,
         crate_path,
-        const_mode: opts.const_mode,
-        default_impl: DefaultImplMode::Omit,
-        builder_derives: opts.builder_derives,
-        into_future: opts.into_future,
+        opts,
         extra_copy: ctx.config.copy_idents.clone(),
         dep_track: TokenStream::new(),
         start_fn_fields,

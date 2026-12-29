@@ -2,13 +2,12 @@
 
 use std::collections::BTreeSet;
 
-use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::error::CodegenError;
 
 /// Root table for `codegen/schema/defaults.toml`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DefaultsSchema {
     /// Non-generic leaf types for smart setters and getters.
@@ -60,7 +59,7 @@ impl DefaultsSchema {
 }
 
 /// Leaf type groups.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LeavesSchema {
     /// Boolean types.
@@ -74,7 +73,7 @@ pub(crate) struct LeavesSchema {
 }
 
 /// Known generic containers and how elements append.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ContainersSchema {
     /// Single-item sequence and set types.
@@ -90,7 +89,7 @@ pub(crate) struct ContainersSchema {
 }
 
 /// Reserved names rejected as bare stems or builder fields.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct IdentifiersSchema {
     /// Bare stems blocked without a prefix or suffix (`self`, `Self`, etc.).
@@ -100,7 +99,7 @@ pub(crate) struct IdentifiersSchema {
 }
 
 /// Default names shared across derives.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct NamingSchema {
     /// Default path to `bok`.
@@ -146,7 +145,7 @@ pub(crate) struct NamingSchema {
 }
 
 /// One `rename_all` case entry.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CaseStyleEntry {
     /// Rust `CaseRule` variant name.
@@ -156,7 +155,7 @@ pub(crate) struct CaseStyleEntry {
 }
 
 /// Extensions and format names for `Defaults`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct FormatsSchema {
     /// Extensions and names for TOML.
@@ -166,7 +165,7 @@ pub(crate) struct FormatsSchema {
 }
 
 /// One duration unit rule for `core::time::Duration`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct DurationEntry {
     /// Unit text (`ns`, `us`, `ms`, `s`, `m`, `h`).

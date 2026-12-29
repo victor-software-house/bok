@@ -2,7 +2,6 @@
 //! parsers shared across generated grammars.
 
 use proc_macro2::Span;
-use syn::ext::IdentExt;
 #[cfg(any(
     feature = "with",
     feature = "getter",
@@ -13,7 +12,6 @@ use syn::ext::IdentExt;
     feature = "partial"
 ))]
 use syn::parenthesized;
-use syn::parse::{Parse, ParseStream};
 #[cfg(any(
     feature = "with",
     feature = "getter",
@@ -23,7 +21,6 @@ use syn::parse::{Parse, ParseStream};
     feature = "partial"
 ))]
 use syn::parse_str;
-use syn::punctuated::Punctuated;
 #[cfg(any(
     feature = "with",
     feature = "getter",
@@ -33,7 +30,12 @@ use syn::punctuated::Punctuated;
     feature = "partial"
 ))]
 use syn::token::Paren;
-use syn::{Attribute, Ident, LitStr, Result, Token};
+use syn::{
+    Attribute, Ident, LitStr, Result, Token,
+    ext::IdentExt,
+    parse::{Parse, ParseStream},
+    punctuated::Punctuated,
+};
 
 #[cfg(any(
     feature = "with",

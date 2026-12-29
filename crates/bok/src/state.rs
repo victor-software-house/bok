@@ -5,9 +5,11 @@
 //! Unset slots store `()` (zero bytes) and set slots store `T` directly, so
 //! generated `build()` methods require no `Option::unwrap` or `unsafe`.
 
-use core::fmt::{self, Debug};
-use core::hash::{Hash, Hasher};
-use core::marker::PhantomData;
+use core::{
+    fmt::{self, Debug},
+    hash::{Hash, Hasher},
+    marker::PhantomData,
+};
 
 /// Marker type for a builder field that has not been assigned yet.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]

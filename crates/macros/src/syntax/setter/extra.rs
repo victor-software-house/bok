@@ -2,13 +2,14 @@
 
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
-use syn::spanned::Spanned;
-use syn::{Error, ExprClosure, Ident, Pat, PatType, Result, Type};
+use syn::{Error, ExprClosure, Ident, Pat, PatType, Result, Type, spanned::Spanned};
 
 use super::{Conversion, direct_param_and_expr, resolve_conversion};
-use crate::attr::{EachSpec, FieldConv, IntoPolicy};
-use crate::classify::{CollectionShape, collection_append, is_result_path};
-use crate::defaults::AppendMethod;
+use crate::{
+    attr::{EachSpec, FieldConv, IntoPolicy},
+    classify::{CollectionShape, collection_append, is_result_path},
+    defaults::AppendMethod,
+};
 
 /// Code pieces for one `try_into`, `from_str`, `clone`, or `map` setter.
 pub(crate) struct ConvEmission {

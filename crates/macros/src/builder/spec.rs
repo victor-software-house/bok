@@ -7,28 +7,32 @@ use std::collections::BTreeSet;
 
 use proc_macro2::{Span, TokenStream};
 use quote::{format_ident, quote};
-use syn::token::Async;
 use syn::{
     Attribute, DeriveInput, Expr, Generics, Ident, Lifetime, Pat, Path as RustPath, Result,
-    ReturnType, Safety, Stmt, Type, Visibility, parse_str,
+    ReturnType, Signature, Stmt, Type, Visibility, parse_str,
 };
 
-use self::collect::collect_struct_fields;
 #[cfg(test)]
 pub(super) use self::collect::unique_storage_ident;
 pub(crate) use self::collect::{build_field_spec, build_start_fn_spec};
-use self::validate::{validate_const_builder, validate_method_collisions};
-use crate::attr::{
-    BuilderDerives, BuilderGetterConfig, BuilderGetterDefault, BuilderGetterToggle, ConstMode,
-    DefaultFallback, DefaultImplMode, DeriveTarget, EachSpec, FieldOptions, IntoFutureMode,
-    IntoPolicy, OverwritePolicy, ParamMut, PrefixPolicy, StructOptions, ToBuilderMode,
-    deprecated_attrs, named_fields, raw_stem,
+use self::{
+    collect::collect_struct_fields,
+    validate::{validate_const_builder, validate_method_collisions},
 };
-use crate::case::to_snake_case;
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::MacroError;
-use crate::setter::{Conversion, SetterStrategy};
+use super::fn_attr::FnAttrs;
+use crate::{
+    attr::{
+        BuilderGetterConfig, BuilderGetterDefault, BuilderGetterToggle, DefaultFallback,
+        DefaultImplMode, DeriveTarget, EachSpec, FieldOptions, IntoPolicy, OverwritePolicy,
+        ParamMut, PrefixPolicy, StructOptions, ToBuilderMode, deprecated_attrs, named_fields,
+        raw_stem,
+    },
+    case::to_snake_case,
+    config::CrateConfig,
+    defaults::naming,
+    error::MacroError,
+    setter::{Conversion, SetterStrategy},
+};
 
 /// Rule used for one field when finalizing the builder.
 pub(crate) enum FieldRequirement {
@@ -163,16 +167,10 @@ pub(crate) struct StructTarget {
 
 /// Metadata for a free function builder target.
 pub(crate) struct FreeFnTarget {
-    pub(crate) fn_name: Ident,
-    pub(crate) asyncness: Option<Async>,
-    pub(crate) safety: Safety,
+    pub(crate) sig: Signature,
     pub(crate) return_ty: ReturnType,
-    pub(crate) must_use: Option<Attribute>,
-    pub(crate) start_attrs: Vec<Attribute>,
-    pub(crate) call_attrs: Vec<Attribute>,
-    pub(crate) body_attrs: Vec<Attribute>,
     pub(crate) body_stmts: Vec<Stmt>,
-    pub(crate) fn_docs: Vec<Attribute>,
+    pub(crate) attrs: FnAttrs,
 }
 
 /// Metadata for an inherent or trait `impl` method builder target.
@@ -180,17 +178,12 @@ pub(crate) struct ImplMethodTarget {
     pub(crate) self_ty: Type,
     pub(crate) impl_generics: Generics,
     pub(crate) call_trait_name: Option<Ident>,
-    pub(crate) method_name: Ident,
+    pub(crate) sig: Signature,
     pub(crate) call_fn_name: Ident,
     pub(crate) method_generics: Generics,
     pub(crate) receiver: Option<ReceiverSpec>,
-    pub(crate) asyncness: Option<Async>,
-    pub(crate) safety: Safety,
     pub(crate) return_ty: ReturnType,
-    pub(crate) must_use: Option<Attribute>,
-    pub(crate) start_attrs: Vec<Attribute>,
-    pub(crate) call_attrs: Vec<Attribute>,
-    pub(crate) fn_docs: Vec<Attribute>,
+    pub(crate) attrs: FnAttrs,
 }
 
 /// Target shape built by a `BuilderSpec`.
@@ -288,17 +281,12 @@ pub(crate) struct BuilderSpec {
     pub(crate) state_mod: Ident,
     pub(crate) start_fn: Ident,
     pub(crate) finish_fn: Ident,
-    pub(crate) setter_prefix: PrefixPolicy,
-    pub(crate) getter_prefix: PrefixPolicy,
     pub(crate) vis: Visibility,
     pub(crate) cfg_attrs: Vec<Attribute>,
     pub(crate) deprecated_attrs: Vec<Attribute>,
     pub(crate) generics: Generics,
     pub(crate) crate_path: RustPath,
-    pub(crate) const_mode: ConstMode,
-    pub(crate) default_impl: DefaultImplMode,
-    pub(crate) builder_derives: BuilderDerives,
-    pub(crate) into_future: Option<IntoFutureMode>,
+    pub(crate) opts: StructOptions,
     pub(crate) extra_copy: BTreeSet<String>,
     pub(crate) dep_track: TokenStream,
     pub(crate) start_fn_fields: Vec<StartFnFieldSpec>,
@@ -309,7 +297,8 @@ pub(crate) struct BuilderSpec {
 impl BuilderSpec {
     /// Parses and validates a `#[derive(bok::Builder)]` struct.
     pub(crate) fn from_derive(parsed: &DeriveInput, config: &CrateConfig) -> Result<Self> {
-        let struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Builder, config)?;
+        let mut struct_opts = StructOptions::parse(&parsed.attrs, DeriveTarget::Builder, config)?;
+        struct_opts.into_future = None;
         let raw_fields = named_fields(parsed, "Builder")?;
         let target_name = parsed.ident.clone();
         let builder_name = struct_opts.builder_name.clone().unwrap_or_else(|| {
@@ -362,17 +351,12 @@ impl BuilderSpec {
             state_mod,
             start_fn,
             finish_fn,
-            setter_prefix: struct_opts.prefix,
-            getter_prefix: struct_opts.builder_getter_prefix,
             vis,
             cfg_attrs: Vec::new(),
             deprecated_attrs: deprecated_attrs(&parsed.attrs),
             generics: parsed.generics.clone(),
             crate_path,
-            const_mode: struct_opts.const_mode,
-            default_impl: struct_opts.default_impl,
-            builder_derives: struct_opts.builder_derives,
-            into_future: None,
+            opts: struct_opts,
             extra_copy: config.copy_idents.clone(),
             dep_track: config.dep_track(),
             start_fn_fields,
@@ -389,7 +373,7 @@ impl BuilderSpec {
     }
 
     pub(crate) fn validate_const_and_defaults(&self) -> Result<()> {
-        if self.default_impl == DefaultImplMode::Emit {
+        if self.opts.default_impl == DefaultImplMode::Emit {
             if !self.start_fn_fields.is_empty() {
                 return Err(MacroError::InvalidUsage {
                     message: String::from(
@@ -412,7 +396,7 @@ impl BuilderSpec {
                 .into());
             }
         }
-        if self.const_mode.is_const() {
+        if self.opts.const_mode.is_const() {
             validate_const_builder(self)?;
         }
         Ok(())
@@ -438,15 +422,15 @@ impl BuilderSpec {
     pub(crate) fn target_label(&self) -> String {
         match &self.target {
             BuilderTarget::Struct(target) => format!("[`{}`]", target.target_name),
-            BuilderTarget::FreeFn(target) => format!("`{}`", target.fn_name),
-            BuilderTarget::ImplMethod(target) => format!("`{}`", target.method_name),
+            BuilderTarget::FreeFn(target) => format!("`{}`", target.sig.ident),
+            BuilderTarget::ImplMethod(target) => format!("`{}`", target.sig.ident),
         }
     }
 
     /// Resolves the effective getter prefix for one builder getter config.
     pub(crate) fn effective_getter_prefix<'a>(&'a self, cfg: &'a BuilderGetterConfig) -> &'a str {
         cfg.prefix
-            .layer_over(&self.getter_prefix)
+            .layer_over(&self.opts.builder_getter_prefix)
             .resolve(naming::BUILDER_GETTER_PREFIX)
     }
 }

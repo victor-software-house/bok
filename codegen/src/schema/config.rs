@@ -1,11 +1,10 @@
 //! Typed schema model for `codegen/schema/config.toml`.
 
-use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// Parsing strategy for one key or affix pair inside a
 /// `[package.metadata.bok.*]` section.
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum FieldParser {
     /// Pair of `prefix = "..."` and `no_prefix = true` validated as Rust
@@ -28,7 +27,7 @@ pub(crate) enum FieldParser {
 }
 
 /// Root schema for `codegen/schema/config.toml`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ConfigSchema {
     /// Closed string enums shared across root and section config keys.
@@ -42,7 +41,7 @@ pub(crate) struct ConfigSchema {
 }
 
 /// Closed string enum decoder definition.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct EnumParserSchema {
     /// Logical enum name referenced by `enum_ref`.
@@ -56,7 +55,7 @@ pub(crate) struct EnumParserSchema {
 }
 
 /// One string-to-variant mapping inside [`EnumParserSchema`].
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct EnumChoiceSchema {
     /// TOML string value.
@@ -66,7 +65,7 @@ pub(crate) struct EnumChoiceSchema {
 }
 
 /// Root-level key inventory for `[package.metadata.bok]` and `bok.toml`.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RootSchema {
     /// Allowed root-level scalar/array keys (section names are added
@@ -75,7 +74,7 @@ pub(crate) struct RootSchema {
 }
 
 /// One per-derive configuration section table.
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SectionSchema {
     /// Section table name (`with`, `builder`, `getter`, `defaults`, `enum_str`,
@@ -96,7 +95,7 @@ pub(crate) struct SectionSchema {
 }
 
 /// One key (or affix pair) inside a [`SectionSchema`].
-#[derive(Deserialize, JsonSchema)]
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SectionFieldSchema {
     /// Primary TOML key name.

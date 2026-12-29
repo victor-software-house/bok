@@ -1,21 +1,16 @@
 //! Edge-case tests for generics, bounds, empty items, and `default` code.
 
-use core::future::ready;
-use core::num::ParseIntError;
-use core::panic::Location;
-use core::str::FromStr;
+use core::{future::ready, num::ParseIntError, panic::Location, str::FromStr};
 
 #[cfg(feature = "getter")]
 use bok::Getter;
 #[cfg(feature = "with")]
 use bok::With;
 use bok::{Builder, EnumStr};
-use insta::internals::SettingsBindDropGuard;
-use insta::{assert_debug_snapshot, assert_snapshot};
+use insta::{assert_debug_snapshot, assert_snapshot, internals::SettingsBindDropGuard};
 use rstest::rstest;
 
-use crate::common::it_snapshots;
-use crate::fn_builder::block_on;
+use crate::{common::it_snapshots, fn_builder::block_on};
 
 #[derive(Builder)]
 struct UnsizedRef<'a, T: ?Sized> {

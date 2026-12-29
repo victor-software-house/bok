@@ -94,7 +94,6 @@ pub(crate) use self::meta::prefixed_ident;
     feature = "defaults-yaml"
 ))]
 pub(crate) use self::meta::raw_stem;
-pub(crate) use self::meta::{deprecated_attrs, emit_dep_tracks, expect_deprecated_attr};
 #[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
 pub(crate) use self::meta::{doc_paragraph, field_docs};
 #[cfg(any(
@@ -123,14 +122,9 @@ pub(crate) use self::policies::DefaultFallback;
 pub(crate) use self::policies::InlineMode;
 #[cfg(feature = "partial")]
 pub(crate) use self::policies::PartialNestedMode;
-pub(crate) use self::policies::{
-    BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle, GetterReturn,
-    IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy, PrefixPolicy, ReceiverMode,
-    ToBuilderMode, TrimMode, UnknownPolicy, WrapOptionMode,
-};
 #[cfg(feature = "builder")]
 pub(crate) use self::policies::{
-    BuilderDerives, BuilderGetterConfig, BuilderGetterToggle, IntoFutureMode, ParamMut,
+    BuilderGetterConfig, BuilderGetterToggle, IntoFutureMode, ParamMut,
 };
 #[cfg(any(feature = "with", feature = "builder"))]
 pub(crate) use self::policies::{EachSpec, FieldConv, FieldReqPolicy};
@@ -150,6 +144,14 @@ pub(crate) use self::selection::FieldInclusion;
     feature = "partial"
 ))]
 pub(crate) use self::selection::{FieldMarkState, FieldSelection, SelectedField};
+pub(crate) use self::{
+    meta::{deprecated_attrs, emit_dep_tracks, expect_deprecated_attr},
+    policies::{
+        BoolPolicy, BuilderGetterDefault, ConstMode, DefaultImplMode, EmitToggle, GetterReturn,
+        IntoPolicy, MatchMode, MutPolicy, NestedDefault, OverwritePolicy, PrefixPolicy,
+        ReceiverMode, ToBuilderMode, TrimMode, UnknownPolicy, WrapOptionMode,
+    },
+};
 
 /// Marks which struct derive macro reads shared `#[bok(...)]` flags.
 #[cfg(any(feature = "with", feature = "getter", feature = "builder"))]
