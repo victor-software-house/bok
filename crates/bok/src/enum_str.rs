@@ -7,9 +7,11 @@
 
 mod suggest;
 
-use core::error::Error;
-use core::fmt::{self, Debug, Write};
-use core::str::from_utf8;
+use core::{
+    error::Error,
+    fmt::{self, Debug, Write},
+    str::from_utf8,
+};
 
 use suggest::closest_candidate;
 

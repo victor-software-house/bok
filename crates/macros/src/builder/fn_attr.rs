@@ -8,29 +8,33 @@ mod rewrite;
 
 use proc_macro2::TokenStream;
 use quote::format_ident;
-use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
 use syn::{
     Attribute, Error, FnArg, Ident, Item, ItemFn, Pat, PatIdent, Result, Signature, Token, Type,
-    Visibility, parse2,
+    Visibility, parse2, punctuated::Punctuated, spanned::Spanned,
 };
 
-use self::elide::LifetimeElider;
-use self::impl_block::expand_impl_block;
-use self::opts::parse_fn_builder_opts;
-use self::rewrite::{ImplTraitDesugarer, replace_self_in_ty};
-use super::emit::emit_builder;
-use super::spec::{
-    BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
-    StartFnFieldSpec, build_field_spec, build_start_fn_spec, resolve_crate_path,
+use self::{
+    elide::LifetimeElider,
+    impl_block::expand_impl_block,
+    opts::parse_fn_builder_opts,
+    rewrite::{ImplTraitDesugarer, replace_self_in_ty},
 };
-use crate::attr::{
-    ConstMode, DefaultImplMode, FieldInclusion, FieldOptions, ParamMut, StructOptions, raw_stem,
+use super::{
+    emit::emit_builder,
+    spec::{
+        BuilderFieldSpec, BuilderNameTracker, BuilderSpec, BuilderTarget, FreeFnTarget,
+        StartFnFieldSpec, build_field_spec, build_start_fn_spec, resolve_crate_path,
+    },
 };
-use crate::case::{to_pascal_case, to_snake_case};
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::{MacroError, combine_error};
+use crate::{
+    attr::{
+        ConstMode, DefaultImplMode, FieldInclusion, FieldOptions, ParamMut, StructOptions, raw_stem,
+    },
+    case::{to_pascal_case, to_snake_case},
+    config::CrateConfig,
+    defaults::naming,
+    error::{MacroError, combine_error},
+};
 
 /// Expands `#[bok::builder(...)]` on a free function or `impl` block.
 pub(crate) fn expand_attr_with_config(
@@ -77,31 +81,34 @@ pub(crate) fn expand_attr_with_config(
 }
 
 pub(super) fn validate_sig(sig: &Signature, opts: &StructOptions) -> Result<()> {
-    if (sig.constness.is_some() || opts.const_mode.is_const()) && sig.asyncness.is_some() {
-        return Err(Error::new(
+    let err = if (sig.constness.is_some() || opts.const_mode.is_const()) && sig.asyncness.is_some()
+    {
+        Some((
             sig.ident.span(),
             "`#[bok::builder]` cannot combine `const` and `async`",
-        ));
-    }
-    if opts.into_future.is_some() && sig.asyncness.is_none() {
-        return Err(Error::new(
+        ))
+    } else if opts.into_future.is_some() && sig.asyncness.is_none() {
+        Some((
             sig.ident.span(),
             "`#[bok(into_future)]` requires an `async fn`",
-        ));
-    }
-    if let Some(abi) = &sig.abi {
-        return Err(Error::new(
+        ))
+    } else if let Some(abi) = &sig.abi {
+        Some((
             abi.span(),
             "`#[bok::builder]` does not support `extern` functions",
-        ));
+        ))
+    } else {
+        sig.variadic.as_ref().map(|variadic| {
+            (
+                variadic.span(),
+                "`#[bok::builder]` does not support variadic functions",
+            )
+        })
+    };
+    match err {
+        Some((span, message)) => Err(Error::new(span, message)),
+        None => Ok(()),
     }
-    if let Some(variadic) = &sig.variadic {
-        return Err(Error::new(
-            variadic.span(),
-            "`#[bok::builder]` does not support variadic functions",
-        ));
-    }
-    Ok(())
 }
 
 fn expand_free_fn(
@@ -111,6 +118,7 @@ fn expand_free_fn(
 ) -> Result<TokenStream> {
     validate_sig(&item_fn.sig, base_opts)?;
     let mut opts = base_opts.clone();
+    opts.default_impl = DefaultImplMode::Omit;
     if item_fn.sig.constness.is_some() {
         opts.const_mode = ConstMode::Const;
     }
@@ -161,34 +169,25 @@ fn expand_free_fn(
     desugarer.insert_into(&mut generics);
 
     let attrs = extract_fn_attrs(&item_fn.attrs);
+    let cfg_attrs = attrs.cfg_attrs.clone();
+    let deprecated_attrs = attrs.deprecated_attrs.clone();
     let spec = BuilderSpec {
         target: BuilderTarget::FreeFn(Box::new(FreeFnTarget {
-            fn_name: fn_ident.clone(),
-            asyncness: item_fn.sig.asyncness,
-            safety: item_fn.sig.safety.clone(),
+            sig: item_fn.sig.clone(),
             return_ty,
-            must_use: attrs.must_use,
-            start_attrs: attrs.start_attrs,
-            call_attrs: attrs.call_attrs,
-            body_attrs: attrs.body_attrs,
             body_stmts: item_fn.block.stmts.clone(),
-            fn_docs: attrs.docs,
+            attrs,
         })),
         builder_name,
         state_mod,
         start_fn,
         finish_fn,
-        setter_prefix: opts.prefix,
-        getter_prefix: opts.builder_getter_prefix,
         vis,
-        cfg_attrs: attrs.cfg_attrs,
-        deprecated_attrs: attrs.deprecated_attrs,
+        cfg_attrs,
+        deprecated_attrs,
         generics,
         crate_path,
-        const_mode: opts.const_mode,
-        default_impl: DefaultImplMode::Omit,
-        builder_derives: opts.builder_derives,
-        into_future: opts.into_future,
+        opts,
         extra_copy: config.copy_idents.clone(),
         dep_track: config.dep_track(),
         start_fn_fields,
@@ -379,14 +378,14 @@ fn resolve_param_pat(
     }
 }
 
-pub(super) struct FnAttrs {
-    pub(super) docs: Vec<Attribute>,
-    pub(super) must_use: Option<Attribute>,
-    pub(super) cfg_attrs: Vec<Attribute>,
-    pub(super) deprecated_attrs: Vec<Attribute>,
-    pub(super) start_attrs: Vec<Attribute>,
-    pub(super) call_attrs: Vec<Attribute>,
-    pub(super) body_attrs: Vec<Attribute>,
+pub(crate) struct FnAttrs {
+    pub(crate) docs: Vec<Attribute>,
+    pub(crate) must_use: Option<Attribute>,
+    pub(crate) cfg_attrs: Vec<Attribute>,
+    pub(crate) deprecated_attrs: Vec<Attribute>,
+    pub(crate) start_attrs: Vec<Attribute>,
+    pub(crate) call_attrs: Vec<Attribute>,
+    pub(crate) body_attrs: Vec<Attribute>,
 }
 
 pub(super) fn extract_fn_attrs(attrs: &[Attribute]) -> FnAttrs {

@@ -1,5 +1,5 @@
 # The latest stable mise is the floor; CI pins the same version.
-min_version = "2026.12.18"
+min_version = "2026.12.20"
 
 [settings]
 # Every tool comes from the locks, whether a config file, a task or the command
@@ -38,6 +38,7 @@ mr-boxington = "packslip:victor-software-house/mr-boxington"
 # The toolchain lives here instead of in mise.dev.toml, because CI loads only
 # MISE_ENV=ci. The stable pin equals rust-toolchain.toml and rust-version.
 [tools]
+"aqua:cue-lang/cue" = "0.18.1"
 rust = [
   # Pinned stable: build, lint, test.
   { version = "1.101.0", profile = "minimal", components = "clippy", mr_boxington = true },

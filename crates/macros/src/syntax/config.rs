@@ -8,14 +8,16 @@ pub(crate) mod reader;
 mod tests;
 mod workspace;
 
-use std::collections::BTreeMap;
 #[cfg(any(feature = "getter", feature = "builder"))]
 use std::collections::BTreeSet;
-use std::path::{Path as FsPath, PathBuf};
-use std::result::Result as StdResult;
-use std::sync::{Arc, LazyLock, Mutex};
-use std::time::SystemTime;
-use std::{env, fs};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path as FsPath, PathBuf},
+    result::Result as StdResult,
+    sync::{Arc, LazyLock, Mutex},
+    time::SystemTime,
+};
 
 use proc_macro2::{Span, TokenStream};
 use syn::{Error, Result};
@@ -29,10 +31,13 @@ use syn::{Path as RustPath, parse_str};
 
 #[cfg(test)]
 use self::generated::parse_crate_config_toml;
-use self::generated::{
-    extract_external_config_path, extract_workspace_external_config_path, parse_layered_config_toml,
+use self::{
+    generated::{
+        extract_external_config_path, extract_workspace_external_config_path,
+        parse_layered_config_toml,
+    },
+    workspace::discover_workspace,
 };
-use self::workspace::discover_workspace;
 #[cfg(any(
     feature = "with",
     feature = "builder",

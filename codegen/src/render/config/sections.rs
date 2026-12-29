@@ -4,8 +4,10 @@ use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
 use super::{EnumParserIr, FieldParserIr, SectionFieldIr, SectionIr};
-use crate::error::CodegenError;
-use crate::render::tokens::{parse_cfg, parse_ident, parse_path};
+use crate::{
+    error::CodegenError,
+    render::tokens::{parse_cfg, parse_ident, parse_path},
+};
 
 pub(super) fn emit_section_fn(sec: &SectionIr) -> Result<TokenStream, CodegenError> {
     let SectionIr {
@@ -167,23 +169,23 @@ fn emit_field_stmts(
     Ok((parse_stmt, assign_stmt, var_ident))
 }
 
-pub(super) fn emit_enum_fn(entry: &EnumParserIr) -> Result<TokenStream, CodegenError> {
+pub(super) fn emit_enum_fn(entry: &EnumParserIr<'_>) -> Result<TokenStream, CodegenError> {
     let EnumParserIr {
-        name,
-        fn_name,
-        target,
-        choices,
+        schema,
         expected_prose,
     } = entry;
-    let fn_ident = parse_ident(fn_name, "config enum fn")?;
-    let target_path = parse_path(target, "config enum target")?;
-    let arms: Vec<TokenStream> = choices
+    let fn_ident = parse_ident(&schema.fn_name, "config enum fn")?;
+    let target_path = parse_path(&schema.target, "config enum target")?;
+    let arms: Vec<TokenStream> = schema
+        .choices
         .iter()
-        .map(|(key, variant)| {
-            let var_ident = parse_ident(variant, "config enum variant")?;
+        .map(|choice| {
+            let key = &choice.key;
+            let var_ident = parse_ident(&choice.variant, "config enum variant")?;
             Ok(quote! { #key => Ok(#target_path::#var_ident), })
         })
         .collect::<Result<_, CodegenError>>()?;
+    let name = &schema.name;
     let err_fmt = format!("invalid `{name}` value `{{other}}`; expected {expected_prose}");
 
     Ok(quote! {

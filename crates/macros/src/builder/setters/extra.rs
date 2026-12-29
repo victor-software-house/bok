@@ -5,10 +5,12 @@ use quote::{format_ident, quote};
 use syn::{Ident, Result, Type};
 
 use super::build_struct_transition;
-use crate::attr::{FieldConv, field_docs, prefixed_ident};
-use crate::builder::spec::{BuilderFieldSpec, BuilderSpec};
-use crate::defaults::naming;
-use crate::setter::{accum_params_and_stmt, conv_emission};
+use crate::{
+    attr::{FieldConv, field_docs, prefixed_ident},
+    builder::spec::{BuilderFieldSpec, BuilderSpec},
+    defaults::naming,
+    setter::{accum_params_and_stmt, conv_emission},
+};
 
 pub(super) fn emit_conv_setter(
     spec: &BuilderSpec,
@@ -21,7 +23,7 @@ pub(super) fn emit_conv_setter(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(
         &field.stem,
@@ -73,7 +75,7 @@ pub(super) fn emit_conv_option_setters(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let set_method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!(
         "{}{}",

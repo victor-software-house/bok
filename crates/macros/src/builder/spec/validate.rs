@@ -6,11 +6,13 @@ use proc_macro2::Span;
 use syn::{Error, Result, Type};
 
 use super::{BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement};
-use crate::attr::{prefixed_ident, raw_stem};
-use crate::classify::is_known_heap_owned;
-use crate::defaults::naming;
-use crate::error::{MacroError, combine_error};
-use crate::setter::{Conversion, SetterStrategy};
+use crate::{
+    attr::{prefixed_ident, raw_stem},
+    classify::is_known_heap_owned,
+    defaults::naming,
+    error::{MacroError, combine_error},
+    setter::{Conversion, SetterStrategy},
+};
 
 /// Checks `#[bok(const)]` restrictions on fields and setters.
 pub(super) fn validate_const_builder(spec: &BuilderSpec) -> Result<()> {
@@ -199,7 +201,7 @@ fn register_field_methods(
     builder_methods: &mut BTreeMap<String, String>,
     errors: &mut Option<Error>,
 ) {
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let primary = match prefixed_ident(prefix, &field.stem, field.ident.span()) {
         Ok(id) => id,
         Err(err) => {

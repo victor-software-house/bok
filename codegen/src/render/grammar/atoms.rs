@@ -6,8 +6,10 @@ use super::{
     ArmLowering, AtomArmIr, AtomDefIr, AtomEnumVariantIr, AtomShapeIr, AtomSkipIr, Fallibility,
     GroupedDiscardIr, InputBinding, SpanBinding, expr_uses_span, resolve_cfg, to_lower_snake,
 };
-use crate::error::CodegenError;
-use crate::schema::grammar::{AtomSchema, AtomShape, AtomVariantSchema, ExtraEntrySchema};
+use crate::{
+    error::CodegenError,
+    schema::grammar::{AtomSchema, AtomShape, AtomVariantSchema, ExtraEntrySchema},
+};
 
 pub(super) fn lower_atom(
     atom: &AtomSchema,

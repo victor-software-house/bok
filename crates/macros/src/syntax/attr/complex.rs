@@ -6,11 +6,10 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 #[cfg(feature = "builder")]
 use syn::Visibility;
-use syn::parse::ParseStream;
-use syn::punctuated::Punctuated;
-use syn::spanned::Spanned;
-use syn::token::Paren;
-use syn::{Expr, ExprClosure, Meta, Path as RustPath, Result, Token, Type, parenthesized};
+use syn::{
+    Expr, ExprClosure, Meta, Path as RustPath, Result, Token, Type, parenthesized,
+    parse::ParseStream, punctuated::Punctuated, spanned::Spanned, token::Paren,
+};
 #[cfg(any(feature = "with", feature = "builder"))]
 use syn::{ReturnType, TypePath};
 
@@ -18,7 +17,6 @@ use syn::{ReturnType, TypePath};
 use super::generated::atoms::InputConvAtom;
 #[cfg(feature = "builder")]
 use super::generated::sub_grammars::IntoFutureClause;
-use super::generated::sub_grammars::{DeriveTrait, EachClause, GetterFieldClause, InlineClause};
 #[cfg(any(
     feature = "with",
     feature = "builder",
@@ -26,7 +24,6 @@ use super::generated::sub_grammars::{DeriveTrait, EachClause, GetterFieldClause,
     feature = "defaults-yaml"
 ))]
 use super::parse::AttrSlot;
-use super::parse::parse_ident_stem;
 #[cfg(any(
     feature = "builder",
     feature = "defaults-toml",
@@ -44,6 +41,10 @@ use super::policies::{
 };
 #[cfg(any(feature = "with", feature = "builder"))]
 use super::policies::{EachSpec, FieldConv, IntoPolicy};
+use super::{
+    generated::sub_grammars::{DeriveTrait, EachClause, GetterFieldClause, InlineClause},
+    parse::parse_ident_stem,
+};
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::classify::type_args;
 use crate::error::MacroError;
@@ -362,46 +363,46 @@ pub(crate) fn parse_field_getter_enabled(
 ) -> Result<BuilderGetterToggle> {
     if input.peek(Token![=]) {
         let (name, _) = parse_ident_stem(input, "getter")?;
-        return Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig {
+        Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig {
             name: Some(name),
             ..BuilderGetterConfig::default()
-        }));
-    }
-    if !input.peek(Paren) {
-        return Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig::default()));
-    }
-    let content;
-    parenthesized!(content in input);
-    let mut name: AttrSlot<String> = AttrSlot::default();
-    let mut prefix: AttrSlot<PrefixPolicy> = AttrSlot::default();
-    let mut vis: AttrSlot<Visibility> = AttrSlot::default();
-    let mut mode: AttrSlot<GetterReturn> = AttrSlot::default();
+        }))
+    } else if !input.peek(Paren) {
+        Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig::default()))
+    } else {
+        let content;
+        parenthesized!(content in input);
+        let mut name: AttrSlot<String> = AttrSlot::default();
+        let mut prefix: AttrSlot<PrefixPolicy> = AttrSlot::default();
+        let mut vis: AttrSlot<Visibility> = AttrSlot::default();
+        let mut mode: AttrSlot<GetterReturn> = AttrSlot::default();
 
-    let clauses = Punctuated::<GetterFieldClause, Token![,]>::parse_terminated(&content)?;
-    for clause in clauses {
-        match clause {
-            GetterFieldClause::Name(stem, s) => name.set(stem, s, "getter(name)")?,
-            GetterFieldClause::Prefix(policy, s) => {
-                prefix.set(policy, s, "getter(prefix/no_prefix)")?;
+        let clauses = Punctuated::<GetterFieldClause, Token![,]>::parse_terminated(&content)?;
+        for clause in clauses {
+            match clause {
+                GetterFieldClause::Name(stem, s) => name.set(stem, s, "getter(name)")?,
+                GetterFieldClause::Prefix(policy, s) => {
+                    prefix.set(policy, s, "getter(prefix/no_prefix)")?;
+                }
+                GetterFieldClause::Vis(v, s) => vis.set(v, s, "getter(vis)")?,
+                GetterFieldClause::View(view, s) => mode.set(view, s, "getter(copy/ref/deref)")?,
             }
-            GetterFieldClause::Vis(v, s) => vis.set(v, s, "getter(vis)")?,
-            GetterFieldClause::View(view, s) => mode.set(view, s, "getter(copy/ref/deref)")?,
         }
-    }
-    if name.is_set() && prefix.is_set() {
-        return Err(MacroError::Conflict {
-            left: "getter(name = ...)",
-            right: "getter(prefix/no_prefix)",
-            span,
+        if name.is_set() && prefix.is_set() {
+            return Err(MacroError::Conflict {
+                left: "getter(name = ...)",
+                right: "getter(prefix/no_prefix)",
+                span,
+            }
+            .into());
         }
-        .into());
+        Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig {
+            name: name.get().cloned(),
+            prefix: prefix.get().cloned().unwrap_or_default(),
+            vis: vis.get().cloned(),
+            mode: mode.unwrap_or(GetterReturn::Smart),
+        }))
     }
-    Ok(BuilderGetterToggle::Enabled(BuilderGetterConfig {
-        name: name.get().cloned(),
-        prefix: prefix.get().cloned().unwrap_or_default(),
-        vis: vis.get().cloned(),
-        mode: mode.unwrap_or(GetterReturn::Smart),
-    }))
 }
 
 /// Parses `nested` or `nested = <PartialType>` inside `#[bok(partial(...))]`.
@@ -502,23 +503,16 @@ pub(crate) fn parse_field_getter_enabled(_span: Span, input: ParseStream<'_>) ->
 
 #[cfg(any(feature = "with", feature = "builder"))]
 fn extract_result_err(output: &ReturnType) -> Option<Type> {
-    let ReturnType::Type(_, ty) = output else {
-        return None;
-    };
-    let Type::Path(TypePath {
-        qself: None,
-        path,
-        attrs: _,
-    }) = ty.as_ref()
-    else {
-        return None;
-    };
-    let seg = path.segments.last()?;
-    if seg.ident != "Result" {
-        return None;
+    if let ReturnType::Type(_, ty) = output
+        && let Type::Path(TypePath {
+            qself: None,
+            path,
+            attrs: _,
+        }) = ty.as_ref()
+    {
+        let seg = path.segments.last().filter(|seg| seg.ident == "Result")?;
+        type_args(seg).nth(1).cloned()
+    } else {
+        None
     }
-    let mut types = type_args(seg);
-    let _ok = types.next()?;
-    let err = types.next()?;
-    Some(err.clone())
 }

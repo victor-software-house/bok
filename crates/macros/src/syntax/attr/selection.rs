@@ -4,11 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use proc_macro2::Span;
-use syn::ext::IdentExt;
-use syn::parse::ParseStream;
-use syn::punctuated::Punctuated;
-use syn::token::Paren;
-use syn::{Error, Field, Ident, Result, Token, parenthesized};
+use syn::{
+    Error, Field, Ident, Result, Token, ext::IdentExt, parenthesized, parse::ParseStream,
+    punctuated::Punctuated, token::Paren,
+};
 
 use super::meta::{NamedField, raw_stem};
 use crate::error::{MacroError, combine_error, suggest};

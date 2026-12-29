@@ -1,0 +1,422 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "AtomRefSchema": {
+            "type": "object",
+            "description": "Reference to an `#AtomSchema` inside a grammar.",
+            "additionalProperties": false,
+            "properties": {
+                "atom": {
+                    "type": "string",
+                    "description": "Atom name in `[[atoms]]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Variant name on the outer enum.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "atom",
+                "variant"
+            ]
+        },
+        "AtomSchema": {
+            "type": "object",
+            "description": "Shared atom parsed from one or more keywords.",
+            "additionalProperties": false,
+            "properties": {
+                "cfg": {
+                    "type": "string",
+                    "description": "Feature alias from `[cfgs]`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "copy": {
+                    "type": "boolean",
+                    "description": "Whether this atom derives `Copy`."
+                },
+                "doc": {
+                    "type": "string",
+                    "description": "Doc comment for this Rust item.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "inner_ty": {
+                    "type": "string",
+                    "description": "Inner payload type when `shape = \"wrapper\"`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Rust type name for this atom.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "shape": {
+                    "description": "Whether this atom is a wrapper struct or an enum.",
+                    "$ref": "#/$defs/AtomShape"
+                },
+                "variants": {
+                    "type": "array",
+                    "description": "Keywords parsed by this atom.",
+                    "items": {
+                        "$ref": "#/$defs/AtomVariantSchema"
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "cfg",
+                "doc",
+                "name",
+                "shape",
+                "variants"
+            ]
+        },
+        "AtomShape": {
+            "description": "Shape of one shared keyword atom.",
+            "enum": [
+                "wrapper",
+                "enum"
+            ]
+        },
+        "AtomVariantSchema": {
+            "type": "object",
+            "description": "One keyword arm in an `#AtomSchema`.",
+            "additionalProperties": false,
+            "properties": {
+                "expr": {
+                    "type": "string",
+                    "description": "Value code run after the keyword (`shape = \"wrapper\"`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "keyword": {
+                    "type": "string",
+                    "description": "Keyword matched on the token stream.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "parse": {
+                    "type": "string",
+                    "description": "Parse code run after the keyword (`shape = \"enum\"`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "payload": {
+                    "type": "string",
+                    "description": "Payload type when `shape = \"enum\"`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "returns_span": {
+                    "type": "boolean",
+                    "description": "Whether `parse` returns `(value, span)`."
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Variant name when `shape = \"enum\"`.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "keyword"
+            ]
+        },
+        "ExtraEntrySchema": {
+            "type": "object",
+            "description": "Local keyword arm not backed by a shared atom.",
+            "additionalProperties": false,
+            "properties": {
+                "boxed": {
+                    "type": "boolean",
+                    "description": "Box the payload in this variant."
+                },
+                "keyword": {
+                    "type": "string",
+                    "description": "Keyword matched on the token stream.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "no_span": {
+                    "type": "boolean",
+                    "description": "Omit the trailing `Span` field on this variant."
+                },
+                "owner": {
+                    "type": "string",
+                    "description": "Optional narrower feature alias for this arm.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "parse": {
+                    "type": "string",
+                    "description": "Optional parse code run after the keyword.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "payload": {
+                    "type": "string",
+                    "description": "Optional Rust payload type for the variant.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "returns_span": {
+                    "type": "boolean",
+                    "description": "Whether `parse` returns `(value, span)`."
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Variant name on the outer enum.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "keyword",
+                "variant"
+            ]
+        },
+        "GrammarDefSchema": {
+            "type": "object",
+            "description": "One `#[bok(...)]` grammar enum.",
+            "additionalProperties": false,
+            "properties": {
+                "atoms": {
+                    "type": "array",
+                    "description": "Shared atoms used in this grammar.",
+                    "items": {
+                        "$ref": "#/$defs/AtomRefSchema"
+                    }
+                },
+                "cfg": {
+                    "type": "string",
+                    "description": "Feature alias from `[cfgs]` that gates this grammar.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "doc": {
+                    "type": "string",
+                    "description": "Doc comment for this enum.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "extras": {
+                    "type": "array",
+                    "description": "Local keywords not backed by an atom.",
+                    "items": {
+                        "$ref": "#/$defs/ExtraEntrySchema"
+                    }
+                },
+                "module": {
+                    "description": "Target module for this grammar.",
+                    "$ref": "#/$defs/GrammarModule"
+                },
+                "name": {
+                    "type": "string",
+                    "description": "Rust enum name.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "owner": {
+                    "type": "string",
+                    "description": "Narrower owner feature alias; emits a stub when off.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "reject_ambiguous_builder_affix": {
+                    "type": "boolean",
+                    "description": "Reject bare `prefix`/`no_prefix` in builder scopes."
+                },
+                "reject_nested_scopes": {
+                    "type": "array",
+                    "description": "Outer scopes rejected inside this scope.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    }
+                },
+                "reject_struct_only": {
+                    "type": "array",
+                    "description": "Struct-only keywords rejected on `#[bok::builder]` functions.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    }
+                },
+                "reject_unscoped": {
+                    "type": "array",
+                    "description": "Keywords rejected at top level with a help hint.",
+                    "items": {
+                        "$ref": "#/$defs/UnscopedOptionSchema"
+                    }
+                },
+                "scopes": {
+                    "type": "array",
+                    "description": "Scoped sub-grammars like `with(...)` or `getter(...)`.",
+                    "items": {
+                        "$ref": "#/$defs/ScopeEntrySchema"
+                    }
+                },
+                "target": {
+                    "type": "string",
+                    "description": "Target label shown in unknown-option errors.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "cfg",
+                "doc",
+                "module",
+                "name",
+                "target"
+            ]
+        },
+        "GrammarModule": {
+            "description": "Target Rust module under `crates/macros/src/syntax/attr/generated/`.",
+            "enum": [
+                "struct_grammar",
+                "field_grammar",
+                "enum_grammar",
+                "sub_grammars"
+            ]
+        },
+        "ScopeEntrySchema": {
+            "type": "object",
+            "description": "Scoped derive block like `getter(...)` or bare `#[bok(getter)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "allow_bare": {
+                    "type": "boolean",
+                    "description": "Allow bare `#[bok(<scope>)]` without parens for field opt-in."
+                },
+                "inner": {
+                    "type": "string",
+                    "description": "Inner enum parsed inside `(...)`.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "keyword": {
+                    "type": "string",
+                    "description": "Scope keyword (`with`, `getter`, `builder`, `defaults`, `partial`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "owner": {
+                    "type": "string",
+                    "description": "Feature alias that owns this scope.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "variant": {
+                    "type": "string",
+                    "description": "Variant name on the outer enum.",
+                    "not": {
+                        "const": ""
+                    }
+                }
+            },
+            "required": [
+                "inner",
+                "keyword",
+                "owner",
+                "variant"
+            ]
+        },
+        "UnscopedOptionSchema": {
+            "type": "object",
+            "description": "Rule that rejects unscoped top-level keywords with a help hint.",
+            "additionalProperties": false,
+            "properties": {
+                "help": {
+                    "type": "string",
+                    "description": "Scoped hint shown in the compiler error.",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "keywords": {
+                    "type": "array",
+                    "description": "Unscoped keywords rejected at top level.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                }
+            },
+            "required": [
+                "help",
+                "keywords"
+            ]
+        }
+    },
+    "type": "object",
+    "description": "Root schema for `codegen/schema/grammar.toml`.",
+    "additionalProperties": false,
+    "properties": {
+        "atoms": {
+            "type": "array",
+            "description": "Shared keyword atoms used across grammars.",
+            "items": {
+                "$ref": "#/$defs/AtomSchema"
+            },
+            "minItems": 1
+        },
+        "cfgs": {
+            "type": "object",
+            "description": "Named Cargo `cfg(...)` aliases shared by atoms and grammars.",
+            "additionalProperties": true,
+            "minProperties": 1
+        },
+        "grammars": {
+            "type": "array",
+            "description": "Grammar enums that implement `syn::parse::Parse`.",
+            "items": {
+                "$ref": "#/$defs/GrammarDefSchema"
+            },
+            "minItems": 1
+        }
+    },
+    "required": [
+        "atoms",
+        "cfgs",
+        "grammars"
+    ]
+}

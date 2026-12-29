@@ -1,9 +1,10 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use std::num::ParseIntError;
+use std::{
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    num::ParseIntError,
+};
 
 use bok::Builder;
-use insta::internals::SettingsBindDropGuard;
-use insta::{assert_debug_snapshot, assert_snapshot};
+use insta::{assert_debug_snapshot, assert_snapshot, internals::SettingsBindDropGuard};
 use rstest::{Context, rstest};
 
 use crate::common::{case_settings, it_snapshots};

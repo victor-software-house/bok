@@ -5,9 +5,11 @@ use quote::{format_ident, quote};
 use syn::{Result, Type};
 
 use super::{FieldContext, docs_for, reject_const};
-use crate::attr::{ConstMode, EachSpec, FieldConv, IntoPolicy, field_docs, prefixed_ident};
-use crate::defaults::naming;
-use crate::setter::{accum_params_and_stmt, conv_emission};
+use crate::{
+    attr::{ConstMode, EachSpec, FieldConv, IntoPolicy, field_docs, prefixed_ident},
+    defaults::naming,
+    setter::{accum_params_and_stmt, conv_emission},
+};
 
 pub(super) fn emit_conv(
     ctx: &FieldContext<'_>,

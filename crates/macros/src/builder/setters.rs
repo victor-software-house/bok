@@ -7,14 +7,18 @@ use quote::{format_ident, quote};
 use syn::{Ident, Result, Type};
 
 use self::extra::{emit_builder_accumulators, emit_conv_option_setters, emit_conv_setter};
-use super::emit::{SplitGenerics, move_direct_fields};
-use super::spec::{BuilderFieldSpec, BuilderSpec, FieldRequirement};
-use crate::attr::{IntoPolicy, field_docs, prefixed_ident};
-use crate::classify::CollectionShape;
-use crate::defaults::naming;
-use crate::setter::{
-    Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
-    option_params_and_exprs,
+use super::{
+    emit::{SplitGenerics, move_direct_fields},
+    spec::{BuilderFieldSpec, BuilderSpec, FieldRequirement},
+};
+use crate::{
+    attr::{IntoPolicy, field_docs, prefixed_ident},
+    classify::CollectionShape,
+    defaults::naming,
+    setter::{
+        Conversion, SetterStrategy, direct_param_and_expr, iter_param_and_collect,
+        option_params_and_exprs,
+    },
 };
 
 /// Emits setter and accumulator methods for one builder field.
@@ -64,7 +68,7 @@ pub(crate) fn emit_field_setters(
 }
 
 fn const_kw(spec: &BuilderSpec) -> TokenStream {
-    if spec.const_mode.is_const() {
+    if spec.opts.const_mode.is_const() {
         quote! { const }
     } else {
         TokenStream::new()
@@ -116,7 +120,7 @@ pub(super) fn build_struct_transition(
         let storage = &other.storage_ident;
         let cfg = &other.cfg_attrs;
         if storage == target_storage {
-            if spec.const_mode.is_const() {
+            if spec.opts.const_mode.is_const() {
                 quote! { #(#cfg)* #storage: ::core::option::Option::Some(#assigned_expr) }
             } else {
                 quote! { #(#cfg)* #storage: #assigned_expr }
@@ -146,7 +150,7 @@ fn emit_flag_setters(
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
     let kw = const_kw(spec);
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let enable_name = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let disable_name = format_ident!(
         "{}{}",
@@ -188,7 +192,7 @@ fn emit_nested_setter(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Configures", "via a closure");
     let storage = &field.storage_ident;
@@ -243,7 +247,7 @@ fn emit_nested_option_setters(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!(
         "{}{}",
@@ -309,7 +313,7 @@ fn emit_iter_setter(
     let vis = &field.vis;
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Sets", "from an iterator");
     let (param_ty, collect_expr) = iter_param_and_collect(into, shape);
@@ -338,7 +342,7 @@ fn emit_optional_setters(
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
     let kw = const_kw(spec);
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let set_method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let clear_method = format_ident!(
         "{}{}",
@@ -400,7 +404,7 @@ fn emit_direct_setter(
     let cfg = &field.cfg_attrs;
     let deprecated = &field.deprecated_attrs;
     let kw = const_kw(spec);
-    let prefix = field.effective_prefix(&spec.setter_prefix);
+    let prefix = field.effective_prefix(&spec.opts.prefix);
     let method = prefixed_ident(prefix, &field.stem, field.ident.span())?;
     let docs = field_docs(&field.stem, &field.doc_lines, "Sets", "");
     let (param_ty, value_expr) = direct_param_and_expr(ty, conversion);

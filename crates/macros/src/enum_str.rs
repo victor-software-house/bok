@@ -8,26 +8,28 @@ use std::collections::BTreeMap;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::spanned::Spanned;
 use syn::{
     Attribute, Data, DeriveInput, Error, Fields, Ident, Path as RustPath, Result, Type, Variant,
-    Visibility, parse_quote, parse_str,
+    Visibility, parse_quote, parse_str, spanned::Spanned,
 };
 
 use self::emit::{emit_deserialize, emit_from_str, emit_inherent, emit_serialize};
-use crate::attr::atoms::{
-    CommonAtom, DeserializeAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom, SerdeAtom,
-    SerializeAtom, TrimAtom,
+use crate::{
+    attr::{
+        AttrSlot, EmitToggle, MatchMode, ReceiverMode, TrimMode,
+        atoms::{
+            CommonAtom, DeserializeAtom, DisplayAtom, FromStrAtom, MatchAtom, ReceiverAtom,
+            SerdeAtom, SerializeAtom, TrimAtom,
+        },
+        deprecated_attrs,
+        enum_grammar::{EnumAttr, VariantAttr},
+        expect_deprecated_attr, parse_bok_attrs,
+    },
+    case::{capitalize, split_words},
+    config::CrateConfig,
+    defaults::{CaseRule, naming},
+    error::{MacroError, combine_error, suggest},
 };
-use crate::attr::enum_grammar::{EnumAttr, VariantAttr};
-use crate::attr::{
-    AttrSlot, EmitToggle, MatchMode, ReceiverMode, TrimMode, deprecated_attrs,
-    expect_deprecated_attr, parse_bok_attrs,
-};
-use crate::case::{capitalize, split_words};
-use crate::config::CrateConfig;
-use crate::defaults::{CaseRule, naming};
-use crate::error::{MacroError, combine_error, suggest};
 
 fn parse_case_rule(raw: &str, span: Span) -> Result<CaseRule> {
     CaseRule::from_name(raw).ok_or_else(|| {
@@ -225,14 +227,13 @@ fn validate_serde_flags(
                 "`no_serde` already disables both `serialize` and `deserialize`"
             }
         };
-        return Err(MacroError::InvalidUsage {
+        Err(MacroError::InvalidUsage {
             message: format!("`{serde_kw}` cannot be combined with `{other_kw}`"),
             help: Some(help),
             span,
         }
-        .into());
-    }
-    if let Some((de_mode, span)) = deserialize.pair() {
+        .into())
+    } else if let Some((de_mode, span)) = deserialize.pair() {
         let other_kw = match de_mode {
             EmitToggle::Emit => "deserialize",
             EmitToggle::Skip => "no_deserialize",
@@ -251,14 +252,15 @@ fn validate_serde_flags(
                 "`no_serde` already disables both `serialize` and `deserialize`"
             }
         };
-        return Err(MacroError::InvalidUsage {
+        Err(MacroError::InvalidUsage {
             message: format!("`{serde_kw}` cannot be combined with `{other_kw}`"),
             help: Some(help),
             span,
         }
-        .into());
+        .into())
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 #[derive(Default)]

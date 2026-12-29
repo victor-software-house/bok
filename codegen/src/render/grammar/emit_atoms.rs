@@ -5,14 +5,13 @@ use proc_macro2::{Ident, TokenStream};
 use quote::quote;
 use syn::Meta;
 
-use super::preamble::emit_atoms_preamble;
 use super::{
     ArmLowering, AtomArmIr, AtomDefIr, AtomEnumVariantIr, AtomShapeIr, AtomSkipIr, Fallibility,
-    GroupedDiscardIr,
+    GroupedDiscardIr, preamble::emit_atoms_preamble,
 };
-use crate::error::CodegenError;
-use crate::render::tokens::{
-    doc_attr, parse_cfg, parse_expr, parse_ident, parse_ty, str_or_pattern,
+use crate::{
+    error::CodegenError,
+    render::tokens::{doc_attr, parse_cfg, parse_expr, parse_ident, parse_ty, str_or_pattern},
 };
 
 pub(super) fn emit_atoms(atoms: &[AtomDefIr]) -> Result<TokenStream, CodegenError> {

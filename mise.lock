@@ -2,6 +2,23 @@
 
 lockfile_version = 5
 
+[[tools."aqua:cue-lang/cue"]]
+version = "0.18.1"
+backend = "aqua:cue-lang/cue"
+specifiers = ["0.18.1"]
+
+[tools."aqua:cue-lang/cue"."platforms.linux-x64"]
+checksum = "sha256:94ea726212617b7bcfaca76d93f4750828c5f4998e52f787d04f14ac159dde39"
+checksum_source = "mise-versions"
+url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_linux_amd64.tar.gz"
+url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/890751525"
+
+[tools."aqua:cue-lang/cue"."platforms.macos-arm64"]
+checksum = "sha256:c12ca54c1badddea1422e14c5a1276abc38b107e1cf32b4aeb2df57403f78347"
+checksum_source = "mise-versions"
+url = "https://github.com/cue-lang/cue/releases/download/v0.18.1/cue_v0.18.1_darwin_arm64.tar.gz"
+url_api = "https://api.github.com/repos/cue-lang/cue/releases/assets/890751521"
+
 [[tools.mr-boxington]]
 version = "2.2.1-vsh.1"
 backend = "packslip:victor-software-house/mr-boxington"

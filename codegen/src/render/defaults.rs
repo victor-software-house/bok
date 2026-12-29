@@ -5,10 +5,12 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use super::tokens::{parse_ident, str_or_pattern, unsuffixed_u64};
-use crate::error::CodegenError;
-use crate::schema::defaults::{
-    CaseStyleEntry, ContainersSchema, DefaultsSchema, DurationEntry, FormatsSchema,
-    IdentifiersSchema, LeavesSchema, NamingSchema,
+use crate::{
+    error::CodegenError,
+    schema::defaults::{
+        CaseStyleEntry, ContainersSchema, DefaultsSchema, DurationEntry, FormatsSchema,
+        IdentifiersSchema, LeavesSchema, NamingSchema,
+    },
 };
 
 /// Emits `crates/macros/src/syntax/defaults/generated.rs` as a [`TokenStream`].

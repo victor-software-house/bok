@@ -4,12 +4,13 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{GenericParam, Ident, Pat, ReturnType, Safety};
 
-use super::generics::SplitGenerics;
-use super::{const_kw, move_direct_fields};
-use crate::attr::ParamMut;
-use crate::builder::spec::{
-    BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement, FreeFnTarget, ImplMethodTarget,
-    StartFnFieldSpec, StructTarget,
+use super::{const_kw, generics::SplitGenerics, move_direct_fields};
+use crate::{
+    attr::ParamMut,
+    builder::spec::{
+        BuilderFieldSpec, BuilderSpec, BuilderTarget, FieldRequirement, FreeFnTarget,
+        ImplMethodTarget, StartFnFieldSpec, StructTarget,
+    },
 };
 
 pub(super) fn emit_finish_method(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream {
@@ -45,7 +46,7 @@ fn extract_field_expr(spec: &BuilderSpec, field: &BuilderFieldSpec, st: &Ident) 
     let slot = &field.slot_ident;
     let state_mod = &spec.state_mod;
     let crate_path = &spec.crate_path;
-    if spec.const_mode.is_const() {
+    if spec.opts.const_mode.is_const() {
         return match &field.requirement {
             FieldRequirement::Required => quote! {
                 #crate_path::state::const_unwrap(self.#storage)
@@ -115,7 +116,7 @@ fn emit_struct_finish(
     let (_, ty_generics, _) = spec.generics.split_for_impl();
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
-    let ckw = const_kw(spec.const_mode);
+    let ckw = const_kw(spec.opts.const_mode);
     let doc = format!(" Builds [`{target_name}`].");
     let start_extracts = spec.start_fn_fields.iter().map(|field| {
         let ident = &field.ident;
@@ -189,21 +190,24 @@ fn emit_free_fn_finish(
     let st = split.state_ident();
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
-    let ckw = if spec.const_mode.is_const() {
+    let ckw = if spec.opts.const_mode.is_const() {
         quote! { const }
     } else {
         TokenStream::new()
     };
-    let doc = format!(" Calls `{}` with the configured arguments.", target.fn_name);
-    let safety = &target.safety;
+    let doc = format!(
+        " Calls `{}` with the configured arguments.",
+        target.sig.ident
+    );
+    let safety = &target.sig.safety;
     let return_ty = &target.return_ty;
-    let must_use = &target.must_use;
-    let call_attrs = &target.call_attrs;
-    let body_attrs = &target.body_attrs;
+    let must_use = &target.attrs.must_use;
+    let call_attrs = &target.attrs.call_attrs;
+    let body_attrs = &target.attrs.body_attrs;
     let body_stmts = &target.body_stmts;
     let params = ordered_params(spec);
 
-    if target.asyncness.is_some() {
+    if target.sig.asyncness.is_some() {
         let output_ty = return_output_tokens(return_ty);
         let use_capture = split.use_capture_bound();
         let crate_path = &spec.crate_path;
@@ -294,7 +298,7 @@ fn emit_impl_method_finish(
     let st = split.state_ident();
     let finish_fn = &spec.finish_fn;
     let vis = &spec.vis;
-    let ckw = if spec.const_mode.is_const() {
+    let ckw = if spec.opts.const_mode.is_const() {
         quote! { const }
     } else {
         TokenStream::new()
@@ -303,14 +307,14 @@ fn emit_impl_method_finish(
     let call_fn_name = &target.call_fn_name;
     let doc = format!(
         " Calls `{}` with the configured arguments.",
-        target.method_name
+        target.sig.ident
     );
     let turbofish = build_method_turbofish(target);
     let call_args = build_impl_call_args(spec, target, st);
-    let safety = &target.safety;
+    let safety = &target.sig.safety;
     let return_ty = &target.return_ty;
-    let must_use = &target.must_use;
-    let call_attrs = &target.call_attrs;
+    let must_use = &target.attrs.must_use;
+    let call_attrs = &target.attrs.call_attrs;
     let raw_call = target.call_trait_name.as_ref().map_or_else(
         || quote! { <#self_ty>::#call_fn_name #turbofish (#(#call_args),*) },
         |trait_ident| {
@@ -324,7 +328,7 @@ fn emit_impl_method_finish(
         raw_call
     };
 
-    if target.asyncness.is_some() {
+    if target.sig.asyncness.is_some() {
         let output_ty = return_output_tokens(return_ty);
         let use_capture = split.use_capture_bound();
         quote! {
@@ -393,7 +397,7 @@ fn build_impl_call_args(
                 OrderedParam::Field(field) => {
                     if matches!(field.requirement, FieldRequirement::DefaultExpr(_)) {
                         let storage = &field.storage_ident;
-                        if spec.const_mode.is_const() {
+                        if spec.opts.const_mode.is_const() {
                             quote! { self.#storage }
                         } else {
                             let slot = &field.slot_ident;

@@ -3,24 +3,24 @@
 use proc_macro2::{Ident, TokenStream};
 use quote::{format_ident, quote};
 
-use super::emit_atoms::emit_arm_body;
-use super::emit_placeholder::{
-    emit_placeholder_grammar, emit_reject_unmatched, emit_unknown_option_err,
-};
-use super::preamble::emit_module_preamble;
 use super::{
     AtomChunkIr, ExtraArmIr, ExtraChunkIr, Fallibility, GrammarIr, GrammarVariantIr, ScopeArmIr,
     VariantFieldsIr,
+    emit_atoms::emit_arm_body,
+    emit_placeholder::{emit_placeholder_grammar, emit_reject_unmatched, emit_unknown_option_err},
+    preamble::emit_module_preamble,
 };
-use crate::error::CodegenError;
-use crate::render::tokens::{
-    doc_attr, opt_cfg_attr, parse_cfg, parse_expr, parse_ident, parse_ty, str_or_pattern,
+use crate::{
+    error::CodegenError,
+    render::tokens::{
+        doc_attr, opt_cfg_attr, parse_cfg, parse_expr, parse_ident, parse_ty, str_or_pattern,
+    },
+    schema::grammar::GrammarModule,
 };
-use crate::schema::grammar::GrammarModule;
 
 pub(super) fn emit_grammar_module(
     module: GrammarModule,
-    grammars: &[GrammarIr],
+    grammars: &[GrammarIr<'_>],
 ) -> Result<TokenStream, CodegenError> {
     let preamble = emit_module_preamble(module);
     let items: Vec<TokenStream> = grammars
@@ -33,20 +33,20 @@ pub(super) fn emit_grammar_module(
     })
 }
 
-fn emit_grammar(g: &GrammarIr) -> Result<TokenStream, CodegenError> {
-    let base_meta = parse_cfg(&g.cfg_expr, &g.name)?;
+fn emit_grammar(g: &GrammarIr<'_>) -> Result<TokenStream, CodegenError> {
+    let base_meta = parse_cfg(&g.cfg_expr, &g.def.name)?;
     let owner_meta = g
         .narrow_owner_cfg
         .as_deref()
-        .map(|expr| parse_cfg(expr, &g.name))
+        .map(|expr| parse_cfg(expr, &g.def.name))
         .transpose()?;
     let active_cfg = owner_meta.as_ref().map_or_else(
         || quote! { #[cfg(#base_meta)] },
         |owner| quote! { #[cfg(all(#base_meta, #owner))] },
     );
 
-    let const_ident = parse_ident(&g.const_name, &g.name)?;
-    let expected = &g.expected_keywords;
+    let const_ident = parse_ident(&g.const_name, &g.def.name)?;
+    let expected = &g.entries.expected_keywords;
     let active = emit_active_grammar(g, &active_cfg, &const_ident)?;
     let placeholder = owner_meta
         .as_ref()
@@ -66,23 +66,24 @@ fn emit_grammar(g: &GrammarIr) -> Result<TokenStream, CodegenError> {
 }
 
 fn emit_active_grammar(
-    g: &GrammarIr,
+    g: &GrammarIr<'_>,
     active_cfg: &TokenStream,
     const_ident: &Ident,
 ) -> Result<TokenStream, CodegenError> {
-    let name_ident = parse_ident(&g.name, &g.name)?;
-    let doc_token = doc_attr(&g.doc);
+    let name_ident = parse_ident(&g.def.name, &g.def.name)?;
+    let doc_token = doc_attr(&g.def.doc);
 
     let variants: Vec<TokenStream> = g
+        .entries
         .variants
         .iter()
-        .map(|var| emit_variant_def(var, &g.name))
+        .map(|var| emit_variant_def(var, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
     let inactive_variant = g
         .inactive_cfg
         .as_deref()
         .map(|expr| {
-            let meta = parse_cfg(expr, &g.name)?;
+            let meta = parse_cfg(expr, &g.def.name)?;
             Ok(quote! {
                 #[cfg(#meta)]
                 Inactive,
@@ -90,18 +91,18 @@ fn emit_active_grammar(
         })
         .transpose()?;
 
-    let scopes_fn = (!g.scopes.is_empty())
+    let scopes_fn = (!g.entries.scopes.is_empty())
         .then(|| emit_parse_scopes(g))
         .transpose()?;
     let atom_fns: Vec<TokenStream> = g
         .atom_chunks
         .iter()
-        .map(|chunk| emit_parse_atom_chunk(chunk, &g.name))
+        .map(|chunk| emit_parse_atom_chunk(chunk, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
     let extra_fns: Vec<TokenStream> = g
         .extra_chunks
         .iter()
-        .map(|chunk| emit_parse_extra_chunk(chunk, &g.name))
+        .map(|chunk| emit_parse_extra_chunk(chunk, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
     let reject_fn = g
         .has_active_rejections()
@@ -135,8 +136,8 @@ fn emit_active_grammar(
     })
 }
 
-fn emit_active_parse_body(g: &GrammarIr, const_ident: &Ident) -> TokenStream {
-    let scopes_call = (!g.scopes.is_empty()).then(|| {
+fn emit_active_parse_body(g: &GrammarIr<'_>, const_ident: &Ident) -> TokenStream {
+    let scopes_call = (!g.entries.scopes.is_empty()).then(|| {
         quote! {
             if let Some(parsed) = Self::parse_scopes(kw, span, input)? {
                 return Ok(parsed);
@@ -164,7 +165,7 @@ fn emit_active_parse_body(g: &GrammarIr, const_ident: &Ident) -> TokenStream {
     let fallback = if g.has_active_rejections() {
         quote! { Self::reject_unmatched(keyword, span, input) }
     } else {
-        emit_unknown_option_err(&g.target_lit, const_ident)
+        emit_unknown_option_err(&g.def.target, const_ident)
     };
 
     quote! {
@@ -222,13 +223,14 @@ fn emit_variant_def(
     })
 }
 
-fn emit_parse_scopes(g: &GrammarIr) -> Result<TokenStream, CodegenError> {
+fn emit_parse_scopes(g: &GrammarIr<'_>) -> Result<TokenStream, CodegenError> {
     let span_ident = g.scopes_span.ident();
     let span_guard = g.scopes_span.guard_stmt();
     let arms: Vec<TokenStream> = g
+        .entries
         .scopes
         .iter()
-        .map(|scope| emit_scope_arm(scope, &g.name))
+        .map(|scope| emit_scope_arm(scope, &g.def.name))
         .collect::<Result<_, CodegenError>>()?;
 
     Ok(quote! {
@@ -246,22 +248,20 @@ fn emit_parse_scopes(g: &GrammarIr) -> Result<TokenStream, CodegenError> {
     })
 }
 
-fn emit_scope_arm(scope: &ScopeArmIr, owner: &str) -> Result<TokenStream, CodegenError> {
+fn emit_scope_arm(arm: &ScopeArmIr<'_>, owner: &str) -> Result<TokenStream, CodegenError> {
     let ScopeArmIr {
-        keyword,
-        variant,
-        inner,
-        allow_bare,
+        scope,
         owner_cfg_expr,
-    } = scope;
-    let var_ident = parse_ident(variant, owner)?;
-    let inner_ty = parse_ty(inner, owner)?;
-    let parse_call = if *allow_bare {
+    } = arm;
+    let keyword = &scope.keyword;
+    let var_ident = parse_ident(&scope.variant, owner)?;
+    let inner_ty = parse_ty(&scope.inner, owner)?;
+    let parse_call = if scope.allow_bare {
         quote! { parse_optional_scope_list::<#inner_ty>(input)? }
     } else {
         quote! { parse_scope_list::<#inner_ty>(input)? }
     };
-    let constructed = if *allow_bare {
+    let constructed = if scope.allow_bare {
         quote! { Self::#var_ident(parsed, span) }
     } else {
         quote! { Self::#var_ident(parsed) }

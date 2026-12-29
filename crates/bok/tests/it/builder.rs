@@ -1,10 +1,11 @@
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
-use std::time::Duration;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    time::Duration,
+};
 
 use bok::Builder;
-use insta::internals::SettingsBindDropGuard;
-use insta::{assert_debug_snapshot, assert_snapshot};
+use insta::{assert_debug_snapshot, assert_snapshot, internals::SettingsBindDropGuard};
 use rstest::{fixture, rstest};
 
 use crate::common::it_snapshots;

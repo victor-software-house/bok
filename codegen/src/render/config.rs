@@ -9,16 +9,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use proc_macro2::TokenStream;
 
 use self::emit::emit_config;
-use crate::error::CodegenError;
-use crate::schema::config::{
-    ConfigSchema, EnumParserSchema, FieldParser, RootSchema, SectionFieldSchema, SectionSchema,
+use crate::{
+    error::CodegenError,
+    schema::config::{
+        ConfigSchema, EnumParserSchema, FieldParser, RootSchema, SectionFieldSchema, SectionSchema,
+    },
 };
 
-struct EnumParserIr {
-    name: String,
-    fn_name: String,
-    target: String,
-    choices: Vec<(String, String)>,
+struct EnumParserIr<'a> {
+    schema: &'a EnumParserSchema,
     expected_prose: String,
 }
 
@@ -67,33 +66,28 @@ pub(crate) fn render_config(
 
 fn lower_enums(
     entries: &[EnumParserSchema],
-) -> Result<(Vec<EnumParserIr>, BTreeMap<&str, &str>), CodegenError> {
+) -> Result<(Vec<EnumParserIr<'_>>, BTreeMap<&str, &str>), CodegenError> {
     let mut enum_fns = BTreeMap::new();
     let mut enums = Vec::with_capacity(entries.len());
-    for EnumParserSchema {
-        name,
-        fn_name,
-        target,
-        choices,
-    } in entries
-    {
-        if enum_fns.insert(name.as_str(), fn_name.as_str()).is_some() {
+    for entry in entries {
+        if enum_fns
+            .insert(entry.name.as_str(), entry.fn_name.as_str())
+            .is_some()
+        {
             return Err(CodegenError::DuplicateEntry {
                 category: "config enum",
-                name: name.clone(),
+                name: entry.name.clone(),
                 context: String::from("config.toml"),
             });
         }
-        let lowered_choices: Vec<(String, String)> = choices
+        let lowered_choices: Vec<(String, String)> = entry
+            .choices
             .iter()
             .map(|choice| (choice.key.clone(), choice.variant.clone()))
             .collect();
         let expected_prose = format_expected_prose(&lowered_choices);
         enums.push(EnumParserIr {
-            name: name.clone(),
-            fn_name: fn_name.clone(),
-            target: target.clone(),
-            choices: lowered_choices,
+            schema: entry,
             expected_prose,
         });
     }

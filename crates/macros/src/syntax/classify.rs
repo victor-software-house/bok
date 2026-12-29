@@ -60,6 +60,16 @@ pub(crate) fn classify_with_copy<'a>(
     classify_inner(ty, Some(extra_copy))
 }
 
+#[cfg(any(feature = "getter", feature = "builder"))]
+fn vec_field_shape(ty: &Type) -> Option<FieldShape<'_>> {
+    single_type_arg(ty, "Vec").map(FieldShape::Vec)
+}
+
+#[cfg(not(any(feature = "getter", feature = "builder")))]
+const fn vec_field_shape(_ty: &Type) -> Option<FieldShape<'_>> {
+    None
+}
+
 fn classify_inner<'a>(
     ty: &'a Type,
     #[cfg(any(feature = "getter", feature = "builder"))] extra_copy: Option<&BTreeSet<String>>,
@@ -75,32 +85,30 @@ fn classify_inner<'a>(
             attrs: _,
         })
     ) {
-        return FieldShape::Reference;
-    }
-    if let Some(inner) = single_type_arg(ty, "Option") {
-        return FieldShape::Option(inner);
-    }
-    #[cfg(any(feature = "getter", feature = "builder"))]
-    if let Some(elem) = single_type_arg(ty, "Vec") {
-        return FieldShape::Vec(elem);
-    }
-    last_segment_name(ty).map_or(FieldShape::Other, |ident| {
-        let name = ident.to_string();
-        match leaf_class(&name) {
-            Some(LeafClass::Bool) => FieldShape::Bool,
-            Some(LeafClass::CopyPrim) => FieldShape::CopyPrim,
-            Some(LeafClass::OwnedString) => FieldShape::OwnedString,
-            Some(LeafClass::OwnedPath) => FieldShape::OwnedPath,
-            None => {
-                #[cfg(any(feature = "getter", feature = "builder"))]
-                if extra_copy.is_some_and(|set| set.contains(&name)) {
-                    return FieldShape::CopyPrim;
+        FieldShape::Reference
+    } else if let Some(inner) = single_type_arg(ty, "Option") {
+        FieldShape::Option(inner)
+    } else if let Some(shape) = vec_field_shape(ty) {
+        shape
+    } else {
+        last_segment_name(ty).map_or(FieldShape::Other, |ident| {
+            let name = ident.to_string();
+            match leaf_class(&name) {
+                Some(LeafClass::Bool) => FieldShape::Bool,
+                Some(LeafClass::CopyPrim) => FieldShape::CopyPrim,
+                Some(LeafClass::OwnedString) => FieldShape::OwnedString,
+                Some(LeafClass::OwnedPath) => FieldShape::OwnedPath,
+                None => {
+                    #[cfg(any(feature = "getter", feature = "builder"))]
+                    if extra_copy.is_some_and(|set| set.contains(&name)) {
+                        return FieldShape::CopyPrim;
+                    }
+                    let _ = extra_copy;
+                    FieldShape::Other
                 }
-                let _ = extra_copy;
-                FieldShape::Other
             }
-        }
-    })
+        })
+    }
 }
 
 /// Unwraps `Option<T>` into its inner `T`.

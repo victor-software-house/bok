@@ -3,10 +3,9 @@
 use std::collections::BTreeSet;
 
 use proc_macro2::Span;
-use syn::punctuated::Punctuated;
 use syn::{
     GenericArgument, GenericParam, Generics, Lifetime, LifetimeParam, Path, PathArguments,
-    ReturnType, Token, Type, TypeParamBound,
+    ReturnType, Token, Type, TypeParamBound, punctuated::Punctuated,
 };
 
 /// Names elided refs and binds return refs.

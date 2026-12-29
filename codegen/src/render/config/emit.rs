@@ -3,14 +3,15 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 
-use super::sections::{emit_enum_fn, emit_section_fn};
-use super::{EnumParserIr, SectionIr};
-use crate::error::CodegenError;
-use crate::render::tokens::parse_ident;
+use super::{
+    EnumParserIr, SectionIr,
+    sections::{emit_enum_fn, emit_section_fn},
+};
+use crate::{error::CodegenError, render::tokens::parse_ident};
 
 pub(super) fn emit_config(
     root_keys: &[String],
-    enums: &[EnumParserIr],
+    enums: &[EnumParserIr<'_>],
     sections: &[SectionIr],
 ) -> Result<TokenStream, CodegenError> {
     let section_consts: Vec<TokenStream> = sections

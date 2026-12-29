@@ -203,19 +203,15 @@ pub(crate) fn doc_paragraph(attrs: &[Attribute]) -> Vec<String> {
     let raw_lines: Vec<String> = attrs
         .iter()
         .filter_map(|attr| {
-            if !attr.path().is_ident("doc") {
-                return None;
+            if attr.path().is_ident("doc")
+                && let Meta::NameValue(meta) = &attr.meta
+                && let Expr::Lit(expr_lit) = &meta.value
+                && let Lit::Str(lit) = &expr_lit.lit
+            {
+                Some(lit.value())
+            } else {
+                None
             }
-            let Meta::NameValue(meta) = &attr.meta else {
-                return None;
-            };
-            let Expr::Lit(expr_lit) = &meta.value else {
-                return None;
-            };
-            let Lit::Str(lit) = &expr_lit.lit else {
-                return None;
-            };
-            Some(lit.value())
         })
         .flat_map(|text| text.lines().map(str::to_owned).collect::<Vec<_>>())
         .collect();

@@ -12,12 +12,16 @@ mod tests;
 use proc_macro2::TokenStream;
 use syn::{DeriveInput, Error, Result};
 
-use self::emit::emit_partial;
-use self::generics::check_used_generics;
-use self::parse::{PartialFieldSlots, build_field_spec, parse_struct_options};
-use crate::attr::{FieldInclusion, SelectedField, named_fields};
-use crate::config::CrateConfig;
-use crate::error::combine_error;
+use self::{
+    emit::emit_partial,
+    generics::check_used_generics,
+    parse::{PartialFieldSlots, build_field_spec, parse_struct_options},
+};
+use crate::{
+    attr::{FieldInclusion, SelectedField, named_fields},
+    config::CrateConfig,
+    error::combine_error,
+};
 
 /// Expands `#[derive(bok::Partial)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {

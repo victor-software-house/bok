@@ -1,6 +1,4 @@
-use std::collections::BTreeSet;
-use std::fs;
-use std::path::PathBuf;
+use std::{collections::BTreeSet, fs, path::PathBuf};
 
 use indoc::indoc;
 use insta::assert_snapshot;
@@ -9,9 +7,7 @@ use quote::ToTokens;
 use rstest::{Context, rstest};
 use syn::{Visibility, parse_str};
 
-use super::expand_derive;
-use super::spec::unique_storage_ident;
-use super::state_mod::child_vis;
+use super::{expand_derive, spec::unique_storage_ident, state_mod::child_vis};
 use crate::{expand_derive_error, render_derive_expansion, snapshot_case_settings};
 
 fn render_expansion(source: &str) -> String {

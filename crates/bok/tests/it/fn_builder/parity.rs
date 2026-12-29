@@ -1,5 +1,4 @@
-use std::pin::Pin;
-use std::rc::Rc;
+use std::{pin::Pin, rc::Rc};
 
 use rstest::rstest;
 

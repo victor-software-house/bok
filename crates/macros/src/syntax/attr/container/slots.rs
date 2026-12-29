@@ -31,13 +31,10 @@ use crate::attr::generated::atoms::{BoolAtom, InputConvAtom};
 use crate::attr::generated::atoms::{
     BuilderAffixAtom, BuilderGetterAtom, BuilderNaming, OverwriteAtom, ToBuilderAtom,
 };
-use crate::attr::generated::atoms::{CommonAtom, FieldSelectionAtom};
 #[cfg(feature = "getter")]
 use crate::attr::generated::atoms::{GetterViewAtom, MutAtom, SuffixAtom};
-use crate::attr::parse::AttrSlot;
 #[cfg(feature = "with")]
 use crate::attr::policies::NestedDefault;
-use crate::attr::policies::PrefixPolicy;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::policies::{BoolPolicy, ConstMode, IntoPolicy};
 #[cfg(feature = "builder")]
@@ -47,7 +44,12 @@ use crate::attr::policies::{
 };
 #[cfg(feature = "getter")]
 use crate::attr::policies::{GetterReturn, MutPolicy};
-use crate::attr::selection::FieldSelection;
+use crate::attr::{
+    generated::atoms::{CommonAtom, FieldSelectionAtom},
+    parse::AttrSlot,
+    policies::PrefixPolicy,
+    selection::FieldSelection,
+};
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::type_pattern::OnRule;
 

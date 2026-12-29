@@ -8,10 +8,8 @@ use proc_macro2::TokenStream;
 use rstest::{Context, rstest};
 use syn::{DeriveInput, File, parse2};
 
-use super::expand_from_sources;
-use super::node::SourceFormat;
-use crate::config::CrateConfig;
-use crate::snapshot_case_settings;
+use super::{expand_from_sources, node::SourceFormat};
+use crate::{config::CrateConfig, snapshot_case_settings};
 
 pub(super) fn render_inline_many(source: &str, sources: &[(&str, &str, SourceFormat)]) -> String {
     let tokens: TokenStream = source.parse().expect("valid Rust test struct");

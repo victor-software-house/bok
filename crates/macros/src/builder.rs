@@ -12,11 +12,9 @@ mod state_mod;
 mod tests;
 
 use proc_macro2::TokenStream;
-use syn::spanned::Spanned;
-use syn::{DeriveInput, Result, parse2};
+use syn::{DeriveInput, Result, parse2, spanned::Spanned};
 
-use self::emit::emit_builder;
-use self::spec::BuilderSpec;
+use self::{emit::emit_builder, spec::BuilderSpec};
 use crate::config::CrateConfig;
 
 /// Expands `#[derive(Builder)]` for a named-field struct.

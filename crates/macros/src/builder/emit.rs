@@ -11,15 +11,19 @@ use proc_macro2::TokenStream;
 use quote::quote;
 use syn::Result;
 
-use self::derives::{emit_builder_derives, emit_default_impl, emit_into_future};
-use self::entry::{emit_entrypoints, emit_impl_start_method};
-use self::finish::emit_finish_method;
-use self::generics::PhantomScope;
 pub(super) use self::generics::SplitGenerics;
-use self::getters::emit_builder_getters;
-use super::setters::emit_field_setters;
-use super::spec::{BuilderSpec, BuilderTarget};
-use super::state_mod::emit_state_mod;
+use self::{
+    derives::{emit_builder_derives, emit_default_impl, emit_into_future},
+    entry::{emit_entrypoints, emit_impl_start_method},
+    finish::emit_finish_method,
+    generics::PhantomScope,
+    getters::emit_builder_getters,
+};
+use super::{
+    setters::emit_field_setters,
+    spec::{BuilderSpec, BuilderTarget},
+    state_mod::emit_state_mod,
+};
 use crate::attr::ConstMode;
 
 pub(crate) fn const_kw(mode: ConstMode) -> TokenStream {
@@ -155,7 +159,7 @@ fn emit_builder_struct(spec: &BuilderSpec, split: &SplitGenerics) -> TokenStream
         let slot = &field.slot_ident;
         let ty = &field.ty;
         let cfg = &field.cfg_attrs;
-        if spec.const_mode.is_const() {
+        if spec.opts.const_mode.is_const() {
             quote! { #(#cfg)* #storage: ::core::option::Option<#ty> }
         } else {
             quote! {

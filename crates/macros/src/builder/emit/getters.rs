@@ -4,12 +4,11 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Attribute, Ident, Result, Type, Visibility};
 
-use super::const_kw;
-use super::generics::SplitGenerics;
-use crate::attr::{BuilderGetterConfig, GetterReturn, field_docs, prefixed_ident, raw_stem};
-use crate::builder::spec::{BuilderFieldSpec, BuilderSpec};
-use crate::classify::view::{
-    ValueAccess, render_direct_view, render_optional_view, resolve_getter_view,
+use super::{const_kw, generics::SplitGenerics};
+use crate::{
+    attr::{BuilderGetterConfig, GetterReturn, field_docs, prefixed_ident, raw_stem},
+    builder::spec::{BuilderFieldSpec, BuilderSpec},
+    classify::view::{ValueAccess, render_direct_view, render_optional_view, resolve_getter_view},
 };
 
 /// Emits all requested builder getters for `start_fn`, `field`, and typestate
@@ -19,7 +18,7 @@ pub(super) fn emit_builder_getters(
     split: &SplitGenerics,
 ) -> Result<TokenStream> {
     let mut out = TokenStream::new();
-    let const_kw = const_kw(spec.const_mode);
+    let const_kw = const_kw(spec.opts.const_mode);
 
     for field in &spec.start_fn_fields {
         let Some(cfg) = &field.getter else {
@@ -136,7 +135,7 @@ fn emit_slot_getter(
     let ty = &field.ty;
 
     if field.is_required() {
-        let borrow_expr = if spec.const_mode.is_const() {
+        let borrow_expr = if spec.opts.const_mode.is_const() {
             quote! { #crate_path::state::const_unwrap(::core::option::Option::as_ref(&self.#storage)) }
         } else {
             quote! {
@@ -148,7 +147,7 @@ fn emit_slot_getter(
         let view = resolve_getter_view(ty, cfg.mode, &spec.extra_copy);
         let (ret_ty, expr, is_const_safe) =
             render_direct_view(&view, ValueAccess::Borrowed(borrow_expr));
-        let const_kw = if spec.const_mode.is_const() && is_const_safe {
+        let const_kw = if spec.opts.const_mode.is_const() && is_const_safe {
             quote! { const }
         } else {
             TokenStream::new()
@@ -166,7 +165,7 @@ fn emit_slot_getter(
             }
         })
     } else {
-        let opt_ref = if spec.const_mode.is_const() {
+        let opt_ref = if spec.opts.const_mode.is_const() {
             quote! { ::core::option::Option::as_ref(&self.#storage) }
         } else {
             quote! { <#state::#slot as #crate_path::state::FieldSlot>::as_option(&self.#storage) }

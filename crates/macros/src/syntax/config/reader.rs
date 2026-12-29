@@ -1,14 +1,15 @@
 //! Typed reader over `toml_edit::Table` for `[package.metadata.bok]`.
 
-use std::path::{Component, Path as FsPath};
-use std::result::Result as StdResult;
+use std::{
+    path::{Component, Path as FsPath},
+    result::Result as StdResult,
+};
 
 use proc_macro2::Span;
 use syn::{Ident, Path as RustPath, Result, parse_str};
 use toml_edit::{Item, Table};
 
-use crate::attr::PrefixPolicy;
-use crate::error::MacroError;
+use crate::{attr::PrefixPolicy, error::MacroError};
 
 /// Checked view of one TOML config table.
 pub(crate) struct TableReader<'a> {

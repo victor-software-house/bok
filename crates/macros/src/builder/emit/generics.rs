@@ -6,8 +6,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{GenericParam, Generics, Ident, Lifetime, WhereClause};
 
-use crate::builder::spec::BuilderSpec;
-use crate::defaults::naming;
+use crate::{builder::spec::BuilderSpec, defaults::naming};
 
 #[derive(Clone, Copy)]
 pub(super) enum PhantomScope {

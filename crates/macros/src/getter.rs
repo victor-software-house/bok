@@ -9,15 +9,17 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{DeriveInput, Error, Field, Ident, Result, Visibility};
 
-use crate::attr::{
-    DeriveTarget, FieldOptions, MutPolicy, PrefixPolicy, SelectedField, StructOptions,
-    affixed_ident, cfg_attrs, deprecated_attrs, doc_paragraph, expect_deprecated_attr, field_docs,
-    named_fields, raw_stem,
+use crate::{
+    attr::{
+        DeriveTarget, FieldOptions, MutPolicy, PrefixPolicy, SelectedField, StructOptions,
+        affixed_ident, cfg_attrs, deprecated_attrs, doc_paragraph, expect_deprecated_attr,
+        field_docs, named_fields, raw_stem,
+    },
+    classify::view::{ValueAccess, render_direct_view, resolve_getter_view},
+    config::CrateConfig,
+    defaults::naming,
+    error::combine_error,
 };
-use crate::classify::view::{ValueAccess, render_direct_view, resolve_getter_view};
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::combine_error;
 
 /// Expands `#[derive(Getter)]` for a named-field struct.
 pub(crate) fn expand(input: TokenStream) -> Result<TokenStream> {

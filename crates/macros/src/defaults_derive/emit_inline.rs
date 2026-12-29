@@ -4,13 +4,15 @@ use proc_macro2::{Literal, Span, TokenStream};
 use quote::quote;
 use syn::{Error, Ident, Path, PathArguments, PathSegment, Result, Token, Type, parse_str};
 
-use super::emit::{emit_typed_expr, require_runtime};
-use super::emit_scalar::{
-    FieldShape, classify_field_shape, expect_seq, type_mismatch, unsupported_field,
+use super::{
+    emit::{emit_typed_expr, require_runtime},
+    emit_scalar::{FieldShape, classify_field_shape, expect_seq, type_mismatch, unsupported_field},
+    node::ConfigNode,
 };
-use super::node::ConfigNode;
-use crate::attr::{ConstMode, InlineMode};
-use crate::classify::type_args;
+use crate::{
+    attr::{ConstMode, InlineMode},
+    classify::type_args,
+};
 
 /// Emits a `#[bok(inline)]` struct, slice/Vec/array of structs, Option, or map.
 pub(super) fn emit_inline_field(

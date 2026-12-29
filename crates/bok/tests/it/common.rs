@@ -1,7 +1,6 @@
 //! Shared `insta` and `rstest` helpers for `bok` integration tests.
 
-use insta::Settings;
-use insta::internals::SettingsBindDropGuard;
+use insta::{Settings, internals::SettingsBindDropGuard};
 use rstest::{Context, fixture};
 
 /// Binds clean module-free snapshot settings for the enclosing test scope.

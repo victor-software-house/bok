@@ -1,8 +1,12 @@
-use core::future::ready;
-use core::pin::pin;
-use core::task::{Context, Poll, Waker};
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use core::{
+    future::ready,
+    pin::pin,
+    task::{Context, Poll, Waker},
+};
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 use insta::assert_snapshot;
 use rstest::rstest;

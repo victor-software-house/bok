@@ -1,7 +1,6 @@
 #[cfg(any(feature = "getter", feature = "builder"))]
 use std::collections::BTreeSet;
-use std::fs;
-use std::path::PathBuf;
+use std::{fs, path::PathBuf};
 
 use indoc::indoc;
 use insta::assert_snapshot;

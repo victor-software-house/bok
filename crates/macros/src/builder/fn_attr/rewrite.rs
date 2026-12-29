@@ -4,10 +4,10 @@ use std::collections::BTreeSet;
 
 use proc_macro2::Span;
 use quote::format_ident;
-use syn::punctuated::Punctuated;
 use syn::{
     Expr, GenericArgument, GenericParam, Generics, Ident, Path, PathArguments, QSelf, ReturnType,
     Token, Type, TypeParam, TypeParamBound, TypePath, WhereClause, WherePredicate,
+    punctuated::Punctuated,
 };
 
 use crate::classify::peel_parens;

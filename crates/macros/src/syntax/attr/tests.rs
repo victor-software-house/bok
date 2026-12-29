@@ -3,20 +3,25 @@
 use indoc::indoc;
 use insta::assert_snapshot;
 use rstest::{Context, rstest};
-use syn::parse::{Parse, Parser};
-use syn::punctuated::Punctuated;
-use syn::{Token, parse_str};
+use syn::{
+    Token,
+    parse::{Parse, Parser},
+    parse_str,
+    punctuated::Punctuated,
+};
 
-use super::generated::field_grammar::{
-    BuilderFieldAttr, DefaultsFieldAttr, FieldAttr, GetterFieldAttr, PartialFieldAttr,
-    WithFieldAttr,
-};
-use super::generated::struct_grammar::{
-    BuilderStructAttr, DefaultsPresetAttr, DefaultsStructAttr, FnBuilderAttr, GetterStructAttr,
-    PartialStructAttr, StructAttr, WithStructAttr,
-};
-use super::generated::sub_grammars::{
-    DeriveTrait, EachClause, GetterFieldClause, InlineClause, IntoFutureClause, OnClause,
+use super::generated::{
+    field_grammar::{
+        BuilderFieldAttr, DefaultsFieldAttr, FieldAttr, GetterFieldAttr, PartialFieldAttr,
+        WithFieldAttr,
+    },
+    struct_grammar::{
+        BuilderStructAttr, DefaultsPresetAttr, DefaultsStructAttr, FnBuilderAttr, GetterStructAttr,
+        PartialStructAttr, StructAttr, WithStructAttr,
+    },
+    sub_grammars::{
+        DeriveTrait, EachClause, GetterFieldClause, InlineClause, IntoFutureClause, OnClause,
+    },
 };
 use crate::snapshot_case_settings;
 

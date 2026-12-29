@@ -2,26 +2,29 @@
 
 use proc_macro2::{Span, TokenStream};
 use quote::format_ident;
-use syn::spanned::Spanned;
 use syn::{
     Attribute, DeriveInput, Field, Ident, Path as RustPath, Result, Type, TypePath, Visibility,
-    parse_str,
+    parse_str, spanned::Spanned,
 };
 
-use crate::attr::atoms::{
-    AffixAtom, CommonAtom, DefaultImplAtom, FieldSelectionAtom, PartialNestedAtom,
-    PartialWrapOptionAtom, SuffixAtom,
+use crate::{
+    attr::{
+        AttrSlot, DefaultImplMode, FieldMarkState, FieldSelection, PartialNestedMode, PrefixPolicy,
+        WrapOptionMode,
+        atoms::{
+            AffixAtom, CommonAtom, DefaultImplAtom, FieldSelectionAtom, PartialNestedAtom,
+            PartialWrapOptionAtom, SuffixAtom,
+        },
+        cfg_attrs, deprecated_attrs,
+        field_grammar::{FieldAttr, PartialFieldAttr},
+        parse_bok_attrs,
+        struct_grammar::{PartialStructAttr, StructAttr},
+    },
+    classify::option_inner,
+    config::CrateConfig,
+    defaults::naming,
+    error::MacroError,
 };
-use crate::attr::field_grammar::{FieldAttr, PartialFieldAttr};
-use crate::attr::struct_grammar::{PartialStructAttr, StructAttr};
-use crate::attr::{
-    AttrSlot, DefaultImplMode, FieldMarkState, FieldSelection, PartialNestedMode, PrefixPolicy,
-    WrapOptionMode, cfg_attrs, deprecated_attrs, parse_bok_attrs,
-};
-use crate::classify::option_inner;
-use crate::config::CrateConfig;
-use crate::defaults::naming;
-use crate::error::MacroError;
 
 /// Resolved struct-level settings for `#[derive(bok::Partial)]`.
 pub(super) struct PartialStructOptions {

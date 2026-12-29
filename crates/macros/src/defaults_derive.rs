@@ -15,9 +15,7 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
-use std::{env, fs};
+use std::{collections::BTreeMap, env, fs, path::PathBuf};
 
 use node::{ConfigNode, SourceFormat, parse_source};
 use options::{DefaultsFieldOptions, DefaultsOptions, DefaultsPlan, ResolvedPreset};
@@ -26,9 +24,7 @@ use render::{RenderedPreset, emit_impls};
 use resolve::resolve_preset_fields;
 use syn::{DeriveInput, Result, parse2};
 
-use crate::attr::named_fields;
-use crate::config::CrateConfig;
-use crate::error::MacroError;
+use crate::{attr::named_fields, config::CrateConfig, error::MacroError};
 
 /// Expands `#[derive(Defaults)]` by reading configured files relative to
 /// `CARGO_MANIFEST_DIR`.

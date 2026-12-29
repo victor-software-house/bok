@@ -1,0 +1,331 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "BoolChoice": {
+            "description": "Boolean field setter policy for `with` and `builder`.",
+            "enum": [
+                "flag",
+                "param"
+            ]
+        },
+        "BuilderSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::Builder)]` and `#[bok::builder]`.",
+            "additionalProperties": false,
+            "properties": {
+                "bool": {
+                    "description": "Default boolean setter policy for builders.",
+                    "$ref": "#/$defs/BoolChoice"
+                },
+                "const": {
+                    "type": "boolean",
+                    "description": "Emit `const` builders by default when `true`."
+                },
+                "default": {
+                    "type": "boolean",
+                    "description": "Emit `impl Default` on struct builders when `true`."
+                },
+                "getter": {
+                    "type": "boolean",
+                    "description": "Emit builder-side getters for every field by default when `true`."
+                },
+                "getter_prefix": {
+                    "type": "string",
+                    "description": "Custom builder-side getter prefix (default `\"get_\"`)."
+                },
+                "into": {
+                    "description": "Default input conversion policy for builders.",
+                    "$ref": "#/$defs/IntoChoice"
+                },
+                "no_getter_prefix": {
+                    "type": "boolean",
+                    "description": "Omit the builder-side getter prefix when `true`."
+                },
+                "no_setter_prefix": {
+                    "type": "boolean",
+                    "description": "Omit the setter prefix when `true`."
+                },
+                "overwritable": {
+                    "type": "boolean",
+                    "description": "Allow repeated field assignment on builders when `true`."
+                },
+                "setter_prefix": {
+                    "type": "string",
+                    "description": "Custom setter prefix (default `\"\"`)."
+                },
+                "to_builder": {
+                    "type": "boolean",
+                    "description": "Emit `.to_builder()` on struct builders when `true` (default `true`)."
+                }
+            }
+        },
+        "CaseStyleChoice": {
+            "description": "Case conversion rule for `#[derive(bok::EnumStr)]` `rename_all`.",
+            "enum": [
+                "kebab-case",
+                "snake_case",
+                "SCREAMING_SNAKE_CASE",
+                "SCREAMING-KEBAB-CASE",
+                "camelCase",
+                "PascalCase",
+                "lowercase",
+                "UPPERCASE"
+            ]
+        },
+        "DefaultsSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::Defaults)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "allow_unknown": {
+                    "type": "boolean",
+                    "description": "Permit unreferenced keys in TOML/YAML files when `true` (default `false`)."
+                },
+                "const": {
+                    "type": "boolean",
+                    "description": "Emit `const` defaults by default when `true`."
+                },
+                "default": {
+                    "type": "boolean",
+                    "description": "Emit `impl Default` in single-preset mode when `true` (default `true`)."
+                }
+            }
+        },
+        "EnumStrSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::EnumStr)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "case_insensitive": {
+                    "type": "boolean",
+                    "description": "Match variant strings ASCII case-insensitively when `true`."
+                },
+                "copy": {
+                    "type": "boolean",
+                    "description": "Take `self` by value in `as_str(self)` when `true` (default `true`)."
+                },
+                "deserialize": {
+                    "type": "boolean",
+                    "description": "Emit `serde::Deserialize` when `true` (default `false`)."
+                },
+                "display": {
+                    "type": "boolean",
+                    "description": "Emit `Display` when `true` (default `true`)."
+                },
+                "from_str": {
+                    "type": "boolean",
+                    "description": "Emit `FromStr` when `true` (default `true`)."
+                },
+                "rename_all": {
+                    "description": "Default variant naming convention (`kebab-case`, `snake_case`, etc.).",
+                    "$ref": "#/$defs/CaseStyleChoice"
+                },
+                "serde": {
+                    "type": "boolean",
+                    "description": "Emit both `serde::Serialize` and `serde::Deserialize` when `true` (default `false`)."
+                },
+                "serde_crate": {
+                    "type": "string",
+                    "description": "Custom Rust path to the `serde` crate (default `\"::serde\"`).",
+                    "not": {
+                        "const": ""
+                    }
+                },
+                "serialize": {
+                    "type": "boolean",
+                    "description": "Emit `serde::Serialize` when `true` (default `false`)."
+                },
+                "trim": {
+                    "type": "boolean",
+                    "description": "Trim ASCII whitespace before matching when `true`."
+                }
+            }
+        },
+        "GetterReturnChoice": {
+            "description": "Return view policy for `#[derive(bok::Getter)]`.",
+            "enum": [
+                "smart",
+                "copy",
+                "ref",
+                "deref"
+            ]
+        },
+        "GetterSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::Getter)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "mut": {
+                    "type": "boolean",
+                    "description": "Also emit `<field>_mut(&mut self)` readers when `true`."
+                },
+                "no_prefix": {
+                    "type": "boolean",
+                    "description": "Omit the reader prefix when `true`."
+                },
+                "no_suffix": {
+                    "type": "boolean",
+                    "description": "Omit the reader suffix when `true`."
+                },
+                "prefix": {
+                    "type": "string",
+                    "description": "Custom reader prefix (default `\"\"`)."
+                },
+                "return": {
+                    "description": "Default return view policy (`smart`, `copy`, `ref`, `deref`).",
+                    "$ref": "#/$defs/GetterReturnChoice"
+                },
+                "suffix": {
+                    "type": "string",
+                    "description": "Custom reader suffix (default `\"\"`)."
+                }
+            }
+        },
+        "IntoChoice": {
+            "description": "Input conversion policy for `with` and `builder` setters.",
+            "enum": [
+                "smart",
+                "into",
+                "exact"
+            ]
+        },
+        "PartialSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::Partial)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "default": {
+                    "type": "boolean",
+                    "description": "Emit `impl Default` on the companion struct when `true` (default `true`)."
+                },
+                "derives": {
+                    "type": "array",
+                    "description": "Default trait paths derived on every companion partial struct.",
+                    "items": {
+                        "type": "string",
+                        "not": {
+                            "const": ""
+                        }
+                    },
+                    "minItems": 1
+                },
+                "no_prefix": {
+                    "type": "boolean",
+                    "description": "Omit the companion struct prefix when `true`."
+                },
+                "no_suffix": {
+                    "type": "boolean",
+                    "description": "Omit the companion struct suffix when `true`."
+                },
+                "prefix": {
+                    "type": "string",
+                    "description": "Companion struct prefix (default `\"Partial\"`)."
+                },
+                "suffix": {
+                    "type": "string",
+                    "description": "Companion struct suffix (default `\"\"`)."
+                },
+                "wrap_option": {
+                    "type": "boolean",
+                    "description": "Wrap `Option<T>` fields as `Option<Option<T>>` when `true`."
+                }
+            }
+        },
+        "WithSection": {
+            "type": "object",
+            "description": "Crate-level defaults for `#[derive(bok::With)]`.",
+            "additionalProperties": false,
+            "properties": {
+                "bool": {
+                    "description": "Default boolean setter policy for `With`.",
+                    "$ref": "#/$defs/BoolChoice"
+                },
+                "const": {
+                    "type": "boolean",
+                    "description": "Emit `const fn` setters by default when `true`."
+                },
+                "into": {
+                    "description": "Default input conversion policy for `With`.",
+                    "$ref": "#/$defs/IntoChoice"
+                },
+                "nested": {
+                    "type": "boolean",
+                    "description": "Default composite fields to closure setters (`FnOnce(T) -> T`) when `true`."
+                },
+                "no_prefix": {
+                    "type": "boolean",
+                    "description": "Omit the method prefix when `true`."
+                },
+                "prefix": {
+                    "type": "string",
+                    "description": "Custom method prefix (default `\"with_\"`)."
+                }
+            }
+        }
+    },
+    "type": "object",
+    "description": "Crate-level `[package.metadata.bok]`, `[workspace.metadata.bok]`, or\nexternal `bok.toml` configuration.",
+    "additionalProperties": false,
+    "properties": {
+        "bool": {
+            "description": "Default boolean setter policy cascaded to `[with]` and `[builder]`.",
+            "$ref": "#/$defs/BoolChoice"
+        },
+        "builder": {
+            "description": "Defaults for `#[derive(bok::Builder)]` and `#[bok::builder]`.",
+            "$ref": "#/$defs/BuilderSection"
+        },
+        "config": {
+            "type": "string",
+            "description": "Relative path to an external `bok.toml` file (valid only inside Cargo metadata).",
+            "not": {
+                "const": ""
+            }
+        },
+        "const": {
+            "type": "boolean",
+            "description": "Default `const` emission cascaded to `[with]`, `[builder]`, and `[defaults]`."
+        },
+        "copy_types": {
+            "type": "array",
+            "description": "Additional `Copy` type identifiers returned by value in `Getter` and `Builder` getters.",
+            "items": {
+                "type": "string",
+                "not": {
+                    "const": ""
+                }
+            }
+        },
+        "crate": {
+            "type": "string",
+            "description": "Custom Rust path to the `bok` runtime crate (default `\"::bok\"`).",
+            "not": {
+                "const": ""
+            }
+        },
+        "defaults": {
+            "description": "Defaults for `#[derive(bok::Defaults)]`.",
+            "$ref": "#/$defs/DefaultsSection"
+        },
+        "enum_str": {
+            "description": "Defaults for `#[derive(bok::EnumStr)]`.",
+            "$ref": "#/$defs/EnumStrSection"
+        },
+        "getter": {
+            "description": "Defaults for `#[derive(bok::Getter)]`.",
+            "$ref": "#/$defs/GetterSection"
+        },
+        "into": {
+            "description": "Default input conversion policy cascaded to `[with]` and `[builder]`.",
+            "$ref": "#/$defs/IntoChoice"
+        },
+        "partial": {
+            "description": "Defaults for `#[derive(bok::Partial)]`.",
+            "$ref": "#/$defs/PartialSection"
+        },
+        "with": {
+            "description": "Defaults for `#[derive(bok::With)]`.",
+            "$ref": "#/$defs/WithSection"
+        }
+    }
+}

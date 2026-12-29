@@ -5,8 +5,10 @@ use quote::quote;
 use syn::{DeriveInput, Ident, ImplGenerics, TypeGenerics, WhereClause};
 
 use super::parse::{PartialFieldShape, PartialFieldSpec, PartialStructOptions};
-use crate::attr::{DefaultImplMode, expect_deprecated_attr};
-use crate::config::CrateConfig;
+use crate::{
+    attr::{DefaultImplMode, expect_deprecated_attr},
+    config::CrateConfig,
+};
 
 /// Renders the companion `Partial<Name>` struct and its overlay methods.
 pub(super) fn emit_partial(

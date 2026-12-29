@@ -1,4 +1,3 @@
-#:schema ./grammar.schema.json
 # Schema for the `#[bok(...)]` macro grammar.
 # Each keyword, atom, scope, and check lives here once.
 # `bok-codegen` builds Rust AST code under `crates/macros/src/syntax/attr/generated/`.

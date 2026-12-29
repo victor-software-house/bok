@@ -1,10 +1,8 @@
 //! Type-pattern matching for `#[bok(on(TypePattern, ...))]`.
 
-use syn::parse::ParseStream;
-use syn::spanned::Spanned;
 #[cfg(any(feature = "with", feature = "builder"))]
 use syn::{PathArguments, TypePath};
-use syn::{Result, Token, Type};
+use syn::{Result, Token, Type, parse::ParseStream, spanned::Spanned};
 
 #[cfg(feature = "builder")]
 use crate::attr::OverwritePolicy;
@@ -12,12 +10,11 @@ use crate::attr::OverwritePolicy;
 use crate::attr::atoms::OverwriteAtom;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::atoms::{BoolAtom, InputConvAtom};
-use crate::attr::sub_grammars::OnClause;
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::attr::{AttrSlot, BoolPolicy, FieldConv, IntoPolicy};
 #[cfg(any(feature = "with", feature = "builder"))]
 use crate::classify::{peel_parens, type_args};
-use crate::error::MacroError;
+use crate::{attr::sub_grammars::OnClause, error::MacroError};
 
 /// Policies applied by one `#[bok(on(TypePattern, ...))]` rule.
 #[cfg(any(feature = "with", feature = "builder"))]
@@ -91,54 +88,51 @@ pub(crate) fn parse_on_rule(input: ParseStream<'_>) -> Result<OnRule> {
     }
 
     if !saw_clause {
-        return Err(MacroError::InvalidUsage {
+        Err(MacroError::InvalidUsage {
             message: String::from(
                 "`#[bok(on(TypePattern, ...))]` requires at least one option after the type pattern",
             ),
             help: None,
             span: pattern.span(),
         }
-        .into());
-    }
-    if let (Some(conv_span), Some(_)) = (conv.span(), into.span()) {
-        return Err(MacroError::Conflict {
+        .into())
+    } else if let (Some(conv_span), Some(_)) = (conv.span(), into.span()) {
+        Err(MacroError::Conflict {
             left: "on(try_into/from_str/clone)",
             right: "into/exact",
             span: conv_span,
         }
-        .into());
-    }
-    if let (Some(conv_span), Some(_)) = (conv.span(), iter.span()) {
-        return Err(MacroError::Conflict {
+        .into())
+    } else if let (Some(conv_span), Some(_)) = (conv.span(), iter.span()) {
+        Err(MacroError::Conflict {
             left: "on(try_into/from_str/clone)",
             right: "iter",
             span: conv_span,
         }
-        .into());
-    }
-    if let (Some(req_span), Some(_)) = (required.span(), default.span()) {
-        return Err(MacroError::Conflict {
+        .into())
+    } else if let (Some(req_span), Some(_)) = (required.span(), default.span()) {
+        Err(MacroError::Conflict {
             left: "on(required)",
             right: "default",
             span: req_span,
         }
-        .into());
+        .into())
+    } else {
+        Ok(OnRule {
+            pattern,
+            policies: OnPolicies {
+                into: into.copied(),
+                bool_policy: bool_policy.copied(),
+                required: required.is_set(),
+                #[cfg(feature = "builder")]
+                overwrite: overwrite.copied(),
+                #[cfg(feature = "builder")]
+                default: default.is_set(),
+                iter: iter.is_set(),
+                conv: conv.get().cloned(),
+            },
+        })
     }
-
-    Ok(OnRule {
-        pattern,
-        policies: OnPolicies {
-            into: into.copied(),
-            bool_policy: bool_policy.copied(),
-            required: required.is_set(),
-            #[cfg(feature = "builder")]
-            overwrite: overwrite.copied(),
-            #[cfg(feature = "builder")]
-            default: default.is_set(),
-            iter: iter.is_set(),
-            conv: conv.get().cloned(),
-        },
-    })
 }
 
 /// Validates `on(TypePattern, ...)` syntax when setter derives are disabled.
@@ -216,37 +210,37 @@ pub(crate) fn matches_type_pattern(pattern: &Type, ty: &Type) -> bool {
 
 #[cfg(any(feature = "with", feature = "builder"))]
 fn matches_path_pattern(pat: &TypePath, ty: &TypePath) -> bool {
-    if pat.qself.is_some() || ty.qself.is_some() {
-        return false;
-    }
-    let (Some(pat_seg), Some(ty_seg)) = (pat.path.segments.last(), ty.path.segments.last()) else {
-        return false;
-    };
-    if pat_seg.ident != ty_seg.ident {
-        return false;
-    }
-    match (&pat_seg.arguments, &ty_seg.arguments) {
-        (PathArguments::None, PathArguments::None) => true,
-        (PathArguments::AngleBracketed(_), PathArguments::AngleBracketed(_)) => {
-            let mut pat_types = type_args(pat_seg);
-            let mut ty_types = type_args(ty_seg);
-            loop {
-                match (pat_types.next(), ty_types.next()) {
-                    (Some(pat_elem), Some(ty_elem)) => {
-                        if !matches_type_pattern(pat_elem, ty_elem) {
-                            return false;
+    match (
+        pat.qself.is_none() && ty.qself.is_none(),
+        pat.path.segments.last(),
+        ty.path.segments.last(),
+    ) {
+        (true, Some(pat_seg), Some(ty_seg)) if pat_seg.ident == ty_seg.ident => {
+            match (&pat_seg.arguments, &ty_seg.arguments) {
+                (PathArguments::None, PathArguments::None) => true,
+                (PathArguments::AngleBracketed(_), PathArguments::AngleBracketed(_)) => {
+                    let mut pat_types = type_args(pat_seg);
+                    let mut ty_types = type_args(ty_seg);
+                    loop {
+                        match (pat_types.next(), ty_types.next()) {
+                            (Some(pat_elem), Some(ty_elem)) => {
+                                if !matches_type_pattern(pat_elem, ty_elem) {
+                                    return false;
+                                }
+                            }
+                            (None, None) => return true,
+                            (Some(_), None) | (None, Some(_)) => return false,
                         }
                     }
-                    (None, None) => return true,
-                    (Some(_), None) | (None, Some(_)) => return false,
                 }
+                (
+                    PathArguments::None
+                    | PathArguments::AngleBracketed(_)
+                    | PathArguments::Parenthesized(_),
+                    _,
+                ) => false,
             }
         }
-        (
-            PathArguments::None
-            | PathArguments::AngleBracketed(_)
-            | PathArguments::Parenthesized(_),
-            _,
-        ) => false,
+        _ => false,
     }
 }
