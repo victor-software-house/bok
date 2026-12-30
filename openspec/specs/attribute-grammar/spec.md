@@ -12,8 +12,8 @@ Defines the typed `#[bok(...)]` attribute grammar, scoped affix rules, unified c
 
 #### Scenario: Inactive derive scope validates through its real grammar
 
-- **WHEN** a struct derives `Builder` with `#[bok(getters(setter_prefix = "set_"))]`
-- **THEN** macro expansion fails with a `Getters` grammar error even though `Getters` is not derived.
+- **WHEN** a struct derives `Builder` with `#[bok(getter(setter_prefix = "set_"))]`
+- **THEN** macro expansion fails with a `Getter` grammar error even though `Getter` is not derived.
 
 ### Requirement: Derive-scoped affixes and explicit builder prefixes
 
@@ -24,7 +24,7 @@ Empty affix strings (`""`) MUST fail at compile time.
 #### Scenario: Unscoped struct prefix fails with scoping guidance
 
 - **WHEN** a struct carries top-level `#[bok(prefix = "set_")]`
-- **THEN** compilation fails with a `MacroError` directing the caller to `with(prefix = ...)`, `getters(prefix = ...)`, or `builder(setter_prefix = ...)`.
+- **THEN** compilation fails with a `MacroError` directing the caller to `with(prefix = ...)`, `getter(prefix = ...)`, or `builder(setter_prefix = ...)`.
 
 #### Scenario: Builder allows independent setter and getter prefixes
 
@@ -49,7 +49,7 @@ Custom conversions SHALL use `#[bok(try_into)]`, `#[bok(from_str)]`, `#[bok(clon
 
 #### Scenario: Exact setter keeps smart borrowed getter on combined derives
 
-- **WHEN** a struct derives `Builder` and `Getters` with `#[bok(exact)] host: String`
+- **WHEN** a struct derives `Builder` and `Getter` with `#[bok(exact)] host: String`
 - **THEN** the builder setter takes `String` and the getter still returns `&str`.
 
 ### Requirement: Composable iter and unified each accumulators
@@ -65,12 +65,12 @@ Custom conversions SHALL use `#[bok(try_into)]`, `#[bok(from_str)]`, `#[bok(clon
 ### Requirement: Crate-level global defaults via manifest metadata
 
 `bok-macros` SHALL load crate defaults from `[package.metadata.bok]` in `CARGO_MANIFEST_DIR/Cargo.toml` and an optional `config = "<path>"` TOML file tracked via `include_bytes!`.
-Unknown keys or invalid values MUST fail at compile time with suggestions, and crate-configured `copy_types` SHALL apply to both `Getters` and `Builder` getters.
+Unknown keys or invalid values MUST fail at compile time with suggestions, and crate-configured `copy_types` SHALL apply to both `Getter` and `Builder` getters.
 
 #### Scenario: Crate metadata overrides defaults and yields to local attributes
 
 - **WHEN** `[package.metadata.bok]` sets `copy_types = ["TenantId"]` and `[package.metadata.bok.with]` sets `no_prefix = true`
-- **THEN** `Getters` returns `TenantId` by value, `With` emits bare setters by default, and local `#[bok(ref)]` or `#[bok(with(prefix = "set_"))]` overrides them.
+- **THEN** `Getter` returns `TenantId` by value, `With` emits bare setters by default, and local `#[bok(ref)]` or `#[bok(with(prefix = "set_"))]` overrides them.
 
 ### Requirement: Structured compile-time diagnostics and clean UI test layout
 
